@@ -35,16 +35,36 @@ function stepByName(steps, name) {
   return step;
 }
 
-function runAuthProbe(status) {
+function runAuthProbe({ mode = 'provider', value = 'https://ep-test.neonauth.eu-central-1.aws.neon.tech/neondb/auth', status = '200', body = 'null' } = {}) {
   const tempDir = mkdtempSync(path.join(os.tmpdir(), 'lunidex-auth-probe-test-'));
   try {
     const fakeCurl = path.join(tempDir, 'curl');
-    writeFileSync(fakeCurl, '#!/bin/sh\nprintf %s "$PROBE_HTTP_STATUS"\n', { mode: 0o700 });
+    writeFileSync(fakeCurl, [
+      '#!/bin/sh',
+      'set -eu',
+      'output=',
+      'while [ "$#" -gt 0 ]; do',
+      '  case "$1" in',
+      '    --output) output=$2; shift 2 ;;',
+      '    --write-out) shift 2 ;;',
+      '    *) shift ;;',
+      '  esac',
+      'done',
+      '[ -n "$output" ]',
+      'printf %s "$PROBE_HTTP_BODY" > "$output"',
+      'printf %s "$PROBE_HTTP_STATUS"',
+      '',
+    ].join('\n'), { mode: 0o700 });
     chmodSync(fakeCurl, 0o700);
-    return spawnSync('bash', [authProbePath, 'https://lunidex.app/api/auth/get-session'], {
+    return spawnSync('bash', [authProbePath, mode, value], {
       cwd: tempDir,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${tempDir}:${process.env.PATH ?? ''}`, PROBE_HTTP_STATUS: status },
+      env: {
+        ...process.env,
+        PATH: `${tempDir}:${process.env.PATH ?? ''}`,
+        PROBE_HTTP_STATUS: status,
+        PROBE_HTTP_BODY: body,
+      },
     });
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
@@ -470,17 +490,50 @@ test('application health and Neon/Auth availability have independent verdicts', 
   assert.match(workflow, /does not cause an app rollback/);
 });
 
-test('Neon Auth 402 remains an explicit provider failure; anonymous 200 is only reachability', () => {
-  const quota = runAuthProbe('402');
+test('pre-deploy Neon Auth gate probes the provider base URL from the protected environment secret', () => {
+  const workflow = yaml.load(read(workflowPath));
+  const steps = workflow.jobs.deploy.steps;
+  const preDeployProbe = stepByName(steps, 'Require Neon Auth functionality before replacing production');
+  const postDeployProbe = stepByName(steps, 'Probe Neon Auth separately from application health');
+
+  assert.equal(workflow.jobs.deploy.environment, 'ovh-production');
+  assert.equal(preDeployProbe.env.NEON_AUTH_BASE_URL, '${{ secrets.NEON_AUTH_BASE_URL }}');
+  assert.match(preDeployProbe.run, /check-neon-production\.sh provider "\$NEON_AUTH_BASE_URL"/);
+  assert.doesNotMatch(preDeployProbe.run, /lunidex\.app\/api\/auth\/get-session/);
+  assert.match(postDeployProbe.run, /check-neon-production\.sh app https:\/\/lunidex\.app\/api\/auth\/get-session/);
+});
+
+test('direct Neon Auth probe validates host/path, status, and anonymous response without exposing the body', () => {
+  const reachable = runAuthProbe();
+  assert.equal(reachable.status, 0);
+  assert.match(reachable.stdout, /anonymous session endpoint returned HTTP 200 with JSON null/);
+
+  const wrongHost = runAuthProbe({ value: 'https://example.com/neondb/auth' });
+  assert.equal(wrongHost.status, 64);
+  assert.match(wrongHost.stderr, /configured HTTPS Neon Auth base URL/);
+
+  const wrongPath = runAuthProbe({ value: 'https://ep-test.neonauth.eu-central-1.aws.neon.tech/neondb' });
+  assert.equal(wrongPath.status, 64);
+
+  const quota = runAuthProbe({ status: '402', body: '{"code":"GENERIC_QUOTA_EXCEEDED"}' });
   assert.equal(quota.status, 1);
   assert.match(quota.stderr, /HTTP 402 quota response/);
-  assert.doesNotMatch(quota.stdout, /HTTP 200/);
+  assert.doesNotMatch(quota.stdout, /GENERIC_QUOTA_EXCEEDED/);
 
-  const reachable = runAuthProbe('200');
-  assert.equal(reachable.status, 0);
-  assert.match(reachable.stdout, /anonymous response only/);
+  const unexpectedBody = runAuthProbe({ body: '{"session":null}' });
+  assert.equal(unexpectedBody.status, 1);
+  assert.match(unexpectedBody.stderr, /expected anonymous JSON null/);
 
-  const unavailable = runAuthProbe('503');
+  const unavailable = runAuthProbe({ status: '503', body: 'unavailable' });
   assert.equal(unavailable.status, 1);
   assert.match(unavailable.stderr, /HTTP 503/);
+});
+
+test('post-deploy Neon Auth probe accepts only the production app session route', () => {
+  const reachable = runAuthProbe({ mode: 'app', value: 'https://lunidex.app/api/auth/get-session' });
+  assert.equal(reachable.status, 0);
+  assert.match(reachable.stdout, /anonymous session endpoint returned HTTP 200 with JSON null/);
+
+  const wrongAppRoute = runAuthProbe({ mode: 'app', value: 'https://example.com/api/auth/get-session' });
+  assert.equal(wrongAppRoute.status, 64);
 });
