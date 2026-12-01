@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useMounted } from '@/hooks/useMounted';
 import { useTranslation } from '@/lib/i18n';
-import { DEFAULT_TCG_CARD_FILTERS, getTCGCard, isTcgLangSupported, matchesTCGCardSearchFilters, searchCards } from '@/lib/api/tcg';
+import { DEFAULT_TCG_CARD_FILTERS, getCollectionSetCatalog, getTCGCard, isTcgLangSupported, matchesTCGCardSearchFilters, searchCards } from '@/lib/api/tcg';
 import { tcgKeys } from '@/lib/api/keys';
 import { getTCGCardImageCandidates } from '@/lib/tcg-images';
 import type { TCGCard, TCGCardFilters } from '@/types/tcg';
@@ -40,8 +40,58 @@ function membershipKey(cardId: string, language: TCGCardLanguage): string {
   return `${language}:${cardId.toLocaleLowerCase()}`;
 }
 
+function normalizeSetSearchText(value: string): string {
+  return value.normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+async function findMatchingSetIds(query: string, languages: string[], signal: AbortSignal): Promise<string[]> {
+  const normalizedQuery = normalizeSetSearchText(query);
+  if (normalizedQuery.length < 3) return [];
+  if (
+    /^#?\s*\d{1,4}\s*\/\s*\d{1,4}$/.test(normalizedQuery)
+    || (/\d/.test(normalizedQuery) && /^[a-z0-9][a-z0-9._:-]*-[a-z0-9][a-z0-9._:-]*$/i.test(normalizedQuery))
+    || /^[a-z][a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedQuery)
+  ) return [];
+
+  const catalogs = await Promise.allSettled(
+    [...new Set(languages)].map((catalogLanguage) => getCollectionSetCatalog(catalogLanguage, signal)),
+  );
+  if (signal.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+
+  const sets = catalogs.flatMap((catalog) => catalog.status === 'fulfilled' ? catalog.value : []);
+  const matches = sets.flatMap((set) => {
+    const setId = normalizeSetSearchText(set.id);
+    const setName = normalizeSetSearchText(set.name);
+    const rank = setId === normalizedQuery
+      ? 0
+      : setName === normalizedQuery
+        ? 1
+        : setId.startsWith(normalizedQuery)
+          ? 2
+          : setName.startsWith(normalizedQuery)
+            ? 3
+            : normalizedQuery.length >= 4 && setName.includes(normalizedQuery)
+              ? 4
+              : -1;
+
+    return rank < 0 ? [] : [{ id: set.id, rank, releaseRank: set.releaseRank }];
+  });
+  const bestById = new Map<string, { id: string; rank: number; releaseRank: number }>();
+  for (const match of matches) {
+    const existing = bestById.get(match.id);
+    if (!existing || match.rank < existing.rank || (match.rank === existing.rank && match.releaseRank < existing.releaseRank)) {
+      bestById.set(match.id, match);
+    }
+  }
+
+  return [...bestById.values()]
+    .sort((left, right) => left.rank - right.rank || left.releaseRank - right.releaseRank)
+    .slice(0, 4)
+    .map((match) => match.id);
+}
+
 export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef, collectionId, initialLanguage }: TCGCustomCollectionAddPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const mounted = useMounted();
   const localeHref = useLocaleHref();
   const addCards = usePrimeDexStore((state) => state.addTCGCustomCollectionCards);
@@ -55,6 +105,7 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
   const [liveMessage, setLiveMessage] = useState('');
   const query = filters.searchTerm?.trim() ?? '';
   const languageSupported = isTcgLangSupported(language);
+  const interfaceLanguage = (i18n.resolvedLanguage ?? i18n.language ?? 'en').split(/[-_]/)[0] || 'en';
   const selectedCards = useMemo(() => [...selection.entries()], [selection]);
   const selectionIsValid = selectedCards.every(([, item]) => {
     const quantity = Number(item.quantity);
@@ -83,6 +134,47 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
+  const setLookupQuery = useQuery({
+    queryKey: [...tcgKeys.all(), 'binder-set-search', query, language, interfaceLanguage],
+    queryFn: ({ signal }) => findMatchingSetIds(query, [language, interfaceLanguage, 'en'], signal),
+    enabled: mounted && open && languageSupported && query.length >= 3,
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+  });
+  const matchingSetIds = (setLookupQuery.data ?? []).filter((setId) => !filters.selectedSet || filters.selectedSet === setId);
+  const setSearchResultsQuery = useInfiniteQuery({
+    queryKey: [...tcgKeys.catalog(filters, language, PAGE_SIZE), 'binder-set-search-results', collectionId, interfaceLanguage, matchingSetIds, [...ownedIds], [...wantedIds]],
+    queryFn: async ({ pageParam, signal }) => {
+      const results = await Promise.allSettled(matchingSetIds.map((setId) => searchCards(
+        { ...filters, searchTerm: undefined, selectedSet: setId },
+        language,
+        pageParam,
+        PAGE_SIZE,
+        signal,
+        ownedIds,
+        wantedIds,
+        false,
+        { allowEnglishFallback: false },
+      )));
+      if (signal.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+
+      const successfulResults = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+      const byId = new Map<string, TCGCard>();
+      for (const result of successfulResults) {
+        for (const card of result.cards) byId.set(card.id, card);
+      }
+
+      return {
+        cards: [...byId.values()],
+        hasMore: successfulResults.some((result) => result.hasMore),
+      };
+    },
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, pages) => lastPage.hasMore ? pages.length + 1 : undefined,
+    enabled: mounted && open && languageSupported && query.length > 0 && matchingSetIds.length > 0,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
   const cardIdCandidate = /^[a-z0-9][a-z0-9._:-]*-[a-z0-9][a-z0-9._:-]*$/i.test(query) ? query : '';
   const exactCardQuery = useQuery({
     queryKey: [...tcgKeys.card(cardIdCandidate, language), 'binder-localized'],
@@ -102,8 +194,9 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
     const byId = new Map<string, TCGCard>();
     if (exactCardQuery.data && matchesTCGCardSearchFilters(exactCardQuery.data, filters, { ownedIds, wishlistIds: wantedIds })) byId.set(exactCardQuery.data.id, exactCardQuery.data);
     for (const card of catalogQuery.data?.pages.flatMap((page) => page.cards) ?? []) byId.set(card.id, card);
+    for (const card of setSearchResultsQuery.data?.pages.flatMap((page) => page.cards) ?? []) byId.set(card.id, card);
     return [...byId.values()];
-  }, [catalogQuery.data, exactCardQuery.data, filters, ownedIds, wantedIds]);
+  }, [catalogQuery.data, exactCardQuery.data, filters, ownedIds, wantedIds, setSearchResultsQuery.data]);
 
   const addSelection = () => {
     if (!selectionIsValid || selection.size === 0) return;
@@ -143,6 +236,15 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
       return next;
     });
   };
+
+  const isInitialSearchLoading = cards.length === 0 && (
+    catalogQuery.isPending
+    || setLookupQuery.isFetching
+    || setSearchResultsQuery.isFetching
+    || Boolean(cardIdCandidate && exactCardQuery.isFetching)
+  );
+  const isFetchingNextPage = catalogQuery.isFetchingNextPage || setSearchResultsQuery.isFetchingNextPage;
+  const hasNextPage = Boolean(catalogQuery.hasNextPage || setSearchResultsQuery.hasNextPage);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -208,9 +310,9 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
           <div className="mb-3 flex min-h-6 items-center justify-between gap-3 text-xs text-muted-foreground">
             <span aria-live="polite">
-              {query ? (catalogQuery.isPending ? t('tcg.custom_collections.loading') : t('tcg.custom_collections.cards_count', { count: catalogQuery.data?.pages.reduce((total, page) => total + page.cards.length, 0) ?? 0 })) : t('tcg.custom_collections.search_cards_placeholder')}
+              {query ? (isInitialSearchLoading ? t('tcg.custom_collections.loading') : t('tcg.custom_collections.cards_count', { count: cards.length })) : t('tcg.custom_collections.search_cards_placeholder')}
             </span>
-            {catalogQuery.isFetchingNextPage && <span role="status">{t('tcg.custom_collections.loading')}</span>}
+            {isFetchingNextPage && <span role="status">{t('tcg.custom_collections.loading')}</span>}
           </div>
 
           {addError && <p role="alert" className="mb-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{addError}</p>}
@@ -220,14 +322,14 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
             <p role="status" className="rounded-sm border border-dashed border-border/60 p-6 text-center text-sm text-muted-foreground">{t('tcg.custom_collections.language_unavailable')}</p>
           ) : !query ? (
             <p className="rounded-sm border border-dashed border-border/60 p-6 text-center text-sm text-muted-foreground">{t('tcg.custom_collections.search_cards_placeholder')}</p>
-          ) : catalogQuery.isError ? (
+          ) : catalogQuery.isError && cards.length === 0 && !setLookupQuery.isFetching && !setSearchResultsQuery.isFetching ? (
             <div role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-5 text-sm">
               <p>{t('tcg.custom_collections.search_error')}</p>
               <button type="button" onClick={() => void catalogQuery.refetch()} className="mt-3 inline-flex min-h-11 items-center rounded-sm border border-primary/40 px-4 font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 {t('tcg.custom_collections.retry')}
               </button>
             </div>
-          ) : (catalogQuery.isPending || (cardIdCandidate && exactCardQuery.isFetching)) && cards.length === 0 ? (
+          ) : isInitialSearchLoading ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-busy="true" role="status">
               {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-64 animate-pulse rounded-sm bg-muted/40" />)}
             </div>
@@ -263,14 +365,17 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
                   );
                 })}
               </ul>
-              {catalogQuery.hasNextPage && (
+              {hasNextPage && (
                 <button
                   type="button"
-                  onClick={() => void catalogQuery.fetchNextPage()}
-                  disabled={catalogQuery.isFetchingNextPage}
+                  onClick={() => {
+                    if (catalogQuery.hasNextPage) void catalogQuery.fetchNextPage();
+                    if (setSearchResultsQuery.hasNextPage) void setSearchResultsQuery.fetchNextPage();
+                  }}
+                  disabled={isFetchingNextPage}
                   className="mx-auto mt-4 inline-flex min-h-11 items-center rounded-sm border border-primary/40 px-5 font-bold text-primary hover:bg-primary/10 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  {catalogQuery.isFetchingNextPage ? t('tcg.custom_collections.loading') : t('tcg.custom_collections.load_more')}
+                  {isFetchingNextPage ? t('tcg.custom_collections.loading') : t('tcg.custom_collections.load_more')}
                 </button>
               )}
             </>

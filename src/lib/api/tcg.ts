@@ -412,6 +412,45 @@ function getAccentInsensitiveSearchTerms(value: string): string[] {
   return terms;
 }
 
+type TCGSearchTermKind = 'name' | 'card-id' | 'collector-number' | 'set-id';
+
+function getTCGSearchTerm(searchTerm: string): { kind: TCGSearchTermKind; values: string[] } {
+  const trimmed = searchTerm.trim();
+  const cardIdMatch = /\d/.test(trimmed) && /^[a-z0-9][a-z0-9._:-]*-[a-z0-9][a-z0-9._:-]*$/i.test(trimmed);
+  if (cardIdMatch) {
+    return {
+      kind: 'card-id',
+      values: [...new Set([trimmed, trimmed.toLowerCase(), trimmed.toUpperCase()])],
+    };
+  }
+
+  const collectorNumberMatch = /^#?\s*(\d{1,4})(?:\s*\/\s*\d{1,4})?$/.exec(trimmed);
+  if (collectorNumberMatch) {
+    const printedNumber = collectorNumberMatch[1] ?? '';
+    const unpaddedNumber = String(Number(printedNumber));
+    return {
+      kind: 'collector-number',
+      values: [...new Set([
+        printedNumber,
+        unpaddedNumber,
+        unpaddedNumber.padStart(2, '0'),
+        unpaddedNumber.padStart(3, '0'),
+      ])],
+    };
+  }
+
+  // TCGdex set IDs are stable between locales. Treat compact codes such as
+  // `sm9a` as a set lookup instead of a card-name search.
+  if (/^[a-z][a-z0-9._-]*\d[a-z0-9._-]*$/i.test(trimmed)) {
+    return {
+      kind: 'set-id',
+      values: [...new Set([trimmed, trimmed.toLowerCase(), trimmed.toUpperCase()])],
+    };
+  }
+
+  return { kind: 'name', values: [trimmed] };
+}
+
 function buildCardQueryParams(filters: TCGCardFilters, page: number, limit: number) {
   const safePage = normalizeTcgPositiveInteger(page, 1);
   const safeLimit = normalizeTcgPositiveInteger(limit, 48);
@@ -422,14 +461,26 @@ function buildCardQueryParams(filters: TCGCardFilters, page: number, limit: numb
   const sortBy: TCGCardSortField = filters.sortBy ?? 'name';
   const sortOrder: TCGCardSortOrder = filters.sortOrder ?? 'asc';
   const remoteSortField = resolveRemoteSortField(sortBy);
+  const search = searchTerm ? getTCGSearchTerm(searchTerm) : undefined;
 
   params.set('pagination:page', String(safePage));
   params.set('pagination:itemsPerPage', String(safeLimit + 1));
   params.set('sort:field', remoteSortField);
   params.set('sort:order', sortOrder.toUpperCase());
 
-  if (searchTerm) {
-    params.set('name', `like:${getAccentInsensitiveSearchTerms(searchTerm).join('|')}`);
+  if (searchTerm && search) {
+    if (search.kind === 'card-id') {
+      params.set('id', `eq:${search.values.join('|')}`);
+    } else if (search.kind === 'collector-number') {
+      params.set('localId', `eq:${search.values.join('|')}`);
+    } else if (search.kind === 'set-id' && !selectedSet) {
+      params.set('set.id', `like:${search.values.join('|')}`);
+    } else if (search.kind === 'set-id' && selectedSet) {
+      const selectedSetMatchesQuery = search.values.some((value) => value.toLocaleLowerCase() === selectedSet.toLocaleLowerCase());
+      if (!selectedSetMatchesQuery) params.set('name', `like:${getAccentInsensitiveSearchTerms(searchTerm).join('|')}`);
+    } else if (search.kind === 'name') {
+      params.set('name', `like:${getAccentInsensitiveSearchTerms(searchTerm).join('|')}`);
+    }
   }
 
   if (selectedCategory !== 'all') {
