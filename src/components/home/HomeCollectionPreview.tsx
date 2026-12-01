@@ -1,15 +1,16 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Check, Minus } from 'lucide-react';
-import { getServerLanguage, getServerT } from '@/lib/server-i18n';
+import { getServerTForLanguage } from '@/lib/server-i18n';
+import type { SupportedLanguage } from '@/lib/languages';
 import { localeHref } from '@/lib/seo';
 import { HOME_CATALOG_PREVIEW_CARDS, getHomeCatalogPreviewImageSrcSet } from '@/lib/home-catalog-preview';
 
 // This is a labeled illustration of three cards, never personal collection data.
 const exampleCards = HOME_CATALOG_PREVIEW_CARDS.filter(({ set }) => set.id === 'sv03.5');
 
-export async function HomeCollectionPreview() {
-  const [t, language] = await Promise.all([getServerT(), getServerLanguage()]);
+export async function HomeCollectionPreview({ language }: { language: SupportedLanguage }) {
+  const t = getServerTForLanguage(language);
   return (
     <section className="home-catalog-preview home-collection-preview" aria-labelledby="home-collection-preview-title">
       <div className="home-catalog-preview-heading">

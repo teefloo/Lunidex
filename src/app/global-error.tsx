@@ -26,7 +26,7 @@ export default function GlobalError({
 
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: 'system-ui, sans-serif', background: '#07144F', color: '#F2F6FF' }}>
+      <body style={{ margin: 0, fontFamily: 'system-ui, sans-serif', background: '#151820', color: '#F1F0ED' }}>
         <main style={{ display: 'grid', minHeight: '100vh', placeItems: 'center', padding: '2rem', textAlign: 'center' }}>
           <div>
             <p style={{ letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.7 }}>Lunidex</p>
@@ -34,7 +34,7 @@ export default function GlobalError({
             <button
               type="button"
               onClick={() => reset()}
-              style={{ cursor: 'pointer', border: 0, borderRadius: 8, padding: '0.75rem 1rem', fontWeight: 700 }}
+              style={{ cursor: 'pointer', border: 0, borderRadius: 8, padding: '0.75rem 1rem', fontWeight: 700, background: '#C9B8FF', color: '#211A43' }}
             >
               Try again
             </button>

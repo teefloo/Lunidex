@@ -14,7 +14,7 @@ import ExtensibleSection from '@/components/dashboard/ExtensibleSection';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { BarChart3, AlertCircle, Users, Settings } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePrimeDexStore } from '@/store/primedex';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ export default function DashboardPage() {
   const toggleSettings = usePrimeDexStore((state) => state.toggleSettings);
   const { enabled } = useAuth();
   const [accountExpanded, setAccountExpanded] = useState(false);
+  const progressionRef = useRef<HTMLDetailsElement>(null);
   const { data, isLoading, isFetching, isError, refetch } = useDashboardData();
 
   useEffect(() => {
@@ -71,43 +72,46 @@ export default function DashboardPage() {
           </div>
         ) : (
           <>
-            <section className="glass-card mb-6 rounded-sm p-4 sm:p-5" aria-labelledby="dashboard-overview-title">
-              <h2 id="dashboard-overview-title" className="text-sm font-bold text-foreground">
-                {t('dashboard.overview_heading')}
-              </h2>
-              <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-                <div className="min-w-0 rounded-sm border border-border/40 bg-muted/20 p-3">
-                  <dt className="text-xs font-semibold text-foreground/55">{t('dashboard.pokedex.title')}</dt>
-                  <dd className="mt-1 text-lg font-black tabular-nums text-foreground">
-                    {data.pokedex.caughtPercent}%
-                  </dd>
-                  <dd className="text-xs text-foreground/50">
+            <section className="dashboard-overview-card mb-6" aria-labelledby="dashboard-overview-title">
+              <div className="dashboard-overview-heading">
+                <h2 id="dashboard-overview-title" className="text-sm font-bold text-foreground">
+                  {t('dashboard.overview_heading')}
+                </h2>
+              </div>
+              <div className="dashboard-overview-grid">
+                <Link href={localeHref('/pokedex')} className="dashboard-metric-card">
+                  <span>{t('dashboard.pokedex.title')}</span>
+                  <strong>{data.pokedex.caughtPercent}%</strong>
+                  <small>
                     {t('dashboard.pokedex.progress', {
                       count: data.pokedex.caughtCount,
                       total: data.pokedex.totalPokemon,
                     })}
-                  </dd>
-                </div>
-                <div className="min-w-0 rounded-sm border border-border/40 bg-muted/20 p-3">
-                  <dt className="text-xs font-semibold text-foreground/55">{t('dashboard.extensible.tcg_owned')}</dt>
-                  <dd className="mt-1 text-lg font-black tabular-nums text-foreground">
-                    {data.extensible.find((metric) => metric.id === 'tcg-owned')?.value ?? 0}
-                  </dd>
-                </div>
-                <div className="min-w-0 rounded-sm border border-border/40 bg-muted/20 p-3">
-                  <dt className="text-xs font-semibold text-foreground/55">{t('dashboard.badges.title')}</dt>
-                  <dd className="mt-1 text-lg font-black tabular-nums text-foreground">
-                    {t('dashboard.badges.count', {
-                      count: data.badges.unlocked.length,
-                      total: data.badges.all.length,
-                    })}
-                  </dd>
-                </div>
-              </dl>
+                  </small>
+                  <span className="dashboard-metric-progress" aria-hidden="true">
+                    <span style={{ width: `${data.pokedex.caughtPercent}%` }} />
+                  </span>
+                </Link>
+                <Link href={localeHref('/tcg/collection')} className="dashboard-metric-card">
+                  <span>{t('dashboard.extensible.tcg_owned')}</span>
+                  <strong>{data.extensible.find((metric) => metric.id === 'tcg-owned')?.value ?? 0}</strong>
+                  <small>{t('tcg.collection_title')}</small>
+                </Link>
+                <a
+                  href="#dashboard-badges-title"
+                  className="dashboard-metric-card"
+                  onClick={() => {
+                    if (progressionRef.current) progressionRef.current.open = true;
+                  }}
+                >
+                  <span>{t('dashboard.badges.title')}</span>
+                  <strong>{data.badges.unlocked.length}<span> / {data.badges.all.length}</span></strong>
+                </a>
+              </div>
             </section>
 
             <div className="dashboard-sections">
-              <details className="dashboard-section">
+              <details ref={progressionRef} className="dashboard-section" open>
                 <summary>
                   <span>{t('dashboard.section_progression')}</span>
                 </summary>

@@ -1,7 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { localeHref } from '@/lib/seo';
-import { getServerLanguage, getServerT } from '@/lib/server-i18n';
+import { getServerTForLanguage } from '@/lib/server-i18n';
+import type { SupportedLanguage } from '@/lib/languages';
 
 const TEAM_PREVIEW = [
   { id: 6, name: 'Charizard', types: ['fire', 'flying'] as const },
@@ -16,8 +17,8 @@ function artworkUrl(id: number): string {
   return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 }
 
-export default async function HomeTeamPreview() {
-  const [t, language] = await Promise.all([getServerT(), getServerLanguage()]);
+export default async function HomeTeamPreview({ language }: { language: SupportedLanguage }) {
+  const t = getServerTForLanguage(language);
 
   return (
     <div className="home-team-specimen">

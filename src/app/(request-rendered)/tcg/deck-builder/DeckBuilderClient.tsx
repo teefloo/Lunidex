@@ -130,7 +130,7 @@ export default function DeckBuilderClient() {
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
       <Header />
 
-      <main className="page-shell page-shell--header-offset pb-20">
+      <main className="tcg-deck-builder page-shell page-shell--header-offset pb-20">
         <TCGPageTabs context="catalog" />
         <Breadcrumbs
           items={[
@@ -178,7 +178,7 @@ export default function DeckBuilderClient() {
                   <div
                     key={deck.id}
                     className={cn(
-                      'flex items-center justify-between gap-2 rounded-sm border px-3 py-2 cursor-pointer transition-colors',
+                      'tcg-deck-entry flex items-center justify-between gap-2 rounded-sm border px-3 py-2 cursor-pointer transition-colors',
                       selectedDeckId === deck.id
                         ? 'border-primary/40 bg-primary/10'
                         : 'border-border/60 bg-card/40 hover:border-border/90',

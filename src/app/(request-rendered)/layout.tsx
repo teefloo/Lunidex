@@ -7,8 +7,8 @@ import RootLayoutDocument, { buildRootMetadata } from '../root-layout-document';
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F2F6FF' },
-    { media: '(prefers-color-scheme: dark)', color: '#07144F' },
+    { media: '(prefers-color-scheme: light)', color: '#F7F5EF' },
+    { media: '(prefers-color-scheme: dark)', color: '#151820' },
   ],
   width: 'device-width',
   initialScale: 1,

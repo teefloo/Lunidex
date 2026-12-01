@@ -659,7 +659,7 @@ function DiscoveryHero({
   const selectedCollection = collections.find((collection) => collection.id === selectedCollectionId);
 
   return (
-    <section className="rounded-sm border border-border/35 bg-card/20 p-4 sm:p-5">
+    <section className="tcg-discovery-header">
       <div className="space-y-3">
         <div>
           <h1 className="text-2xl font-black leading-tight tracking-tight sm:text-3xl">{title}</h1>
@@ -806,7 +806,7 @@ function ResultSummary({
   const { t } = useTranslation();
   return (
     <div
-      className="rounded-[1.4rem] border border-border/50 bg-card/45 px-4 py-3"
+      className="tcg-result-summary"
       role={isFetching && count === 0 ? 'status' : undefined}
       aria-live={isFetching && count === 0 ? 'polite' : undefined}
     >
@@ -842,10 +842,10 @@ function CardResults({
 }) {
   const isList = viewMode === 'table';
   const gridClassName = isList
-    ? 'grid grid-cols-1 gap-4'
+    ? 'tcg-results-grid grid grid-cols-1 gap-4'
     : viewMode === 'scan'
-      ? 'grid grid-cols-2 gap-2'
-      : 'grid grid-cols-2 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4';
+      ? 'tcg-results-grid grid grid-cols-2 gap-3'
+      : 'tcg-results-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
   return (
     <div className={gridClassName}>

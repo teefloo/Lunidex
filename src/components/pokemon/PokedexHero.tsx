@@ -6,7 +6,7 @@ export default function PokedexHero({ lang }: { lang: SupportedLanguage }) {
   const t = getServerTForLanguage(lang);
 
   return (
-    <section aria-labelledby="pokedex-title" className="mx-auto w-full max-w-6xl px-4 pb-5 pt-4 sm:px-6">
+    <section aria-labelledby="pokedex-title" className="pokedex-hero-shell mx-auto w-full max-w-7xl px-5 pb-5 pt-4 md:px-8">
       <div className="mb-4">
         <h1 id="pokedex-title" className="text-2xl font-black leading-tight tracking-tight sm:text-3xl">
           {t('pokedex.title')}

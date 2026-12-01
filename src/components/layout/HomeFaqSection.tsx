@@ -1,9 +1,10 @@
-import { getServerLanguage, getServerT } from '@/lib/server-i18n';
+import { getServerTForLanguage } from '@/lib/server-i18n';
+import type { SupportedLanguage } from '@/lib/languages';
 import { getLunidexHomeFaqs } from '@/lib/lunidex-home-content';
 import { HomeFaqAnchorBehavior } from './HomeFaqAnchorBehavior';
 
-export default async function HomeFaqSection() {
-  const [t, language] = await Promise.all([getServerT(), getServerLanguage()]);
+export default async function HomeFaqSection({ language }: { language: SupportedLanguage }) {
+  const t = getServerTForLanguage(language);
   const faqs = getLunidexHomeFaqs(t, language);
 
   return (

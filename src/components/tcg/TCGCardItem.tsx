@@ -79,7 +79,7 @@ export const TCGCardItem = memo(function TCGCardItem({
   return (
     <article
       className={cn(
-        'flex h-full flex-col gap-3',
+        'tcg-product-card flex h-full flex-col gap-3',
         isList && 'sm:flex-row sm:items-start',
       )}
     >

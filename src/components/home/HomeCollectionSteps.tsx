@@ -1,7 +1,8 @@
-import { getServerT } from '@/lib/server-i18n';
+import { getServerTForLanguage } from '@/lib/server-i18n';
+import type { SupportedLanguage } from '@/lib/languages';
 
-export default async function HomeCollectionSteps() {
-  const t = await getServerT();
+export default async function HomeCollectionSteps({ language }: { language: SupportedLanguage }) {
+  const t = getServerTForLanguage(language);
   const steps = [
     ['lunidex_home.steps_one_title', 'lunidex_home.steps_one_body'],
     ['lunidex_home.steps_two_title', 'lunidex_home.steps_two_body'],

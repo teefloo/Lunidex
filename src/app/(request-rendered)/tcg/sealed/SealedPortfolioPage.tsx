@@ -224,9 +224,9 @@ function StatCard({ icon: Icon, label, value, tone = 'default', hint }: { icon: 
   return (
     <Card className="min-w-0 border-primary/15 bg-card/65 p-0">
       <CardContent className="flex min-h-28 flex-col justify-between p-4">
-        <div className="flex items-center justify-between gap-3 text-[10px] font-black uppercase tracking-[0.14em] text-foreground/45"><span>{label}</span><Icon className="h-4 w-4 text-primary/65" aria-hidden="true" /></div>
-        <p className={`mt-4 truncate text-2xl font-black tracking-tight ${tone === 'positive' ? 'text-emerald-400' : tone === 'negative' ? 'text-rose-400' : 'text-foreground'}`}>{value}</p>
-        {hint ? <p className="mt-1 text-xs text-foreground/45">{hint}</p> : null}
+        <div className="flex items-center justify-between gap-3 text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground"><span>{label}</span><Icon className="h-4 w-4 text-primary/65" aria-hidden="true" /></div>
+        <p className={`mt-4 truncate text-2xl font-black tracking-tight ${tone === 'positive' ? 'text-emerald-700 dark:text-emerald-300' : tone === 'negative' ? 'text-rose-700 dark:text-rose-300' : 'text-foreground'}`}>{value}</p>
+        {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
       </CardContent>
     </Card>
   );
@@ -243,7 +243,7 @@ function PriceStatus({ valuation, t }: { valuation: SealedOverviewResponse['posi
 
 function PortfolioChart({ history, language, label, chartLabel }: { history: SealedOverviewResponse['history']; language: string; label: string; chartLabel: string }) {
   const points = history.filter((point) => point.valueCents !== null);
-  if (points.length < 2) return <div className="flex min-h-56 items-center justify-center rounded-sm border border-dashed border-border/70 text-sm text-foreground/45">{label}</div>;
+  if (points.length < 2) return <div className="flex min-h-56 items-center justify-center rounded-sm border border-dashed border-border/70 text-sm text-muted-foreground">{label}</div>;
   const values = points.map((point) => point.valueCents as number);
   const min = Math.min(...values, 0);
   const max = Math.max(...values, 1);
@@ -251,13 +251,13 @@ function PortfolioChart({ history, language, label, chartLabel }: { history: Sea
   const coordinates = points.map((point, index) => `${(index / (points.length - 1)) * 100},${100 - (((point.valueCents as number) - min) / range) * 82 - 9}`).join(' ');
   return (
     <div className="rounded-sm border border-border/60 bg-background/20 p-3">
-      <div className="mb-3 flex items-center justify-between gap-3 text-[10px] font-black uppercase tracking-[0.12em] text-foreground/50"><span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />{chartLabel}</span><span>EUR</span></div>
+      <div className="mb-3 flex items-center justify-between gap-3 text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground"><span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-primary" aria-hidden="true" />{chartLabel}</span><span>EUR</span></div>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-56 w-full overflow-visible" role="img" aria-label={chartLabel}>
-        <defs><linearGradient id="sealed-portfolio-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="hsl(var(--primary))" stopOpacity=".26" /><stop offset="1" stopColor="hsl(var(--primary))" stopOpacity="0" /></linearGradient></defs>
+        <defs><linearGradient id="sealed-portfolio-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--primary)" stopOpacity=".26" /><stop offset="1" stopColor="var(--primary)" stopOpacity="0" /></linearGradient></defs>
         <polyline points={`0,100 ${coordinates} 100,100`} fill="url(#sealed-portfolio-fill)" stroke="none" />
-        <polyline points={coordinates} fill="none" stroke="hsl(var(--primary))" strokeWidth="1.3" vectorEffect="non-scaling-stroke" />
+        <polyline points={coordinates} fill="none" stroke="var(--primary)" strokeWidth="1.3" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div className="mt-2 flex justify-between text-[10px] font-bold uppercase tracking-[0.12em] text-foreground/40"><span>{dateLabel(points[0]?.day, language)}</span><span>{money(points.at(-1)?.valueCents, language)}</span><span>{dateLabel(points.at(-1)?.day, language)}</span></div>
+      <div className="mt-2 flex justify-between text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground"><span>{dateLabel(points[0]?.day, language)}</span><span>{money(points.at(-1)?.valueCents, language)}</span><span>{dateLabel(points.at(-1)?.day, language)}</span></div>
       <p className="sr-only">{label}: {money(points.at(-1)?.valueCents, language)} au {dateLabel(points.at(-1)?.day, language)}.</p>
     </div>
   );
@@ -265,7 +265,7 @@ function PortfolioChart({ history, language, label, chartLabel }: { history: Sea
 
 function ProductPriceHistoryChart({ prices, transactions, language, t }: { prices: SealedProductDetailResponse['prices']; transactions: SealedTransaction[]; language: string; t: (key: string, options?: Record<string, unknown>) => string }) {
   const series = [
-    { key: 'trendCents', label: 'Trend', color: 'hsl(var(--primary))' },
+    { key: 'trendCents', label: 'Trend', color: 'var(--primary)' },
     { key: 'lowCents', label: 'Low', color: '#fbbf24' },
     { key: 'avg1Cents', label: 'AVG1', color: '#34d399' },
     { key: 'avg7Cents', label: 'AVG7', color: '#a78bfa' },
@@ -829,11 +829,136 @@ function UnavailablePortfolioState({ t, onRetry }: { t: (key: string, options?: 
 
 function DashboardView({ data, language, t, localizedHref, onAdd }: { data: SealedOverviewResponse; language: string; t: (key: string, options?: Record<string, unknown>) => string; localizedHref: (path: string) => string; onAdd: () => void }) {
   const totalTone = data.totals.totalCents === null ? 'default' : data.totals.totalCents >= 0 ? 'positive' : 'negative';
-  if (data.totals.bought === 0) return <EmptyPortfolio t={t} localizedHref={localizedHref} onAdd={onAdd} />;
-  return <div className="space-y-6"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"><StatCard icon={WalletCards} label={t('tcg.sealed.value')} value={money(data.totals.valueCents, language)} hint={data.totals.missingPrices ? `${data.totals.missingPrices} ${t('tcg.sealed.missing_prices').toLowerCase()}` : undefined} /><StatCard icon={Boxes} label={t('tcg.sealed.cost')} value={money(data.totals.costCents, language)} /><StatCard icon={TrendingUp} label={t('tcg.sealed.total')} value={money(data.totals.totalCents, language)} tone={totalTone} /><StatCard icon={ShoppingCart} label={t('tcg.sealed.cash_flow')} value={money(data.totals.cashFlowCents, language)} tone={data.totals.cashFlowCents >= 0 ? 'positive' : 'negative'} /><StatCard icon={Package} label={t('tcg.sealed.units')} value={String(data.totals.units)} hint={`${data.totals.distinct} ${t('tcg.sealed.collection').toLowerCase()}`} /></div><div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]"><Card><CardHeader><CardTitle className="flex items-center gap-2"><BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />{t('tcg.sealed.portfolio')}</CardTitle></CardHeader><CardContent><PortfolioChart history={data.history} language={language} label={t('tcg.sealed.no_history')} chartLabel={t('tcg.sealed.portfolio')} /></CardContent></Card><Card><CardHeader><CardTitle>{t('tcg.sealed.recent_change')}</CardTitle></CardHeader><CardContent className="space-y-3">{data.recent.map((item) => <div key={item.days} className="flex items-center justify-between rounded-sm border border-border/50 bg-background/20 p-3"><span className="text-sm font-bold">{item.days}d</span><span className={`flex items-center gap-1 text-sm font-black ${item.deltaCents !== null && item.deltaCents >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{item.deltaCents !== null && item.deltaCents >= 0 ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}{money(item.deltaCents, language)}</span></div>)}</CardContent></Card></div><Card><CardHeader><CardTitle>{t('tcg.sealed.period')}</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><MetricLine label={t('tcg.sealed.buy')} value={money(data.period.buysCents, language)} /><MetricLine label={t('tcg.sealed.net')} value={money(data.period.netSalesCents, language)} /><MetricLine label={t('tcg.sealed.realized')} value={money(data.period.realizedCents, language)} /><MetricLine label={t('tcg.sealed.cash_flow')} value={money(data.period.cashFlowCents, language)} /></CardContent></Card><PositionTable data={data} language={language} t={t} /></div>;
+
+  if (data.totals.bought === 0) {
+    return <EmptyPortfolio t={t} localizedHref={localizedHref} onAdd={onAdd} />;
+  }
+
+  return (
+    <div className="sealed-dashboard space-y-6">
+      <section className="sealed-dashboard-metrics grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label={t('tcg.sealed.portfolio')}>
+        <StatCard
+          icon={WalletCards}
+          label={t('tcg.sealed.value')}
+          value={money(data.totals.valueCents, language)}
+          hint={data.totals.missingPrices ? `${data.totals.missingPrices} ${t('tcg.sealed.missing_prices').toLowerCase()}` : undefined}
+        />
+        <StatCard icon={Boxes} label={t('tcg.sealed.cost')} value={money(data.totals.costCents, language)} />
+        <StatCard icon={TrendingUp} label={t('tcg.sealed.total')} value={money(data.totals.totalCents, language)} tone={totalTone} />
+        <StatCard
+          icon={ShoppingCart}
+          label={t('tcg.sealed.cash_flow')}
+          value={money(data.totals.cashFlowCents, language)}
+          tone={data.totals.cashFlowCents >= 0 ? 'positive' : 'negative'}
+        />
+        <StatCard
+          icon={Package}
+          label={t('tcg.sealed.units')}
+          value={String(data.totals.units)}
+          hint={`${data.totals.distinct} ${t('tcg.sealed.collection').toLowerCase()}`}
+        />
+      </section>
+
+      <section className="grid gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(17rem,0.9fr)]" aria-label={t('tcg.sealed.analytics')}>
+        <Card className="sealed-dashboard-history-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
+              {t('tcg.sealed.portfolio')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="sealed-dashboard-chart">
+            <PortfolioChart
+              history={data.history}
+              language={language}
+              label={t('tcg.sealed.no_history')}
+              chartLabel={t('tcg.sealed.portfolio')}
+            />
+          </CardContent>
+        </Card>
+
+        <Card className="sealed-dashboard-change-card">
+          <CardHeader><CardTitle>{t('tcg.sealed.recent_change')}</CardTitle></CardHeader>
+          <CardContent className="sealed-dashboard-change-list space-y-2">
+            {data.recent.map((item) => {
+              const isPositive = item.deltaCents !== null && item.deltaCents >= 0;
+              const ChangeIcon = isPositive ? ArrowUpRight : ArrowDownRight;
+              return (
+                <div key={item.days} className="sealed-dashboard-change flex items-center justify-between gap-3 rounded-sm border border-border/50 bg-background/20 px-3 py-2.5">
+                  <span className="text-sm font-bold">{item.days}d</span>
+                  <span className={`flex items-center gap-1 text-sm font-black ${isPositive ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+                    <ChangeIcon className="h-4 w-4" aria-hidden="true" />
+                    {money(item.deltaCents, language)}
+                  </span>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      </section>
+
+      <Card className="sealed-dashboard-period-card">
+        <CardHeader><CardTitle>{t('tcg.sealed.period')}</CardTitle></CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <MetricLine label={t('tcg.sealed.buy')} value={money(data.period.buysCents, language)} />
+          <MetricLine label={t('tcg.sealed.net')} value={money(data.period.netSalesCents, language)} />
+          <MetricLine label={t('tcg.sealed.realized')} value={money(data.period.realizedCents, language)} />
+          <MetricLine label={t('tcg.sealed.cash_flow')} value={money(data.period.cashFlowCents, language)} />
+        </CardContent>
+      </Card>
+
+      <PositionTable data={data} language={language} t={t} />
+    </div>
+  );
 }
 
-function PositionTable({ data, language, t }: { data: SealedOverviewResponse; language: string; t: (key: string, options?: Record<string, unknown>) => string }) { return <Card><CardHeader><CardTitle>{t('tcg.sealed.collection')}</CardTitle></CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead className="border-b border-border/50 text-[10px] font-black uppercase tracking-[0.12em] text-foreground/45"><tr><th className="px-4 py-3">{t('tcg.sealed.product')}</th><th className="px-4 py-3">{t('tcg.sealed.stock')}</th><th className="px-4 py-3">{t('tcg.sealed.cost')}</th><th className="px-4 py-3">{t('tcg.sealed.value')}</th><th className="px-4 py-3">{t('tcg.sealed.latent')}</th></tr></thead><tbody>{data.positions.filter((position) => position.quantity > 0).slice(0, 12).map((position) => <tr key={`${position.cardmarketProductId}-${position.language}`} className="border-b border-border/35 last:border-0"><td className="px-4 py-3"><div className="flex items-center gap-3"><ProductThumb product={position.product} size="sm" /><span className="max-w-[260px] truncate font-bold">{position.product.alias ?? position.product.name}</span></div></td><td className="px-4 py-3 font-bold">{position.quantity}</td><td className="px-4 py-3">{money(position.costCents, language)}</td><td className="px-4 py-3">{money(position.valueCents, language)}<PriceStatus valuation={position.valuation} t={t} /></td><td className={`px-4 py-3 font-bold ${position.latentCents !== null && position.latentCents >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{money(position.latentCents, language)}</td></tr>)}</tbody></table></div>{data.positions.filter((position) => position.quantity > 0).length === 0 ? <p className="p-8 text-center text-sm text-foreground/50">{t('tcg.sealed.no_transactions')}</p> : null}</CardContent></Card>; }
+function PositionTable({ data, language, t }: { data: SealedOverviewResponse; language: string; t: (key: string, options?: Record<string, unknown>) => string }) {
+  const positions = data.positions.filter((position) => position.quantity > 0).slice(0, 12);
+
+  return (
+    <Card className="sealed-dashboard-position-table">
+      <CardHeader><CardTitle>{t('tcg.sealed.collection')}</CardTitle></CardHeader>
+      <CardContent className="p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left text-sm">
+            <caption className="sr-only">{t('tcg.sealed.collection')}</caption>
+            <thead className="border-b border-border/50 text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-3">{t('tcg.sealed.product')}</th>
+                <th scope="col" className="px-4 py-3">{t('tcg.sealed.stock')}</th>
+                <th scope="col" className="px-4 py-3">{t('tcg.sealed.cost')}</th>
+                <th scope="col" className="px-4 py-3">{t('tcg.sealed.value')}</th>
+                <th scope="col" className="px-4 py-3">{t('tcg.sealed.latent')}</th>
+              </tr>
+            </thead>
+            <tbody>
+            {positions.map((position) => (
+                <tr key={`${position.cardmarketProductId}-${position.language}`} className="sealed-dashboard-position border-b border-border/35 last:border-0">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <ProductThumb product={position.product} size="sm" />
+                      <span className="max-w-[260px] truncate font-bold">{position.product.alias ?? position.product.name}</span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 font-bold">{position.quantity}</td>
+                  <td className="px-4 py-3">{money(position.costCents, language)}</td>
+                  <td className="px-4 py-3">
+                    {money(position.valueCents, language)}
+                    <PriceStatus valuation={position.valuation} t={t} />
+                  </td>
+                  <td className={`px-4 py-3 font-bold ${position.latentCents !== null && position.latentCents >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+                    {money(position.latentCents, language)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {positions.length === 0 ? <p className="p-8 text-center text-sm text-muted-foreground">{t('tcg.sealed.no_transactions')}</p> : null}
+      </CardContent>
+    </Card>
+  );
+}
 
 function CollectionView({ data, language, t, localizedHref, onAdd }: { data: SealedOverviewResponse; language: string; t: (key: string, options?: Record<string, unknown>) => string; localizedHref: (path: string) => string; onAdd: (product: SealedProduct) => void }) {
   const [query, setQuery] = useState('');
@@ -922,7 +1047,7 @@ function SalesView({ data, language, t, onEdit, onVoid, voidingTransactionId, vo
 function CashflowView({ data, language, t, group, onGroupChange }: { data: SealedOverviewResponse; language: string; t: (key: string, options?: Record<string, unknown>) => string; group: 'day' | 'month' | 'year'; onGroupChange: (group: 'day' | 'month' | 'year') => void }) { return <div className="space-y-6"><div className="flex justify-end"><label className="flex items-center gap-2 text-xs font-bold text-foreground/55">{t('tcg.sealed.period')}<select className="glass-control h-10 px-3 text-sm" value={group} onChange={(event) => onGroupChange(event.target.value as typeof group)}><option value="month">{t('tcg.sealed.month')}</option><option value="day">{t('tcg.sealed.day')}</option><option value="year">{t('tcg.sealed.year')}</option></select></label></div><div className="grid gap-3 sm:grid-cols-3"><StatCard icon={ArrowDownRight} label={t('tcg.sealed.invested')} value={money(data.period.buysCents, language)} tone="negative" /><StatCard icon={ArrowUpRight} label={t('tcg.sealed.recovered')} value={money(data.period.netSalesCents, language)} tone="positive" /><StatCard icon={WalletCards} label={t('tcg.sealed.cash_flow')} value={money(data.period.cashFlowCents, language)} tone={data.period.cashFlowCents >= 0 ? 'positive' : 'negative'} /></div><Card><CardHeader><CardTitle>{t('tcg.sealed.cashflow')}</CardTitle></CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="border-b border-border/50 text-[10px] font-black uppercase tracking-[0.12em] text-foreground/45"><tr><th className="px-4 py-3">{t('tcg.sealed.period')}</th><th className="px-4 py-3">{t('tcg.sealed.buy')}</th><th className="px-4 py-3">{t('tcg.sealed.sell')}</th><th className="px-4 py-3">{t('tcg.sealed.cash_flow')}</th><th className="px-4 py-3">{t('tcg.sealed.stock_cost')}</th></tr></thead><tbody>{data.cashflow.map((row) => <tr key={row.period} className="border-b border-border/35"><td className="px-4 py-3 font-bold">{row.period}</td><td className="px-4 py-3 text-rose-300">{money(row.buysCents + row.buyFeesCents - row.discountCents, language)}</td><td className="px-4 py-3 text-emerald-300">{money(row.netSalesCents, language)}</td><td className={`px-4 py-3 font-bold ${row.netCents >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{money(row.netCents, language)}</td><td className="px-4 py-3">{money(row.stockCostCents, language)}</td></tr>)}</tbody></table></div>{!data.cashflow.length ? <p className="p-10 text-center text-sm text-foreground/50">{t('tcg.sealed.no_transactions')}</p> : null}</CardContent></Card></div>; }
 
 function AnalyticsView({ data, language, t }: { data: SealedOverviewResponse; language: string; t: (key: string, options?: Record<string, unknown>) => string }) { return <div className="space-y-6"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><StatCard icon={TrendingUp} label={t('tcg.sealed.roi')} value={percent(data.totals.roi)} tone={data.totals.roi !== null && data.totals.roi >= 0 ? 'positive' : 'negative'} /><StatCard icon={CalendarDays} label={t('tcg.sealed.holding_days')} value={data.totals.holdingDays === null ? '—' : `${data.totals.holdingDays.toFixed(0)} d`} /><StatCard icon={BarChart3} label={t('tcg.sealed.winning_sales')} value={percent(data.totals.winningSales)} /><StatCard icon={Boxes} label={t('tcg.sealed.sell_through')} value={percent(data.totals.sellThrough)} /></div><Card><CardHeader><CardTitle>{t('tcg.sealed.analytics')}</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><MetricLine label={t('tcg.sealed.average_entry')} value={money(data.totals.averageEntryCents, language)} /><MetricLine label={t('tcg.sealed.average_exit')} value={money(data.totals.averageExitCents, language)} /><MetricLine label={t('tcg.sealed.profit')} value={money(data.totals.profitPerSoldUnitCents, language)} /><MetricLine label={t('tcg.sealed.buy_fees')} value={money(data.totals.buyFeesCents, language)} /><MetricLine label={t('tcg.sealed.sell_fees')} value={money(data.totals.sellFeesCents, language)} /><MetricLine label={t('tcg.sealed.missing_prices')} value={String(data.totals.missingPrices)} /></CardContent></Card><Card><CardHeader><CardTitle>{t('tcg.sealed.recent_change')}</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-3">{data.positions.filter((position) => position.quantity > 0).slice(0, 9).map((position) => <div key={`${position.cardmarketProductId}-${position.language}`} className="flex items-center justify-between gap-3 rounded-sm border border-border/50 p-3"><span className="min-w-0 truncate text-sm font-bold">{position.product.name}</span><span className={position.changes['7']?.percent !== undefined && position.changes['7']!.percent >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{percent(position.changes['7']?.percent)}</span></div>)}</CardContent></Card></div>; }
-function MetricLine({ label, value }: { label: string; value: string }) { return <div className="rounded-sm border border-border/50 bg-background/20 p-4"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-foreground/45">{label}</p><p className="mt-2 text-lg font-black">{value}</p></div>; }
+function MetricLine({ label, value }: { label: string; value: string }) { return <div className="rounded-sm border border-border/50 bg-background/20 p-4"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground">{label}</p><p className="mt-2 text-lg font-black">{value}</p></div>; }
 
 function CatalogueView({ data, error, query, page, language, t, onQuery, onPage, onAdd, onRetry, loading }: { data?: SealedCatalogueResponse; error: unknown; query: string; page: number; language: string; t: (key: string, options?: Record<string, unknown>) => string; onQuery: (value: string) => void; onPage: (page: number) => void; onAdd: (product: SealedProduct) => void; onRetry: () => void; loading: boolean }) {
   if (error) return <ErrorPanel error={error} onRetry={onRetry} t={t} />;

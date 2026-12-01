@@ -489,7 +489,7 @@ export default function PokemonList({
 
   if (isDataLoading) {
     return (
-      <div className="pokedex-grid grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-y-2 gap-x-2 px-2 sm:px-2 mt-8">
+      <div className="pokedex-grid mx-auto grid w-full max-w-7xl grid-cols-1 min-[360px]:grid-cols-2 gap-x-2 gap-y-2 px-5 mt-8 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:px-8">
         {Array.from({ length: 10 }).map((_, i) => <PokemonCardSkeleton key={i} />)}
       </div>
     );
@@ -551,7 +551,7 @@ export default function PokemonList({
 
   return (
     <div className="pokedex-list-shell space-y-6 pb-20">
-      <div className="pokedex-list-heading mx-auto w-full max-w-6xl px-4 sm:px-2 pt-6">
+      <div className="pokedex-list-heading mx-auto w-full max-w-7xl px-5 pt-6 md:px-8">
         <h2 className="sr-only">
           {t('list.title', { defaultValue: 'Specimen Catalogue' })}
         </h2>
@@ -559,7 +559,7 @@ export default function PokemonList({
       </div>
 
       {!isBasicMode && (
-        <div className="mx-auto w-full max-w-6xl px-4 sm:px-2">
+        <div className="mx-auto w-full max-w-7xl px-5 md:px-8">
           <div className="pokedex-result-status flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 codex-frame" role="status" aria-live="polite">
             <div className="flex items-center gap-3">
               <span className="cat-no text-[0.6rem] text-muted-foreground">{t('list.results')}</span>
@@ -583,7 +583,7 @@ export default function PokemonList({
       )}
 
       {activeFilterChips.length > 0 ? (
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-2 px-4 sm:px-2" role="region" aria-label={t('filters.button')}>
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-2 px-5 md:px-8" role="region" aria-label={t('filters.button')}>
           <span className="text-[10px] font-black uppercase tracking-[0.12em] text-foreground/45">{t('filters.button')}</span>
           {activeFilterChips.map((chip) => (
             <button
@@ -603,7 +603,7 @@ export default function PokemonList({
         </div>
       ) : null}
 
-      <div className="mx-auto w-full max-w-6xl px-2 sm:px-2">
+      <div className="mx-auto w-full max-w-7xl px-5 md:px-8">
         {(detailedError || (!isBasicMode && summaryError)) ? (
           <RecoverableError
             title={t('list.error_loading')}

@@ -58,7 +58,7 @@ export function TCGCustomCollectionOverview() {
   };
 
   return (
-    <section aria-labelledby="custom-collections-heading" className="space-y-6">
+    <section aria-labelledby="custom-collections-heading" className="tcg-custom-collection-gallery space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
           <h2 id="custom-collections-heading" className="text-xl font-black uppercase tracking-tight sm:text-2xl">

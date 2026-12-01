@@ -215,7 +215,7 @@ export default function ProfileAndBadges({ data }: ProfileAndBadgesProps) {
       {/* Badges */}
       <div>
         <div className="flex items-center justify-between mb-4">
-          <h3 id="dashboard-badges-title" className="text-xs font-black uppercase tracking-[0.2em] text-foreground/60 flex items-center gap-2">
+          <h3 id="dashboard-badges-title" className="scroll-mt-24 text-xs font-black uppercase tracking-[0.2em] text-foreground/60 flex items-center gap-2">
             <Trophy className="w-3.5 h-3.5 text-yellow-500" />
             {t('dashboard.badges.title')}
             <span className="text-foreground/40 font-bold">

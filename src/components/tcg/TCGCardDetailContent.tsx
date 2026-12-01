@@ -386,7 +386,7 @@ export function TCGCardDetailContent({
         animate={isModal ? { opacity: 1, y: 0, scale: 1 } : undefined}
         transition={{ duration: 0.24, ease: 'easeOut' }}
         className={cn(
-          'glass-surface relative flex w-full max-w-6xl flex-col overflow-hidden rounded-[1.25rem] border-border/70 bg-card text-foreground shadow-[var(--shadow-pixel)] sm:rounded-[1.5rem]',
+          'tcg-detail-panel glass-surface relative flex w-full max-w-6xl flex-col overflow-hidden rounded-[1.25rem] border-border/70 bg-card text-foreground shadow-[var(--shadow-pixel)] sm:rounded-[1.5rem]',
           isModal && 'z-[301] h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)] lg:h-[min(88dvh,58rem)]',
         )}
       >

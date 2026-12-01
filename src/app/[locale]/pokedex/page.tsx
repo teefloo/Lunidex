@@ -124,7 +124,7 @@ export default async function PokedexPage({
         <Header />
         <main className="pokedex-redesign-main relative z-10 pt-28 pb-8 md:pt-32">
           <PokedexHero lang={lang} />
-          <nav className="mx-auto mt-4 max-w-7xl px-5 md:px-8" aria-label={t('lunidex_home.guide_reference_label')}>
+          <nav className="pokedex-guide-link mx-auto mt-4 w-full max-w-7xl px-5 md:px-8" aria-label={t('lunidex_home.guide_reference_label')}>
             <Link href={localeHref('/guides/pokemon-reference-guide', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
               {t('lunidex_home.guide_reference_label')} <span aria-hidden="true" className="ml-1">↗</span>
             </Link>

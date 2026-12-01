@@ -1,8 +1,9 @@
 import Link from 'next/link';
+import localFont from 'next/font/local';
 import HomeFaqSection from '@/components/layout/HomeFaqSection';
 import { isNeonConfiguredServer } from '@/lib/neon/server';
 import { getServerAuthUser } from '@/lib/neon/auth';
-import { getServerLanguage, getServerT, getServerTForLanguage } from '@/lib/server-i18n';
+import { getServerLanguage, getServerTForLanguage } from '@/lib/server-i18n';
 import type { SupportedLanguage } from '@/lib/languages';
 import { localeHref } from '@/lib/seo';
 import { GITHUB_REPO_URL } from '@/lib/site';
@@ -14,6 +15,14 @@ import HomeCollectionSteps from './HomeCollectionSteps';
 import HomeHeader from './HomeHeader';
 import HomePokedexPreview from './HomePokedexPreview';
 import HomeTeamPreview from './HomeTeamPreview';
+
+const uncutSans = localFont({
+  src: '../../lib/fonts/uncut-sans-bold.woff2',
+  variable: '--font-uncut-sans',
+  weight: '700',
+  display: 'optional',
+  preload: false,
+});
 
 interface HomeArchiveExperienceProps {
   language?: SupportedLanguage;
@@ -27,7 +36,7 @@ export async function HomeArchiveExperience({
   serviceAvailable: requestedServiceAvailable,
 }: HomeArchiveExperienceProps = {}) {
   const language = requestedLanguage ?? await getServerLanguage();
-  const t = requestedLanguage ? getServerTForLanguage(language) : await getServerT();
+  const t = getServerTForLanguage(language);
   const initialSignedIn = requestedInitialSignedIn ?? Boolean(await getServerAuthUser());
   const collectionServiceAvailable = requestedServiceAvailable ?? Boolean(
     process.env.NEXT_PUBLIC_NEON_AUTH_URL
@@ -43,7 +52,10 @@ export async function HomeArchiveExperience({
         <section id="threshold" className="home-landing-hero" aria-labelledby="home-hero-title">
           <div className="home-landing-hero-copy">
             <p className="home-section-kicker">{t('lunidex_home.hero_eyebrow')}</p>
-            <h1 id="home-hero-title" className="home-landing-hero-title">
+            <h1
+              id="home-hero-title"
+              className={`home-landing-hero-title ${!['ja', 'ko', 'zh'].includes(language) ? uncutSans.variable : ''}`}
+            >
               {t('lunidex_home.hero_title')}
               <span className="home-landing-hero-outcome">{t('lunidex_home.hero_outcome')}</span>
             </h1>
@@ -71,10 +83,10 @@ export async function HomeArchiveExperience({
               <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">{t('about.opensource_title')}</a>
             </nav>
           </div>
-          <HomeCollectionPreview />
+          <HomeCollectionPreview language={language} />
         </section>
 
-        <HomeCollectionSteps />
+        <HomeCollectionSteps language={language} />
         <div className="home-catalog-section">
           <HomeCatalogPreview cards={HOME_CATALOG_PREVIEW_CARDS} language={language} />
         </div>
@@ -90,11 +102,11 @@ export async function HomeArchiveExperience({
           <div className="home-tools-grid">
             <article id="pokedex" className="home-tool-card" aria-labelledby="home-pokedex-title">
               <h3 id="home-pokedex-title" className="sr-only">{t('lunidex_home.tools_pokedex_title')}</h3>
-              <HomePokedexPreview />
+              <HomePokedexPreview language={language} />
             </article>
             <article id="team" className="home-tool-card" aria-labelledby="home-team-title">
               <h3 id="home-team-title" className="sr-only">{t('lunidex_home.tools_team_title')}</h3>
-              <HomeTeamPreview />
+              <HomeTeamPreview language={language} />
             </article>
           </div>
         </section>
@@ -160,7 +172,7 @@ export async function HomeArchiveExperience({
           </article>
         </section>
 
-        <HomeFaqSection />
+        <HomeFaqSection language={language} />
 
         <section className="home-final-cta" aria-labelledby="home-final-cta-title">
           <div>

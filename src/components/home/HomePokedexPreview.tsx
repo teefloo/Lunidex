@@ -1,7 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { localeHref } from '@/lib/seo';
-import { getServerLanguage, getServerT } from '@/lib/server-i18n';
+import { getServerTForLanguage } from '@/lib/server-i18n';
+import type { SupportedLanguage } from '@/lib/languages';
 
 const PIKACHU_ARTWORK = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png';
 
@@ -14,8 +15,8 @@ const stats = [
   { key: 'speed', value: 90 },
 ] as const;
 
-export default async function HomePokedexPreview() {
-  const [t, language] = await Promise.all([getServerT(), getServerLanguage()]);
+export default async function HomePokedexPreview({ language }: { language: SupportedLanguage }) {
+  const t = getServerTForLanguage(language);
 
   return (
     <div className="home-pokedex-specimen">

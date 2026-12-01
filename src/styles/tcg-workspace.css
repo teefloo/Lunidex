@@ -1,0 +1,379 @@
+/* The card studio borrows its rhythm from a collector's well-organized binder.
+   Shared theme tokens keep its paper and ink legible in both color schemes. */
+.tcg-app {
+  --tcg-divider: color-mix(in oklab, var(--foreground) 12%, transparent);
+  --tcg-raised: color-mix(in oklab, var(--card) 96%, var(--background));
+  --tcg-selected: color-mix(in oklab, var(--primary) 9%, var(--card));
+}
+
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) {
+  background-image: none;
+}
+
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .page-shell {
+  max-width: 90rem;
+}
+
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .page-surface,
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .section-frame,
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .glass-panel,
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .glass-surface,
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .glass-card,
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .glass-control,
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .glass-toolbar,
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .type-accent,
+.tcg-app .page-header-surface,
+.tcg-app .tcg-detail-panel {
+  border-color: var(--tcg-divider);
+  border-radius: 0.75rem;
+  background-color: var(--tcg-raised);
+  background-image: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.tcg-app .app-page:not(.pokedex-redesign):not(.lunidex-home) .page-header {
+  margin-bottom: 1.5rem;
+}
+
+.tcg-app .page-header-surface > .bg-gradient-to-b,
+.tcg-app .page-header-surface > .bg-gradient-to-r {
+  display: none;
+}
+
+.tcg-app .page-header-surface > .blur-3xl {
+  display: none;
+}
+
+.tcg-app .page-header-icon {
+  border-radius: 0.7rem;
+  box-shadow: none;
+}
+
+.tcg-app .tcg-local-navigation {
+  position: relative;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.35rem;
+  margin-bottom: 1.75rem;
+  border: 1px solid var(--tcg-divider);
+  border-radius: 0.8rem;
+  background: var(--tcg-raised);
+  padding: 0.3rem;
+}
+
+.tcg-app .tcg-local-navigation-main,
+.tcg-app .tcg-local-navigation-links {
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.tcg-app .tcg-local-navigation-links {
+  flex: 1 1 auto;
+}
+
+.tcg-app .tcg-local-navigation-link {
+  min-height: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+  color: color-mix(in oklab, var(--foreground) 68%, transparent);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding-inline: 0.75rem;
+}
+
+.tcg-app .tcg-local-navigation-link[data-active='true'],
+.tcg-app .tcg-local-navigation-link.is-context-active {
+  border-color: color-mix(in oklab, var(--primary) 36%, var(--tcg-divider));
+  background: var(--tcg-selected);
+  color: var(--primary);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.tcg-app .tcg-local-navigation-link:hover:not([data-active='true']) {
+  background: color-mix(in oklab, var(--foreground) 5%, var(--card));
+  color: var(--foreground);
+}
+
+.tcg-app .tcg-local-tools-menu,
+.tcg-app .sealed-subnav-menu-panel {
+  border-color: var(--tcg-divider);
+  border-radius: 0.75rem;
+  background: var(--card);
+  box-shadow: 0 12px 32px color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.tcg-app .tcg-local-tool-link:hover,
+.tcg-app .tcg-local-tool-link[data-active='true'] {
+  background: var(--tcg-selected);
+  color: var(--primary);
+}
+
+.tcg-app .tcg-discovery-header {
+  overflow: clip;
+  border: 1px solid var(--tcg-divider);
+  border-radius: 1rem;
+  background: var(--card);
+  padding: clamp(1rem, 3vw, 1.75rem);
+}
+
+.tcg-app .tcg-page-intro h1 {
+  font-size: clamp(1.7rem, 3vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.tcg-app .tcg-page-intro p {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.55;
+}
+
+.tcg-app .tcg-deck-entry {
+  border-color: var(--tcg-divider);
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--foreground) 2%, var(--card));
+}
+
+.tcg-app .tcg-deck-entry:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.tcg-app .tcg-discovery-header input[type='text'] {
+  border-color: var(--input);
+  border-radius: 0.7rem;
+  background: var(--background);
+  box-shadow: none;
+}
+
+.tcg-app .tcg-discovery-header input[type='text']:focus-visible,
+.tcg-app .tcg-discovery-header select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.tcg-app .tcg-result-summary {
+  border-bottom: 1px solid var(--tcg-divider);
+  padding-block: 0.75rem;
+}
+
+.tcg-app .tcg-results-grid {
+  align-items: start;
+  gap: clamp(1rem, 2vw, 1.75rem);
+}
+
+.tcg-app .tcg-product-card {
+  min-width: 0;
+}
+
+.tcg-app .tcg-product-card > :last-child {
+  padding-inline: 0.1rem;
+}
+
+.tcg-app .tcg-collection-summary {
+  border-color: var(--tcg-divider);
+  border-radius: 0.9rem;
+  background: var(--card);
+  box-shadow: none;
+}
+
+.tcg-app .sealed-dashboard {
+  --sealed-panel-border: var(--tcg-divider);
+}
+
+.tcg-app .sealed-dashboard [data-slot='card'] {
+  border-color: var(--sealed-panel-border);
+  border-radius: 0.8rem;
+  background: var(--card);
+  box-shadow: none;
+}
+
+.tcg-app .sealed-dashboard-metrics [data-slot='card'] {
+  min-width: 0;
+}
+
+.tcg-app .sealed-dashboard-metrics [data-slot='card-content'] {
+  min-height: 7rem;
+  padding: 1rem;
+}
+
+.tcg-app .sealed-dashboard-chart {
+  min-width: 0;
+}
+
+.tcg-app .sealed-dashboard-chart > div {
+  border-color: var(--tcg-divider);
+  border-radius: 0.65rem;
+  background: color-mix(in oklab, var(--foreground) 2%, var(--card));
+}
+
+.tcg-app .sealed-dashboard-change {
+  border-color: var(--tcg-divider);
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--foreground) 2%, var(--card));
+}
+
+.tcg-app .sealed-dashboard-period-card [data-slot='card-content'] > div {
+  border-color: var(--tcg-divider);
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--foreground) 2%, var(--card));
+}
+
+.tcg-app .sealed-dashboard-position-table table {
+  border-collapse: collapse;
+}
+
+.tcg-app .sealed-dashboard-position-table thead th {
+  background: var(--card);
+  text-align: start;
+}
+
+.tcg-app .sealed-dashboard-position-table tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.tcg-app .sealed-dashboard-position-table tbody tr:hover {
+  background: var(--tcg-selected);
+}
+
+.tcg-app .tcg-custom-collection-gallery > ul > li {
+  min-height: 10rem;
+  border-color: var(--tcg-divider);
+  border-radius: 0.8rem;
+  background: var(--card);
+  box-shadow: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.tcg-app .tcg-custom-collection-gallery > ul > li:hover {
+  border-color: color-mix(in oklab, var(--primary) 38%, var(--tcg-divider));
+  background: var(--tcg-raised);
+}
+
+.tcg-app .tcg-deck-builder > aside {
+  border-color: var(--tcg-divider);
+  border-radius: 0.8rem;
+  background: var(--card);
+  box-shadow: none;
+}
+
+.tcg-app .tcg-deck-builder > aside [role='button'],
+.tcg-app .tcg-deck-builder > aside .tcg-deck-entry {
+  border-radius: 0.6rem;
+}
+
+.tcg-app .tcg-wishlist-suggestions {
+  border: 1px solid var(--tcg-divider);
+  border-radius: 0.85rem;
+  background: var(--card);
+  padding: 1rem;
+}
+
+.tcg-app .sealed-subnav {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  border: 1px solid var(--tcg-divider);
+  border-radius: 0.8rem;
+  background: var(--card);
+  padding: 0.3rem;
+}
+
+.tcg-app .sealed-subnav-primary {
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  gap: 0.2rem;
+}
+
+.tcg-app .sealed-subnav-link,
+.tcg-app .sealed-subnav-menu-trigger {
+  min-height: 2.75rem;
+  border-radius: 0.55rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding-inline: 0.7rem;
+}
+
+.tcg-app .sealed-subnav-link[data-active='true'],
+.tcg-app .sealed-subnav-menu-trigger.is-active {
+  border: 1px solid color-mix(in oklab, var(--primary) 36%, var(--tcg-divider));
+  background: var(--tcg-selected);
+  color: var(--primary);
+}
+
+.tcg-app [data-binder-pocket-target] > li {
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--foreground) 2%, var(--card));
+  box-shadow: none;
+}
+
+.tcg-app [data-binder-actions-presentation] > aside {
+  border-color: var(--tcg-divider);
+  border-radius: 0.75rem;
+  background: var(--card);
+  box-shadow: none;
+}
+
+.tcg-app .tcg-detail-panel {
+  border-color: var(--tcg-divider);
+  border-radius: 0.8rem;
+  background: var(--card);
+  box-shadow: none;
+}
+
+.tcg-app :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 48rem) {
+  .tcg-app .tcg-local-navigation {
+    align-items: stretch;
+    flex-direction: column;
+    border: 0;
+    border-bottom: 1px solid var(--tcg-divider);
+    border-radius: 0;
+    background: transparent;
+    margin-inline: -0.5rem;
+    padding: 0 0 0.75rem;
+  }
+
+  .tcg-app .tcg-local-navigation-main {
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .tcg-app .tcg-local-navigation-links {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .tcg-app .tcg-local-navigation-link {
+    min-height: 2.75rem;
+    padding-inline: 0.65rem;
+  }
+
+  .tcg-app .tcg-local-navigation > :last-child {
+    width: 100%;
+  }
+
+  .tcg-app .tcg-results-grid {
+    gap: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tcg-app *,
+  .tcg-app *::before,
+  .tcg-app *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

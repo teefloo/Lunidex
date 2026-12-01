@@ -64,11 +64,11 @@ export function TCGCollectionPage() {
     <div className="app-page">
       <Header />
       <main
-        className="page-shell page-shell--header-offset relative pb-40"
+        className="page-shell page-shell--header-offset tcg-collection-page relative pb-40"
         aria-labelledby="tcg-collection-title"
       >
         <TCGPageTabs context="collection" />
-        <div className="mb-6">
+        <div className="tcg-page-intro mb-6">
           <h1 id="tcg-collection-title" className="text-2xl font-black tracking-tight sm:text-3xl">
             {t('tcg.collection_title')}
           </h1>

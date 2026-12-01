@@ -62,7 +62,7 @@ function CatalogCardImage({ card, onLoad, onError }: CatalogCardImageProps) {
     <Image
       key={card.id}
       src={source}
-      alt={card.name}
+      alt=""
       fill
       sizes={CATALOG_IMAGE_SIZES}
       className="object-contain"
@@ -268,7 +268,6 @@ export default function HomeCatalogPreview({ cards, language }: HomeCatalogPrevi
                 set: card.set,
               });
             }}
-            aria-label={`${card.name}, ${getRarityLabel(card, t)}, ${card.set.name}, ${card.localId} — ${t('lunidex_home.open_card')}`}
             className="home-catalog-preview-card"
             tabIndex={isLayerAccessible ? undefined : -1}
           >
@@ -283,6 +282,7 @@ export default function HomeCatalogPreview({ cards, language }: HomeCatalogPrevi
             <span className="home-catalog-preview-card-number">{card.localId}</span>
             <span className="home-catalog-preview-card-rarity">{getRarityLabel(card, t)}</span>
             <span className="home-catalog-preview-card-set">{card.set.name}</span>
+            <span className="sr-only">{t('lunidex_home.open_card')}</span>
           </Link>
         ) : (
           <div className="home-catalog-preview-card home-catalog-preview-card--empty" aria-hidden="true">

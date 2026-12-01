@@ -1,4 +1,5 @@
 import { BackToTopButton } from '@/components/layout/BackToTopButton';
+import '@/styles/tcg-workspace.css';
 
 export default async function TcgLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -9,7 +10,7 @@ export default async function TcgLayout({ children }: { children: React.ReactNod
       <link rel="preconnect" href="https://assets.tcgdex.net" />
       <link rel="dns-prefetch" href="https://api.tcgdex.net" />
       <link rel="dns-prefetch" href="https://assets.tcgdex.net" />
-      {children}
+      <div className="tcg-app">{children}</div>
       <BackToTopButton />
     </>
   );

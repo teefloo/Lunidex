@@ -317,7 +317,7 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
 
   return (
     <div className="space-y-8">
-      <section className="rounded-sm border border-primary/20 bg-gradient-to-br from-primary/10 via-card/40 to-card/20 p-5 shadow-[var(--shadow-pixel)]" aria-labelledby="tcg-collection-summary-title">
+      <section className="tcg-collection-summary p-5" aria-labelledby="tcg-collection-summary-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />

@@ -2,6 +2,7 @@ import { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import EmptyStateMotion from './EmptyStateMotion';
+import { buttonVariants } from './button';
 
 interface EmptyStateProps {
   icon: LucideIcon;
@@ -25,33 +26,32 @@ export default function EmptyState({
   return (
     <EmptyStateMotion
       className={cn(
-        'section-frame flex flex-col items-center justify-center rounded-sm border-dashed border border-border/70 py-24 text-foreground/50 md:py-28',
+        'empty-state section-frame flex flex-col items-center justify-center rounded-xl border border-border bg-card px-5 py-16 text-foreground md:py-20',
         className
       )}
     >
-      <div className="mb-6 rounded-sm border border-border/70 bg-background/70 p-6 shadow-[var(--shadow-pixel)]">
-        <Icon aria-hidden="true" className="h-16 w-16 text-foreground/20" />
+      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Icon aria-hidden="true" className="h-6 w-6" />
       </div>
-      <p className="page-eyebrow mb-3 justify-center">Lunidex</p>
-      <h3 className="mb-2 text-2xl font-black tracking-tight text-foreground/70">{title}</h3>
-      <p className="mb-8 max-w-md px-6 text-center text-sm font-medium text-foreground/40">
+      <h3 className="mb-2 text-xl font-bold tracking-tight text-foreground">{title}</h3>
+      <p className="mb-6 max-w-md text-center text-sm leading-6 text-muted-foreground">
         {description}
       </p>
       {actionLabel && actionHref && (
         <Link
           href={actionHref}
-          className="glass-btn flex min-h-12 items-center gap-2 px-8 py-4 transition-all hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(buttonVariants({ size: 'touch' }), 'transition-colors')}
         >
-          <span className="font-black uppercase tracking-[0.15em] text-sm">{actionLabel}</span>
+          <span>{actionLabel}</span>
         </Link>
       )}
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="glass-btn flex min-h-12 items-center gap-2 px-8 py-4 transition-all hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(buttonVariants({ size: 'touch' }), 'transition-colors')}
         >
-          <span className="font-black uppercase tracking-[0.15em] text-sm">{actionLabel}</span>
+          <span>{actionLabel}</span>
         </button>
       )}
     </EmptyStateMotion>

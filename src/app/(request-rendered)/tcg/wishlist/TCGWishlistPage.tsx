@@ -110,10 +110,10 @@ export function TCGWishlistPage() {
   return (
     <div className="app-page">
       <Header />
-      <main className="page-shell page-shell--header-offset relative pb-24">
+      <main className="tcg-wishlist-page page-shell page-shell--header-offset relative pb-24">
         <TCGPageTabs context="collection" />
         <TCGDataLangBanner resolvedLang={resolvedLang} onTryEnglish={tryEnglish} />
-        <div className="mb-6">
+        <div className="tcg-page-intro mb-6">
           <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
             {t('tcg.wishlist_title')}
           </h1>
