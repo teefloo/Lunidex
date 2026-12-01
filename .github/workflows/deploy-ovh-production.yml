@@ -329,9 +329,15 @@ jobs:
       - name: Require Neon Auth functionality before replacing production
         if: env.DEPLOYMENT_MODE == 'deploy'
         shell: bash
+        env:
+          NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
         run: |
           set -Eeuo pipefail
-          bash scripts/deployment/check-neon-production.sh https://lunidex.app/api/auth/get-session
+          [[ -n "$NEON_AUTH_BASE_URL" ]] || {
+            echo 'NEON_AUTH_BASE_URL is required for the direct provider probe.' >&2
+            exit 78
+          }
+          bash scripts/deployment/check-neon-production.sh provider "$NEON_AUTH_BASE_URL"
 
       - name: Prepare the server-only production environment
         if: env.DEPLOYMENT_MODE == 'deploy'
@@ -559,7 +565,7 @@ jobs:
           target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
           ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=4)
           timeout 45s ssh "${ssh_args[@]}" "$target" \
-            'bash /opt/lunidex-production/scripts/deployment/check-neon-production.sh https://lunidex.app/api/auth/get-session'
+            'bash /opt/lunidex-production/scripts/deployment/check-neon-production.sh app https://lunidex.app/api/auth/get-session'
 
       - name: Report Neon availability independently of Node health
         if: always() && env.DEPLOYMENT_MODE == 'deploy'
