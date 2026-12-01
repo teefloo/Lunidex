@@ -74,6 +74,7 @@ describe('cold TCG filter catalog', () => {
       id: 'base1',
       name: 'Set de Base',
       logo: 'https://assets.tcgdex.net/en/base/base1/logo.png',
+      cardCount: { total: 102, official: 102 },
       dataLanguage: 'fr',
     });
     expect(jungle).toMatchObject({
@@ -84,7 +85,7 @@ describe('cold TCG filter catalog', () => {
       dataLanguage: 'fr',
     });
     expect(mocks.setCachedData).toHaveBeenCalledWith(
-      'tcg-collection-set-catalog-v2-fr',
+      'tcg-collection-set-catalog-v3-fr',
       expect.arrayContaining([expect.objectContaining({ id: 'base1', name: 'Set de Base' })]),
     );
   });

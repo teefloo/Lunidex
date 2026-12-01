@@ -244,7 +244,7 @@ function createCollectionRequestSignal(signal: AbortSignal | undefined, timeoutM
 }
 
 function getCollectionSetCatalogCacheKey(language: string): string {
-  return `tcg-collection-set-catalog-v2-${resolveTcgLang(language)}`;
+  return `tcg-collection-set-catalog-v3-${resolveTcgLang(language)}`;
 }
 
 function throwIfAborted(signal?: AbortSignal) {
@@ -2724,7 +2724,7 @@ interface RawSet {
   symbol?: string;
   releaseDate?: string;
   serie?: { id: string; name: string };
-  cardCount?: { total?: number };
+  cardCount?: { total?: number; official?: number };
   totalCards?: number;
   legalities?: { unlimited?: string; standard?: string; expanded?: string };
   cards?: TCGCard[];

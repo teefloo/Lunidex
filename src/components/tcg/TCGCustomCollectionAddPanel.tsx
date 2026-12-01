@@ -13,6 +13,13 @@ import { useTranslation } from '@/lib/i18n';
 import { DEFAULT_TCG_CARD_FILTERS, getCollectionSetCatalog, getTCGCard, isTcgLangSupported, matchesTCGCardSearchFilters, searchCards } from '@/lib/api/tcg';
 import { tcgKeys } from '@/lib/api/keys';
 import { getTCGCardImageCandidates } from '@/lib/tcg-images';
+import {
+  getTCGSearchSetId,
+  getTCGSearchSetIds,
+  getTCGSetIdsForCollectorNumberFraction,
+  parseTCGCollectorNumberFraction,
+  shouldClearTCGSetFilter,
+} from '@/lib/tcg-collection-add-search';
 import type { TCGCard, TCGCardFilters } from '@/types/tcg';
 import { usePrimeDexStore } from '@/store/primedex';
 import type { TCGCardLanguage } from '@/lib/tcg-language';
@@ -21,6 +28,7 @@ import { TCGFilters } from './TCGFilters';
 import { TCGImageWithFallback } from './TCGImageWithFallback';
 
 const PAGE_SIZE = 48;
+const EMPTY_SET_IDS: string[] = [];
 
 interface TCGCustomCollectionAddPanelProps {
   open: boolean;
@@ -47,9 +55,9 @@ function normalizeSetSearchText(value: string): string {
 async function findMatchingSetIds(query: string, languages: string[], signal: AbortSignal): Promise<string[]> {
   const normalizedQuery = normalizeSetSearchText(query);
   if (normalizedQuery.length < 3) return [];
+  const collectorFraction = parseTCGCollectorNumberFraction(normalizedQuery);
   if (
-    /^#?\s*\d{1,4}\s*\/\s*\d{1,4}$/.test(normalizedQuery)
-    || (/\d/.test(normalizedQuery) && /^[a-z0-9][a-z0-9._:-]*-[a-z0-9][a-z0-9._:-]*$/i.test(normalizedQuery))
+    (/\d/.test(normalizedQuery) && /^[a-z0-9][a-z0-9._:-]*-[a-z0-9][a-z0-9._:-]*$/i.test(normalizedQuery))
     || /^[a-z][a-z0-9._-]*\d[a-z0-9._-]*$/i.test(normalizedQuery)
   ) return [];
 
@@ -57,6 +65,15 @@ async function findMatchingSetIds(query: string, languages: string[], signal: Ab
     [...new Set(languages)].map((catalogLanguage) => getCollectionSetCatalog(catalogLanguage, signal)),
   );
   if (signal.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+
+  if (collectorFraction) {
+    for (const catalog of catalogs) {
+      if (catalog.status !== 'fulfilled') continue;
+      const setIds = getTCGSetIdsForCollectorNumberFraction(normalizedQuery, catalog.value);
+      if (setIds.length > 0) return setIds;
+    }
+    return [];
+  }
 
   const sets = catalogs.flatMap((catalog) => catalog.status === 'fulfilled' ? catalog.value : []);
   const matches = sets.flatMap((set) => {
@@ -104,6 +121,7 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
   const [addError, setAddError] = useState('');
   const [liveMessage, setLiveMessage] = useState('');
   const query = filters.searchTerm?.trim() ?? '';
+  const collectorFraction = parseTCGCollectorNumberFraction(query);
   const languageSupported = isTcgLangSupported(language);
   const interfaceLanguage = (i18n.resolvedLanguage ?? i18n.language ?? 'en').split(/[-_]/)[0] || 'en';
   const selectedCards = useMemo(() => [...selection.entries()], [selection]);
@@ -114,7 +132,16 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      setFilters((current) => ({ ...current, searchTerm: searchDraft.trim() || undefined }));
+      const searchTerm = searchDraft.trim();
+      const explicitSetId = getTCGSearchSetId(searchTerm);
+      setFilters((current) => ({
+        ...current,
+        selectedSet: explicitSetId && current.selectedSet
+          && explicitSetId.toLocaleLowerCase() !== current.selectedSet.toLocaleLowerCase()
+          ? null
+          : current.selectedSet,
+        searchTerm: searchTerm || undefined,
+      }));
     }, 220);
     return () => window.clearTimeout(timeout);
   }, [searchDraft]);
@@ -125,15 +152,6 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
   const wantedIds = useMemo(() => new Set(memberships
     .filter((entry) => entry.collectionId === collectionId && entry.language === language && entry.quantity === 0)
     .map((entry) => entry.cardId)), [memberships, collectionId, language]);
-  const catalogQuery = useInfiniteQuery({
-    queryKey: [...tcgKeys.catalog(filters, language, PAGE_SIZE), 'binder-localized', collectionId, [...ownedIds], [...wantedIds]],
-    queryFn: ({ pageParam, signal }) => searchCards(filters, language, pageParam, PAGE_SIZE, signal, ownedIds, wantedIds, false, { allowEnglishFallback: false }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage, pages) => lastPage.hasMore ? pages.length + 1 : undefined,
-    enabled: mounted && open && languageSupported && query.length > 0,
-    staleTime: 5 * 60 * 1000,
-    retry: false,
-  });
   const setLookupQuery = useQuery({
     queryKey: [...tcgKeys.all(), 'binder-set-search', query, language, interfaceLanguage],
     queryFn: ({ signal }) => findMatchingSetIds(query, [language, interfaceLanguage, 'en'], signal),
@@ -141,12 +159,28 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
     staleTime: 30 * 60 * 1000,
     retry: false,
   });
-  const matchingSetIds = (setLookupQuery.data ?? []).filter((setId) => !filters.selectedSet || filters.selectedSet === setId);
+  const resolvedSetIds = setLookupQuery.data ?? EMPTY_SET_IDS;
+  const searchFilters = useMemo(
+    () => shouldClearTCGSetFilter(query, resolvedSetIds, filters.selectedSet)
+      ? { ...filters, selectedSet: null }
+      : filters,
+    [filters, query, resolvedSetIds],
+  );
+  const matchingSetIds = getTCGSearchSetIds(query, resolvedSetIds, searchFilters.selectedSet);
+  const catalogQuery = useInfiniteQuery({
+    queryKey: [...tcgKeys.catalog(searchFilters, language, PAGE_SIZE), 'binder-localized', collectionId, [...ownedIds], [...wantedIds]],
+    queryFn: ({ pageParam, signal }) => searchCards(searchFilters, language, pageParam, PAGE_SIZE, signal, ownedIds, wantedIds, false, { allowEnglishFallback: false }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, pages) => lastPage.hasMore ? pages.length + 1 : undefined,
+    enabled: mounted && open && languageSupported && query.length > 0 && !collectorFraction,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
   const setSearchResultsQuery = useInfiniteQuery({
-    queryKey: [...tcgKeys.catalog(filters, language, PAGE_SIZE), 'binder-set-search-results', collectionId, interfaceLanguage, matchingSetIds, [...ownedIds], [...wantedIds]],
+    queryKey: [...tcgKeys.catalog(searchFilters, language, PAGE_SIZE), 'binder-set-search-results', collectionId, interfaceLanguage, matchingSetIds, [...ownedIds], [...wantedIds]],
     queryFn: async ({ pageParam, signal }) => {
       const results = await Promise.allSettled(matchingSetIds.map((setId) => searchCards(
-        { ...filters, searchTerm: undefined, selectedSet: setId },
+        { ...searchFilters, searchTerm: collectorFraction ? query : undefined, selectedSet: setId },
         language,
         pageParam,
         PAGE_SIZE,
@@ -192,11 +226,11 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
 
   const cards = useMemo(() => {
     const byId = new Map<string, TCGCard>();
-    if (exactCardQuery.data && matchesTCGCardSearchFilters(exactCardQuery.data, filters, { ownedIds, wishlistIds: wantedIds })) byId.set(exactCardQuery.data.id, exactCardQuery.data);
+    if (exactCardQuery.data && matchesTCGCardSearchFilters(exactCardQuery.data, searchFilters, { ownedIds, wishlistIds: wantedIds })) byId.set(exactCardQuery.data.id, exactCardQuery.data);
     for (const card of catalogQuery.data?.pages.flatMap((page) => page.cards) ?? []) byId.set(card.id, card);
     for (const card of setSearchResultsQuery.data?.pages.flatMap((page) => page.cards) ?? []) byId.set(card.id, card);
     return [...byId.values()];
-  }, [catalogQuery.data, exactCardQuery.data, filters, ownedIds, wantedIds, setSearchResultsQuery.data]);
+  }, [catalogQuery.data, exactCardQuery.data, searchFilters, ownedIds, wantedIds, setSearchResultsQuery.data]);
 
   const addSelection = () => {
     if (!selectionIsValid || selection.size === 0) return;
@@ -238,7 +272,7 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
   };
 
   const isInitialSearchLoading = cards.length === 0 && (
-    catalogQuery.isPending
+    (catalogQuery.isPending && !collectorFraction)
     || setLookupQuery.isFetching
     || setSearchResultsQuery.isFetching
     || Boolean(cardIdCandidate && exactCardQuery.isFetching)
@@ -297,7 +331,7 @@ export function TCGCustomCollectionAddPanel({ open, onOpenChange, returnFocusRef
           <div className="max-h-[30dvh] shrink-0 overflow-y-auto border-b border-border/60 px-4 py-3 sm:px-6">
             <TCGFilters
               key={language}
-              filters={filters}
+              filters={searchFilters}
               onChange={setFilters}
               mode="advanced"
               autoApplyInitialSet={false}
