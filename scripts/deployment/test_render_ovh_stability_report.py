@@ -307,6 +307,14 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertIn("**Verdict: GO**", report)
         self.assertIn("Audit UTC date: `2026-11-23`", report)
 
+    def test_missing_memory_capture_timestamp_is_incomplete_not_go(self):
+        report, status = build_report(healthy_audit(audit_captured_at=""))
+
+        self.assertEqual(status, 2)
+        self.assertIn("**OVH memory verdict: INCOMPLETE**", report)
+        self.assertIn("memory capture UTC timestamp is missing", report)
+        self.assertNotIn("**Verdict: GO**", report)
+
     def test_workflow_keeps_manual_confirmation_and_removes_temporary_schedules(self):
         repo_root = Path(__file__).resolve().parents[2]
         workflow = (repo_root / ".github/workflows/audit-ovh-resources.yml").read_text()
@@ -342,6 +350,8 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertIn("cgroup_event_max: ${{ steps.diagnostics.outputs.app_cgroup_memory_event_max }}", workflow)
         self.assertIn("cgroup_memory_stat_file_bytes|app_cgroup_memory_stat_inactive_file_bytes", workflow)
         self.assertIn("memory_captured_at: ${{ steps.diagnostics.outputs.audit_memory_captured_at }}", workflow)
+        self.assertIn("AUDIT_CAPTURED_AT: ${{ needs.inspect.outputs.memory_captured_at }}", workflow)
+        self.assertNotIn("AUDIT_CAPTURED_AT: ${{ needs.inspect.outputs.audit_memory_captured_at }}", workflow)
         self.assertNotIn("github.run_started_at", workflow)
         self.assertIn("date -u +%F", workflow)
         self.assertIn("audit_utc_date", workflow)
