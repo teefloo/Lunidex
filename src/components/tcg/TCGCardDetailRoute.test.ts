@@ -60,6 +60,7 @@ describe('TCGCardDetailRoute', () => {
     expect(markup).toMatch(/<main(?:\s|>)/);
     expect(markup).not.toMatch(/<main[^>]*id="main-content"/);
     expect(markup).toMatch(/<h1[^>]*>Miraidon<\/h1>/);
+    expect(markup).toContain('min-w-0 w-full max-w-none break-words');
     expect(markup).not.toContain('role="dialog"');
     expect(markup).toContain('tcg.add_to_compare');
     expect(markup).toContain('tcg.mark_wishlist');

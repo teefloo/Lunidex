@@ -8,6 +8,7 @@ interface TCGSetOptionLabelProps {
   logo?: string;
   symbol?: string;
   language?: string;
+  compact?: boolean;
 }
 
 export interface TCGSetOptionArtwork {
@@ -37,8 +38,21 @@ export function getTCGSetOptionArtwork({
 }
 
 /** Shared, compact set identity shown in both the catalog trigger and its options. */
-export function TCGSetOptionLabel({ setId, name, logo, symbol, language }: TCGSetOptionLabelProps) {
+export function TCGSetOptionLabel({ setId, name, logo, symbol, language, compact = false }: TCGSetOptionLabelProps) {
   const { extensionId, printedCode } = getTCGSetIdentifiers(setId);
+  if (compact) {
+    return (
+      <span className="flex w-full min-w-0 flex-1 items-center gap-2">
+        <span className="w-[4.5rem] shrink-0 truncate font-mono text-[10px] font-semibold tracking-[0.06em] text-foreground/60">
+          {extensionId}
+        </span>
+        <span title={name} className="min-w-0 flex-1 truncate text-sm font-medium leading-5 text-foreground/90">
+          {name}
+        </span>
+      </span>
+    );
+  }
+
   const artwork = getTCGSetOptionArtwork({ setId, name, logo, symbol, language });
   const artworkSlotSize = artwork.kind === 'logo' ? 'h-7 w-14' : 'h-7 w-7';
 

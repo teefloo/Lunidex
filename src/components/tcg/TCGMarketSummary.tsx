@@ -73,7 +73,7 @@ export function TCGMarketSummary({ card, compact = false, interfaceLanguage, evi
     )}>
       {!evidenceOnly && <p className="text-[10px] font-black uppercase tracking-[0.12em] text-muted-foreground">{t('tcg.market_price')}</p>}
       {!evidenceOnly && <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className={cn('font-black tabular-nums', formattedValue ? 'text-foreground' : 'text-muted-foreground', compact ? 'text-sm' : 'text-xl')}>
+        <span className={cn('min-w-0 break-words leading-tight font-black tabular-nums', formattedValue ? 'text-foreground' : 'text-muted-foreground', compact ? 'text-sm' : 'text-xl')}>
           {formattedValue ?? t('investments.price_unavailable')}
         </span>
         {source && <span className="text-[11px] font-medium text-muted-foreground">{source}</span>}

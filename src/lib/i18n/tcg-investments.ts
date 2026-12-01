@@ -61,6 +61,7 @@ const baseTranslations = {
 } satisfies Record<string, Labels>;
 
 const enFeedback = {
+  price_unavailable: 'Price unavailable',
   choose_finish: 'Choose a finish',
   reference_loading: 'Checking the reference…',
   reference_error: 'The price feed could not be checked. A previous reference may still be shown. Try again.',
@@ -93,6 +94,7 @@ const enFeedback = {
 const feedbackTranslations = {
   en: enFeedback,
   fr: {
+    price_unavailable: 'Prix indisponible',
     choose_finish: 'Choisissez une finition',
     reference_loading: 'Vérification de la référence…',
     reference_error: 'Le service de prix n’a pas pu être consulté. Une ancienne référence peut encore être affichée. Réessayez.',
@@ -122,6 +124,7 @@ const feedbackTranslations = {
     partial_one: '{{count}} carte non valorisée · {{amount}} investis exclus du rendement.',
   },
   es: {
+    price_unavailable: 'Precio no disponible',
     choose_finish: 'Elige un acabado',
     reference_loading: 'Consultando la referencia…',
     reference_error: 'No se pudo consultar el servicio de precios. Puede seguir mostrándose una referencia anterior. Inténtalo de nuevo.',
@@ -151,6 +154,7 @@ const feedbackTranslations = {
     partial_one: '{{count}} carta sin valorar · {{amount}} invertidos excluidos de la rentabilidad.',
   },
   de: {
+    price_unavailable: 'Preis nicht verfügbar',
     choose_finish: 'Oberfläche auswählen',
     reference_loading: 'Richtwert wird geprüft…',
     reference_error: 'Der Preisdienst konnte nicht abgefragt werden. Ein früherer Richtwert wird möglicherweise weiterhin angezeigt. Versuche es erneut.',
@@ -180,6 +184,7 @@ const feedbackTranslations = {
     partial_one: '{{count}} Karte unbewertet · {{amount}} investiert und von der Rendite ausgeschlossen.',
   },
   it: {
+    price_unavailable: 'Prezzo non disponibile',
     choose_finish: 'Scegli una finitura',
     reference_loading: 'Verifica del riferimento…',
     reference_error: 'Impossibile consultare il servizio prezzi. Potrebbe essere ancora visibile un riferimento precedente. Riprova.',
@@ -209,6 +214,7 @@ const feedbackTranslations = {
     partial_one: '{{count}} carta non valutata · {{amount}} investiti esclusi dal rendimento.',
   },
   ja: {
+    price_unavailable: '価格を利用できません',
     choose_finish: '仕上げを選択してください',
     reference_loading: '参考価格を確認中…',
     reference_error: '価格情報を確認できませんでした。以前の参考価格が引き続き表示されている場合があります。再試行してください。',
@@ -238,6 +244,7 @@ const feedbackTranslations = {
     partial_one: '{{count}}枚は未評価 · 投資額{{amount}}は利回りの計算対象外です。',
   },
   ko: {
+    price_unavailable: '가격을 사용할 수 없습니다',
     choose_finish: '마감을 선택하세요',
     reference_loading: '참고 가격 확인 중…',
     reference_error: '가격 정보를 확인하지 못했습니다. 이전 참고 가격이 계속 표시될 수 있습니다. 다시 시도하세요.',
@@ -267,6 +274,7 @@ const feedbackTranslations = {
     partial_one: '{{count}}장 미평가 · 투자금 {{amount}}는 수익률에서 제외됩니다.',
   },
   zh: {
+    price_unavailable: '价格不可用',
     choose_finish: '请选择表面工艺',
     reference_loading: '正在查询参考价格…',
     reference_error: '无法查询价格来源。页面可能仍显示之前的参考价格。请重试。',

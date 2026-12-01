@@ -4,6 +4,20 @@ import { describe, expect, it } from 'vitest';
 import { getTCGSetOptionArtwork, TCGSetOptionLabel } from './TCGSetOptionLabel';
 
 describe('TCGSetOptionLabel set artwork', () => {
+  it('keeps the selected set trigger compact while retaining the full name for accessible text', () => {
+    const markup = renderToStaticMarkup(createElement(TCGSetOptionLabel, {
+      setId: '30th',
+      name: '30ᵉ Anniversaire',
+      language: 'fr',
+      logo: '/images/tcg-set-logos/30th-celebration-fr.webp',
+      compact: true,
+    }));
+
+    expect(markup).toContain('title="30ᵉ Anniversaire"');
+    expect(markup).toContain('class="min-w-0 flex-1 truncate');
+    expect(markup).not.toContain('<img');
+  });
+
   it('prefers the set logo and keeps the printed symbol as an image fallback', () => {
     const markup = renderToStaticMarkup(createElement(TCGSetOptionLabel, {
       setId: 'base2',

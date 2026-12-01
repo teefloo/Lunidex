@@ -703,6 +703,7 @@ function DiscoveryHero({
                         logo={selectedCollection?.logo}
                         symbol={selectedCollection?.symbol}
                         language={tcgLang}
+                        compact
                       />
                     ) : (
                       <span className="min-w-0 whitespace-normal text-sm font-semibold">{t('tcg.all_collections')}</span>

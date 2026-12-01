@@ -432,11 +432,11 @@ export function TCGCardDetailContent({
             </div>
           </aside>
 
-          <div className={cn('relative p-5 sm:p-8 lg:p-10', isModal && 'min-h-0 overflow-y-auto scrollbar-premium')}>
+          <div className={cn('relative w-full min-w-0 p-5 sm:p-8 lg:p-10', isModal && 'min-h-0 overflow-y-auto scrollbar-premium')}>
             {isHydrating ? (
               <DetailSkeleton />
             ) : (
-              <div className="relative space-y-8">
+              <div className="relative w-full min-w-0 space-y-8">
 
                 {/* ── Identity ─────────────────────────────────────── */}
                 <header className="space-y-5">
@@ -466,8 +466,8 @@ export function TCGCardDetailContent({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-                    <Heading id={titleId} className="max-w-[15ch] text-4xl font-display font-black uppercase leading-[0.95] tracking-[-0.03em] text-balance sm:text-5xl xl:text-6xl">
+                  <div className="flex min-w-0 flex-wrap items-end gap-x-5 gap-y-3">
+                    <Heading id={titleId} className="min-w-0 w-full max-w-none break-words text-4xl font-display font-black uppercase leading-[0.95] tracking-[-0.03em] sm:w-auto sm:max-w-[15ch] sm:text-5xl xl:text-6xl">
                       {displayCard.name}
                     </Heading>
                     {typeof displayCard.hp === 'number' && (
@@ -581,7 +581,7 @@ export function TCGCardDetailContent({
                         </p>
                       </div>
                       <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        <p className="text-3xl font-display font-black leading-none tracking-[-0.02em] text-primary">
+                        <p className="min-w-0 break-words text-2xl font-display font-black leading-tight tracking-[-0.02em] text-primary sm:text-3xl">
                           {marketValueLabel ?? t('investments.price_unavailable')}
                         </p>
                         {marketValue && (
