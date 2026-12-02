@@ -29,6 +29,16 @@ on:
         required: true
         default: false
         type: boolean
+      activate_tcg_sealed_sync:
+        description: Activate only the tcg-sealed-sync production timer without building or restarting the app
+        required: true
+        default: false
+        type: boolean
+      cron_confirmation:
+        description: Type ENABLE_TCG_SEALED_SYNC to authorize the selected production cron
+        required: false
+        default: ''
+        type: string
   workflow_run:
     workflows:
       - CI
@@ -49,6 +59,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/master' &&
+      inputs.activate_tcg_sealed_sync != true &&
       inputs.confirmation == 'DEPLOY_OVH_PRODUCTION' &&
       inputs.production_commit != '') ||
       (github.event_name == 'workflow_run' &&
@@ -468,7 +479,7 @@ jobs:
           ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
           ssh "${ssh_args[@]}" "$target" 'set -Eeuo pipefail; root=/opt/lunidex-production; install -d -m 0755 "$root/scripts/deployment" "$root/deploy/production" "$root/deploy/systemd-production"; if [[ ! -f "$root/.env" ]]; then umask 077; printf "%s\n" "APP_IMAGE_REF=ghcr.io/teefloo/lunidex@sha256:9ca8f66d0b5f79a984358d12fe1c382319df7364388ec2d5df78fe3c5afc318a" > "$root/.env"; fi; chmod 0600 "$root/.env"'
           scp "${ssh_args[@]}" compose.production.yaml "$target:/opt/lunidex-production/"
-          scp "${ssh_args[@]}" scripts/deployment/deploy-production.sh scripts/deployment/rollback-production.sh scripts/deployment/rollback-candidates.sh scripts/deployment/healthcheck-production.sh scripts/deployment/check-neon-production.sh scripts/deployment/preflight-production.sh scripts/deployment/rehearse-rollback-production.sh scripts/deployment/production-memory-gate.sh "$target:/opt/lunidex-production/scripts/deployment/"
+          scp "${ssh_args[@]}" scripts/deployment/deploy-production.sh scripts/deployment/rollback-production.sh scripts/deployment/rollback-candidates.sh scripts/deployment/healthcheck-production.sh scripts/deployment/check-neon-production.sh scripts/deployment/preflight-production.sh scripts/deployment/rehearse-rollback-production.sh scripts/deployment/production-memory-gate.sh scripts/deployment/enable-production-crons.sh scripts/deployment/disable-production-crons.sh scripts/deployment/run-production-cron.sh scripts/deployment/production-cron-lib.sh "$target:/opt/lunidex-production/scripts/deployment/"
           scp "${ssh_args[@]}" scripts/deployment/activate-production-route.sh "$target:/opt/lunidex-production/scripts/deployment/"
           scp "${ssh_args[@]}" deploy/production/* "$target:/opt/lunidex-production/deploy/production/"
           scp "${ssh_args[@]}" deploy/systemd-production/* "$target:/opt/lunidex-production/deploy/systemd-production/"
@@ -665,3 +676,77 @@ jobs:
         if: always()
         shell: bash
         run: rm -f "$HOME/.ssh/ovh_deploy" "$RUNNER_TEMP/lunidex-production-app.env"
+
+  enable_production_crons:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.activate_tcg_sealed_sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ovh-production
+    permissions:
+      contents: read
+    env:
+      OVH_PRODUCTION_DEPLOY_HOST: ${{ vars.OVH_PRODUCTION_DEPLOY_HOST }}
+      OVH_PRODUCTION_DEPLOY_USER: ${{ vars.OVH_PRODUCTION_DEPLOY_USER }}
+      OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS: ${{ vars.OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/master
+
+      - name: Validate exact production cron selection and confirmation
+        shell: bash
+        env:
+          ACTIVATE_TCG_SEALED_SYNC: ${{ inputs.activate_tcg_sealed_sync }}
+          CRON_CONFIRMATION: ${{ inputs.cron_confirmation }}
+        run: bash scripts/deployment/validate-production-cron-activation.sh tcg-sealed-sync
+
+      - name: Configure the pinned production SSH connection
+        shell: bash
+        env:
+          OVH_PRODUCTION_DEPLOY_SSH_KEY: ${{ secrets.OVH_PRODUCTION_DEPLOY_SSH_KEY }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$OVH_PRODUCTION_DEPLOY_HOST" == '51.255.40.19' || "$OVH_PRODUCTION_DEPLOY_HOST" == 'vps-5aa00f9a.vps.ovh.net' ]]
+          [[ "$OVH_PRODUCTION_DEPLOY_USER" == 'lunidex-deploy' ]]
+          : "${OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS:?Configure the verified production host key}"
+          : "${OVH_PRODUCTION_DEPLOY_SSH_KEY:?Configure the production SSH key}"
+          install -d -m 0700 "$HOME/.ssh"
+          printf '%s\n' "$OVH_PRODUCTION_DEPLOY_SSH_KEY" > "$HOME/.ssh/ovh_deploy"
+          printf '%s\n' "$OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 0600 "$HOME/.ssh/ovh_deploy" "$HOME/.ssh/known_hosts"
+          ssh-keygen -F "$OVH_PRODUCTION_DEPLOY_HOST" -f "$HOME/.ssh/known_hosts" >/dev/null
+
+      - name: Invoke the root-owned TCG-only activation wrapper
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
+          ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10)
+          timeout 120s ssh "${ssh_args[@]}" "$target" \
+            'sudo -n /usr/local/sbin/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC'
+
+      - name: Check the natural timer deadline without invoking the service
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
+          ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10)
+          timeout 20s ssh "${ssh_args[@]}" "$target" 'bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          unit=lunidex-production-cron@tcg-sealed-sync.timer
+          systemctl is-enabled --quiet "$unit"
+          systemctl is-active --quiet "$unit"
+          persistent="$(systemctl show -p Persistent --value "$unit")"
+          next="$(systemctl show -p NextElapseUSecRealtime --value "$unit")"
+          [[ "$persistent" == no && -n "$next" && "$next" != n/a ]]
+          printf 'Timer=%s\nPersistent=%s\nNextElapseUSecRealtime=%s\n' "$unit" "$persistent" "$next"
+          systemctl list-timers "$unit" --no-pager
+          printf '%s\n' 'No service was started; verify the first natural execution in journald after this deadline.'
+          REMOTE
+
+      - name: Remove temporary SSH key
+        if: always()
+        shell: bash
+        run: rm -f "$HOME/.ssh/ovh_deploy"

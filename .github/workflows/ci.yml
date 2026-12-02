@@ -37,6 +37,12 @@ jobs:
       - name: Verify OVH production deployment automation safeguards
         run: node --test scripts/deployment/production-deploy-safety.test.mjs
 
+      - name: Verify production cron authorization and rollback controls
+        run: bash scripts/deployment/test-production-cron-controls.sh
+
+      - name: Verify root-owned sealed TCG cron activation and safe result logs
+        run: node --test scripts/deployment/enable-production-tcg-sealed-sync.test.mjs
+
       - name: Verify OVH audit diagnostics and stability reports
         run: python3 -m unittest discover -s scripts/deployment -p 'test_*ovh*.py'
 

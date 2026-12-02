@@ -22,6 +22,7 @@ const isolatedValidatorPath = path.join(repositoryRoot, 'scripts/deployment/vali
 const composeContractValidatorPath = path.join(repositoryRoot, 'scripts/deployment/validate-compose-runtime-contract.mjs');
 const currentMasterCheckPath = path.join(repositoryRoot, 'scripts/deployment/check-current-master-sha.sh');
 const rollbackCandidatesPath = path.join(repositoryRoot, 'scripts/deployment/rollback-candidates.sh');
+const cronActivationValidationPath = path.join(repositoryRoot, 'scripts/deployment/validate-production-cron-activation.sh');
 const rollbackCommit = 'd0f5e1af2cf95dd43eb046069c0d37f0a2add93e';
 const rollbackImageRef = 'ghcr.io/teefloo/lunidex@sha256:9ca8f66d0b5f79a984358d12fe1c382319df7364388ec2d5df78fe3c5afc318a';
 
@@ -269,6 +270,64 @@ test('production dispatch requires master and explicit confirmation; image sourc
   assert.ok(checkout);
   assert.equal(checkout.with.ref, '${{ github.event_name == \'workflow_run\' && github.event.workflow_run.head_sha || github.sha }}');
   assert.equal(checkout.with['fetch-depth'], 0);
+});
+
+test('manual production cron activation accepts only confirmed master tcg-sealed-sync and does not deploy an image', () => {
+  const runValidation = ({
+    event = 'workflow_dispatch',
+    ref = 'refs/heads/master',
+    activation = 'true',
+    confirmation = 'ENABLE_TCG_SEALED_SYNC',
+    jobs = ['tcg-sealed-sync'],
+  } = {}) => spawnSync('bash', [cronActivationValidationPath, ...jobs], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GITHUB_EVENT_NAME: event,
+      GITHUB_REF: ref,
+      ACTIVATE_TCG_SEALED_SYNC: activation,
+      CRON_CONFIRMATION: confirmation,
+    },
+  });
+
+  assert.equal(runValidation().status, 0);
+  assert.equal(runValidation({ event: 'workflow_run' }).status, 78);
+  assert.equal(runValidation({ ref: 'refs/heads/codex/test' }).status, 78);
+  assert.equal(runValidation({ activation: 'false' }).status, 78);
+  assert.equal(runValidation({ confirmation: '' }).status, 78);
+  assert.equal(runValidation({ confirmation: 'DEPLOY_OVH_PRODUCTION' }).status, 78);
+  assert.equal(runValidation({ jobs: [] }).status, 64);
+  assert.equal(runValidation({ jobs: ['metrics-retention'] }).status, 64);
+  assert.equal(runValidation({ jobs: ['tcg-sealed-sync', 'metrics-retention'] }).status, 64);
+
+  const workflow = yaml.load(read(workflowPath));
+  const inputs = workflow.on.workflow_dispatch.inputs;
+  const job = workflow.jobs.enable_production_crons;
+  const guard = stepByName(job.steps, 'Validate exact production cron selection and confirmation');
+  const activate = stepByName(job.steps, 'Invoke the root-owned TCG-only activation wrapper');
+  const timerDeadline = stepByName(job.steps, 'Check the natural timer deadline without invoking the service');
+
+  assert.equal(inputs.activate_tcg_sealed_sync.default, false);
+  assert.equal(inputs.activate_tcg_sealed_sync.type, 'boolean');
+  assert.equal(inputs.cron_confirmation.default, '');
+  assert.equal(job.environment, 'ovh-production');
+  assert.match(job.if, /github\.event_name == 'workflow_dispatch'/);
+  assert.match(workflow.jobs.deploy.if, /inputs\.activate_tcg_sealed_sync != true/);
+  assert.ok(job.steps.findIndex((step) => step.uses === 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683')
+    < job.steps.findIndex((step) => step.name === 'Validate exact production cron selection and confirmation'));
+  assert.match(guard.run, /validate-production-cron-activation\.sh/);
+  assert.equal(job.steps.find((step) => step.name === 'Transfer only cron runner and unit files'), undefined);
+  assert.equal(job.steps.find((step) => step.name === 'Require non-interactive root activation access'), undefined);
+  assert.match(activate.run, /sudo -n \/usr\/local\/sbin\/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC/);
+  assert.doesNotMatch(activate.run, /sudo\s+(?:bash|sh)\s+\/opt\//);
+  assert.match(timerDeadline.run, /systemctl list-timers/);
+  assert.match(timerDeadline.run, /Persistent/);
+  assert.match(timerDeadline.run, /NextElapseUSecRealtime/);
+  for (const step of job.steps) {
+    const searchable = `${step.run ?? ''}\n${JSON.stringify(step.env ?? {})}`;
+    assert.doesNotMatch(searchable, /docker (?:build|pull|compose (?:up|restart)|restart)|systemctl start .*\.service/);
+  }
 });
 
 test('automatic deployment requires successful CI from a master push and stays disabled by default', () => {

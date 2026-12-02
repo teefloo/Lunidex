@@ -334,10 +334,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      audit_verdict: ${{ steps.render.outputs.audit_verdict }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Report audit status and T+1 comparison
+        id: render
         shell: bash
         env:
           AUDIT_RESULT: ${{ needs.inspect.result }}
@@ -389,3 +392,22 @@ jobs:
           AUDIT_UTC_DATE="$audit_utc_date" \
             REPORT_RUNNER_UTC_DATE="$report_runner_utc_date" \
             python3 scripts/deployment/render_ovh_stability_report.py
+
+  audit-gate:
+    if: >-
+      always() &&
+      github.event_name == 'workflow_dispatch'
+    needs: [inspect, report]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      INSPECT_RESULT: ${{ needs.inspect.result }}
+      REPORT_RESULT: ${{ needs.report.result }}
+      AUDIT_VERDICT: ${{ needs.report.outputs.audit_verdict }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Enforce the audit verdict without failing report rendering
+        shell: bash
+        run: python3 scripts/deployment/ovh_audit_gate.py
