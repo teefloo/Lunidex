@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const lang = await getServerLanguage();
   const t = await getServerT();
 
-  const profile = await withNeonTelemetryRouteFamily('page', () => getPublicProfileByHandle(handle));
+  const profile = await withNeonTelemetryRouteFamily('public_profile_page', () => getPublicProfileByHandle(handle));
   if (!profile) {
     notFound();
   }
@@ -66,7 +66,7 @@ export default async function PublicProfilePage({ params }: Props) {
   const { handle } = await params;
   const lang = await getServerLanguage();
 
-  const profile = await withNeonTelemetryRouteFamily('page', () => getPublicProfileByHandle(handle));
+  const profile = await withNeonTelemetryRouteFamily('public_profile_page', () => getPublicProfileByHandle(handle));
   if (!profile) {
     notFound();
   }

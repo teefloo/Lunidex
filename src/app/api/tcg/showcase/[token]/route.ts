@@ -101,6 +101,6 @@ async function getShowcase(request: NextRequest, { params }: RouteParams): Promi
 }
 
 export const GET = (request: NextRequest, context: RouteParams) => withNeonTelemetryRouteFamily(
-  'other_api',
+  'showcase_api',
   () => getShowcase(request, context),
 );

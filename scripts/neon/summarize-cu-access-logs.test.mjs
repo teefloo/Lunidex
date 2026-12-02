@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { summarizeCaddyAccessLines } from './summarize-cu-access-logs.mjs';
+import { CADDY_ROUTE_FAMILIES, summarizeCaddyAccessLines } from './summarize-cu-access-logs.mjs';
 
 test('aggregates only fixed route, method, status, traffic, and UTC-hour labels', () => {
   const lines = [
@@ -55,6 +55,24 @@ test('aggregates only fixed route, method, status, traffic, and UTC-hour labels'
 
   const serialized = JSON.stringify(result);
   assert.doesNotMatch(serialized, /private|request|user_id|token/);
+});
+
+test('accepts every fixed route family emitted by app telemetry and the Caddy map', () => {
+  const timestamp = Date.parse('2026-12-02T12:00:00Z') / 1000;
+  const result = summarizeCaddyAccessLines(CADDY_ROUTE_FAMILIES.map((route_family) => JSON.stringify({
+    ts: timestamp,
+    status: 200,
+    route_family,
+    http_method: 'GET',
+    traffic_class: 'unclassified',
+  })));
+
+  assert.equal(result.records_accepted, CADDY_ROUTE_FAMILIES.length);
+  assert.equal(result.records_skipped, 0);
+  assert.deepEqual(
+    result.aggregates.map((aggregate) => aggregate.route_family).sort(),
+    [...CADDY_ROUTE_FAMILIES].sort(),
+  );
 });
 
 test('drops malformed events and any unrecognized values instead of copying them to the report', () => {

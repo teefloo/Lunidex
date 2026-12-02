@@ -364,6 +364,9 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           CONTACT_TO_EMAIL: ${{ vars.CONTACT_TO_EMAIL }}
           CONTACT_FROM_EMAIL: ${{ vars.CONTACT_FROM_EMAIL }}
+          LUNIDEX_CU_TELEMETRY_ENABLED: ${{ vars.LUNIDEX_CU_TELEMETRY_ENABLED }}
+          LUNIDEX_CU_TELEMETRY_STARTED_AT: ${{ vars.LUNIDEX_CU_TELEMETRY_STARTED_AT }}
+          LUNIDEX_CU_TELEMETRY_EXPIRES_AT: ${{ vars.LUNIDEX_CU_TELEMETRY_EXPIRES_AT }}
         run: |
           set -Eeuo pipefail
           app_env="$RUNNER_TEMP/lunidex-production-app.env"
@@ -395,6 +398,32 @@ jobs:
           append_env RESEND_API_KEY "$RESEND_API_KEY" no
           append_env CONTACT_TO_EMAIL "$CONTACT_TO_EMAIL" no
           append_env CONTACT_FROM_EMAIL "$CONTACT_FROM_EMAIL" no
+          if [[ "$LUNIDEX_CU_TELEMETRY_ENABLED" == 'true' ]]; then
+            [[ "$LUNIDEX_CU_TELEMETRY_STARTED_AT" =~ ^[0-9]{10}$ && "$LUNIDEX_CU_TELEMETRY_EXPIRES_AT" =~ ^[0-9]{10}$ ]] || {
+              echo 'Neon telemetry requires valid 10-digit UTC start and expiry timestamps.' >&2
+              exit 78
+            }
+            telemetry_window_seconds=$((LUNIDEX_CU_TELEMETRY_EXPIRES_AT - LUNIDEX_CU_TELEMETRY_STARTED_AT))
+            telemetry_now=$(date -u +%s)
+            [[ "$LUNIDEX_CU_TELEMETRY_STARTED_AT" -le "$telemetry_now" \
+              && "$LUNIDEX_CU_TELEMETRY_EXPIRES_AT" -gt "$telemetry_now" \
+              && "$telemetry_window_seconds" -ge 86400 \
+              && "$telemetry_window_seconds" -le 172800 ]] || {
+              echo 'Neon telemetry window must be current and bounded to 24–48 hours.' >&2
+              exit 78
+            }
+            append_env LUNIDEX_CU_TELEMETRY_ENABLED true yes
+            append_env LUNIDEX_CU_TELEMETRY_STARTED_AT "$LUNIDEX_CU_TELEMETRY_STARTED_AT" yes
+            append_env LUNIDEX_CU_TELEMETRY_EXPIRES_AT "$LUNIDEX_CU_TELEMETRY_EXPIRES_AT" yes
+          elif [[ "$LUNIDEX_CU_TELEMETRY_ENABLED" == '' || "$LUNIDEX_CU_TELEMETRY_ENABLED" == 'false' ]]; then
+            [[ -z "$LUNIDEX_CU_TELEMETRY_STARTED_AT" && -z "$LUNIDEX_CU_TELEMETRY_EXPIRES_AT" ]] || {
+              echo 'Neon telemetry timestamps require LUNIDEX_CU_TELEMETRY_ENABLED=true.' >&2
+              exit 78
+            }
+          else
+            echo 'LUNIDEX_CU_TELEMETRY_ENABLED must be true or false.' >&2
+            exit 78
+          fi
           if [[ "$HEAP_SAMPLING_DIAGNOSTIC" == 'true' ]]; then
             diagnostic_expires_at=$(( $(date -u +%s) + 15 * 60 ))
             append_env LUNIDEX_HEAP_SAMPLER_DIAGNOSTIC enabled yes

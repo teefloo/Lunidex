@@ -19,7 +19,7 @@ export async function GET(
   }
 
   try {
-    const entries = await withNeonTelemetryRouteFamily('page', () => (
+    const entries = await withNeonTelemetryRouteFamily('sitemap_file', () => (
       getSitemapEntries(descriptor.family, descriptor.language, descriptor.chunk)
     ));
     return new Response(renderUrlset(entries), {

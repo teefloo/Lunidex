@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { emitPublicCacheEvent } from './public-cache-events';
+import { emitPublicCacheEvent, subscribeToPublicCacheEvents } from './public-cache-events';
 import {
   classifyNeonAuthPath,
   connectPublicCacheEventsToTelemetry,
   createNeonCuTelemetry,
   type NeonTelemetryEvent,
+  type NeonTelemetryRouteFamily,
   wrapNeonFetchForTelemetry,
 } from './cu-telemetry';
 import { getCurrentNeonTelemetryRouteFamily, withNeonTelemetryRouteFamily } from './cu-route-context';
@@ -66,6 +67,24 @@ describe('Neon CU telemetry aggregation', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('accepts each fixed application route label from the aligned route map', () => {
+    const write = vi.fn();
+    const telemetry = createNeonCuTelemetry(config, write, () => Date.parse('2026-12-02T10:00:00Z'));
+    const routeFamilies = [
+      'account_api', 'profile_api', 'friends_api', 'battle_room_api', 'quiz_api', 'user_state_api',
+      'price_alerts_api', 'price_history_api', 'collection_share_api', 'showcase_api', 'push_api',
+      'analytics_api', 'cron_tcg_sync_api', 'cron_metrics_retention_api', 'v1_sealed_api',
+      'sealed_catalogue_api', 'sealed_product_api', 'sealed_private_api', 'sealed_market_page',
+      'neon_auth_api', 'health_api', 'home_page', 'public_profile_page', 'sitemap_index', 'sitemap_file',
+      'other_api', 'page',
+    ] as const satisfies readonly NeonTelemetryRouteFamily[];
+
+    for (const routeFamily of routeFamilies) telemetry.record(event({ routeFamily }));
+
+    expect(telemetry.flush()).toBe(routeFamilies.length);
+    expect(new Set(write.mock.calls.map(([aggregate]) => aggregate.routeFamily))).toEqual(new Set(routeFamilies));
+  });
+
   it('accepts 24- and 48-hour windows and stops recording at the configured expiry', () => {
     const write = vi.fn();
     const telemetry = createNeonCuTelemetry({
@@ -86,6 +105,50 @@ describe('Neon CU telemetry aggregation', () => {
     expect(telemetry.pendingAggregateCount()).toBe(0);
     expect(telemetry.isActive(expires - 1)).toBe(true);
     expect(telemetry.isActive(expires)).toBe(false);
+  });
+
+  it('does not rearm the flush timer or record public-cache events after expiry', () => {
+    const expires = Date.parse('2026-12-03T10:00:00Z');
+    const write = vi.fn();
+    const ensureFlush = vi.fn();
+    const telemetry = createNeonCuTelemetry({
+      ...config,
+      expiresAtUnixSeconds: expires / 1000,
+    }, write, () => expires);
+    const unsubscribe = connectPublicCacheEventsToTelemetry(
+      telemetry,
+      () => 'sealed_market_page',
+      ensureFlush,
+    );
+
+    emitPublicCacheEvent({
+      family: 'sealed_catalogue_cache',
+      outcome: 'hit',
+      method: 'GET',
+    });
+
+    expect(telemetry.isConfigured()).toBe(true);
+    expect(telemetry.isActive()).toBe(false);
+    expect(telemetry.pendingAggregateCount()).toBe(0);
+    expect(telemetry.flush()).toBe(0);
+    expect(ensureFlush).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it('does not subscribe a public-cache collector when telemetry is disabled', () => {
+    const disabled = createNeonCuTelemetry({ ...config, enabled: false }, vi.fn());
+    const subscribe = vi.fn(subscribeToPublicCacheEvents);
+    const getRouteFamily = vi.fn(() => 'sealed_market_page' as const);
+    const ensureFlush = vi.fn();
+
+    const unsubscribe = connectPublicCacheEventsToTelemetry(disabled, getRouteFamily, ensureFlush, subscribe);
+    emitPublicCacheEvent({ family: 'sealed_catalogue_cache', outcome: 'hit', method: 'GET' });
+
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(getRouteFamily).not.toHaveBeenCalled();
+    expect(ensureFlush).not.toHaveBeenCalled();
+    unsubscribe();
   });
 
   it('maps Auth paths only to fixed low-cardinality labels', () => {
@@ -214,7 +277,8 @@ describe('Neon CU telemetry aggregation', () => {
     expect(caddyfile).toContain('log_skip @cuTelemetryInactive');
     expect(caddyfile).toContain('{time.now.unix}');
     expect(caddyfile).toContain('roll_minutes 0 30');
-    expect(caddyfile).toContain('roll_keep_for 24h');
+    expect(caddyfile).toContain('roll_keep 96');
+    expect(caddyfile).toContain('roll_keep_for 48h');
     expect(caddyfile).toContain('mode 0600');
     expect(caddyfile).toContain('request>uri delete');
     expect(caddyfile).toContain('request>headers delete');

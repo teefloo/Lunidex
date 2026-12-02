@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync, chmodSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
+import { cleanupCaddyTestTemporaryDirectory } from './caddy-test-temp-cleanup.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const image = 'caddy:2.11.9-alpine';
@@ -13,6 +14,14 @@ const probeValues = [
   'private-cookie-probe-9c2b',
   'private-auth-probe-9c2b',
   'private-body-probe-9c2b',
+  'private-key-probe-9c2b',
+  'private-card-probe-9c2b',
+  'private-collection-probe-9c2b',
+  'private-token-probe-9c2b',
+  'private-transaction-probe-9c2b',
+  'private-product-probe-9c2b',
+  'private-profile-probe-9c2b',
+  'private-sitemap-probe-9c2b',
   '203.0.113.99',
 ];
 
@@ -51,15 +60,29 @@ assert(/v?2\.11\.9(?:\s|$)/.test(version), `Unexpected Caddy image version: ${ve
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), 'lunidex-caddy-cu-'));
 const containerName = `lunidex-caddy-cu-${process.pid}`;
+const disabledContainerName = `${containerName}-disabled`;
 const dataDirectory = join(temporaryDirectory, 'data');
+const disabledDataDirectory = join(temporaryDirectory, 'data-disabled');
 const caddyfilePath = join(temporaryDirectory, 'Caddyfile');
 const accessLogPath = join(dataDirectory, 'lunidex-cu-access.json');
 mkdirSync(dataDirectory, { mode: 0o700 });
 chmodSync(dataDirectory, 0o700);
+mkdirSync(disabledDataDirectory, { mode: 0o700 });
+chmodSync(disabledDataDirectory, 0o700);
 
 let containerStarted = false;
+let disabledContainerStarted = false;
 try {
   const productionCaddyfile = readFileSync(join(root, 'deploy/production/Caddyfile.production'), 'utf8');
+  assert(/roll_size\s+5MiB\b/.test(productionCaddyfile), 'Caddy telemetry file size must stay capped at 5 MiB.');
+  assert(/roll_minutes\s+0\s+30\b/.test(productionCaddyfile), 'Caddy telemetry must rotate at least every 30 minutes.');
+  assert(/roll_keep\s+96\b/.test(productionCaddyfile), 'Caddy telemetry must retain at most 96 rolled files for a 48-hour window.');
+  assert(/roll_keep_for\s+48h\b/.test(productionCaddyfile), 'Caddy telemetry rolled files must expire after 48 hours.');
+  assert(productionCaddyfile.includes('output file /data/lunidex-cu-access.json'),
+    'Caddy must write active telemetry to the bounded local file sink.');
+  const productionCompose = readFileSync(join(root, 'compose.yaml'), 'utf8');
+  assert(/LUNIDEX_CU_TELEMETRY_ENABLED:\s*\$\{LUNIDEX_CU_TELEMETRY_ENABLED:-false\}/.test(productionCompose),
+    'Compose must keep telemetry disabled by default.');
   const testCaddyfile = productionCaddyfile
     .replace('{\n\tservers {', '{\n\tauto_https off\n\tservers {')
     .replace('lunidex-production-app:3000', '127.0.0.1:1')
@@ -68,7 +91,7 @@ try {
   writeFileSync(caddyfilePath, testCaddyfile, { mode: 0o600 });
 
   const telemetryStartedAt = Math.floor(Date.now() / 1000);
-  const telemetryExpiresAt = telemetryStartedAt + 60 * 60;
+  const telemetryExpiresAt = telemetryStartedAt + 24 * 60 * 60;
   const environment = [
     'LUNIDEX_HOSTNAMES=isolated-test.invalid',
     'CLOUDFLARE_TRUSTED_PROXIES=127.0.0.1/32 ::1/128',
@@ -80,6 +103,55 @@ try {
     '--mount', `type=bind,source=${caddyfilePath},target=/etc/caddy/Caddyfile,readonly`,
     '--mount', `type=bind,source=${dataDirectory},target=/data`,
   ];
+
+  const disabledEnvironment = [
+    'LUNIDEX_HOSTNAMES=isolated-test.invalid',
+    'CLOUDFLARE_TRUSTED_PROXIES=127.0.0.1/32 ::1/128',
+    'LUNIDEX_CU_TELEMETRY_ENABLED=false',
+    'LUNIDEX_CU_TELEMETRY_STARTED_AT=0',
+    'LUNIDEX_CU_TELEMETRY_EXPIRES_AT=0',
+  ];
+  const disabledVolumeArguments = [
+    '--mount', `type=bind,source=${caddyfilePath},target=/etc/caddy/Caddyfile,readonly`,
+    '--mount', `type=bind,source=${disabledDataDirectory},target=/data`,
+  ];
+
+  run('docker', [
+    'run', '--rm', '--entrypoint', 'caddy', ...disabledEnvironment.flatMap((entry) => ['--env', entry]),
+    ...disabledVolumeArguments, image, 'validate', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile',
+  ]);
+
+  const disabledPort = await findFreePort();
+  run('docker', [
+    'run', '--detach', '--name', disabledContainerName,
+    '--publish', `127.0.0.1:${disabledPort}:80`,
+    ...disabledEnvironment.flatMap((entry) => ['--env', entry]),
+    ...disabledVolumeArguments,
+    image,
+  ]);
+  disabledContainerStarted = true;
+
+  let disabledReady = false;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    try {
+      run('curl', ['--silent', '--show-error', '--max-time', '1', '--output', '/dev/null',
+        '--header', 'Host: lunidex.app', `http://127.0.0.1:${disabledPort}/`]);
+      disabledReady = true;
+      break;
+    } catch {
+      await delay(250);
+    }
+  }
+  assert(disabledReady, 'Isolated Caddy listener with telemetry disabled did not become ready.');
+  await delay(100);
+  const disabledAccessLogPath = join(disabledDataDirectory, 'lunidex-cu-access.json');
+  assert(!existsSync(disabledAccessLogPath) || statSync(disabledAccessLogPath).size === 0,
+    'Caddy wrote an access record while telemetry was disabled.');
+  const disabledLogs = run('docker', ['logs', disabledContainerName]);
+  assert(!/route_family|http_method|traffic_class/.test(disabledLogs),
+    'Caddy emitted telemetry labels while telemetry was disabled.');
+  run('docker', ['rm', '--force', disabledContainerName]);
+  disabledContainerStarted = false;
 
   run('docker', [
     'run', '--rm', '--entrypoint', 'caddy', ...environment.flatMap((entry) => ['--env', entry]),
@@ -129,6 +201,36 @@ try {
     `http://127.0.0.1:${port}/api/auth/get-session?token=private-query-probe-9c2b`,
   ]);
 
+  const dynamicRouteProbes = [
+    '/api/account/api-keys/private-key-probe-9c2b',
+    '/api/tcg/price-history/private-card-probe-9c2b',
+    '/api/tcg/custom-collections/private-collection-probe-9c2b/share',
+    '/api/tcg/showcase/private-token-probe-9c2b',
+    '/api/v1/sealed/transactions/private-transaction-probe-9c2b/void',
+    '/api/tcg/sealed/transactions/private-transaction-probe-9c2b/void',
+    '/api/tcg/sealed/products/private-product-probe-9c2b',
+    '/u/private-profile-probe-9c2b',
+    '/fr/u/private-profile-probe-9c2b',
+    '/sitemap.xml',
+    '/sitemaps/private-sitemap-probe-9c2b.xml',
+    '/',
+    '/en/',
+    '/fr/',
+    '/es/',
+    '/de/',
+    '/it/',
+    '/ja/',
+    '/ko/',
+    '/zh/',
+  ];
+  for (const path of dynamicRouteProbes) {
+    run('curl', [
+      '--silent', '--show-error', '--max-time', '3', '--output', '/dev/null',
+      '--header', 'Host: lunidex.app',
+      `http://127.0.0.1:${port}${path}`,
+    ]);
+  }
+
   let logText = '';
   for (let attempt = 0; attempt < 20; attempt += 1) {
     try {
@@ -165,11 +267,33 @@ try {
     && label.method === 'GET' && label.traffic === 'automated'), 'The page request did not produce the expected static allowlisted labels.');
   assert(labels.some((label) => label.route === 'neon_auth_api'
     && label.method === 'POST' && label.traffic === 'external_hermes'), 'The Auth request did not produce the expected static allowlisted labels.');
+  for (const route of ['home_page', 'public_profile_page', 'sitemap_index', 'sitemap_file']) {
+    assert(labels.some((label) => label.route === route), `The public SSR route was not normalized to ${route}.`);
+  }
+  for (const route of [
+    'account_api',
+    'price_history_api',
+    'collection_share_api',
+    'showcase_api',
+    'v1_sealed_api',
+    'sealed_private_api',
+    'sealed_product_api',
+  ]) {
+    assert(labels.some((label) => label.route === route), `The dynamic route was not normalized to ${route}.`);
+  }
 
-  console.log('Caddy 2.11.9 accepted the production config and emitted only sanitized, allowlisted telemetry labels.');
+  console.log('Caddy 2.11.9 accepted disabled and active production configs and emitted only sanitized, allowlisted telemetry labels.');
 } finally {
   if (containerStarted) {
     try { run('docker', ['rm', '--force', containerName]); } catch { /* Ensure temp cleanup even if Docker is unavailable. */ }
   }
-  rmSync(temporaryDirectory, { recursive: true, force: true });
+  if (disabledContainerStarted) {
+    try { run('docker', ['rm', '--force', disabledContainerName]); } catch { /* Ensure temp cleanup even if Docker is unavailable. */ }
+  }
+  cleanupCaddyTestTemporaryDirectory({
+    directory: temporaryDirectory,
+    image,
+    owner: `${process.getuid()}:${process.getgid()}`,
+    run,
+  });
 }

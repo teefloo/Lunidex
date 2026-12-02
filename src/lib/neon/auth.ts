@@ -15,6 +15,10 @@ export interface NeonRequestUser {
   };
 }
 
+// Install before createRemoteJWKSet can perform a bearer-token JWKS fetch.
+// The installer is a no-op unless a valid telemetry window is explicitly enabled.
+installNeonAuthFetchInstrumentation();
+
 const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
 const remoteJwks = jwksUrl ? createRemoteJWKSet(new URL(jwksUrl)) : null;
 const expectedIssuer = process.env.NEON_AUTH_JWT_ISSUER;

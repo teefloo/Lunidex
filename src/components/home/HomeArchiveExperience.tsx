@@ -39,7 +39,7 @@ export async function HomeArchiveExperience({
   const language = requestedLanguage ?? await getServerLanguage();
   const t = getServerTForLanguage(language);
   const initialSignedIn = requestedInitialSignedIn ?? Boolean(await withNeonTelemetryRouteFamily(
-    'page',
+    'home_page',
     getServerAuthUser,
   ));
   const collectionServiceAvailable = requestedServiceAvailable ?? Boolean(

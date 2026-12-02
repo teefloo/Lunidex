@@ -12,12 +12,31 @@ export type NeonTelemetrySystem = 'neon_sql' | 'neon_auth' | 'public_cache';
 export type NeonTelemetryMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'OTHER';
 export type NeonTelemetryStatus = '1xx' | '2xx' | '3xx' | '4xx' | '5xx' | 'network_error' | 'hit' | 'miss' | 'coalesced';
 export type NeonTelemetryRouteFamily =
+  | 'account_api'
+  | 'profile_api'
+  | 'friends_api'
+  | 'battle_room_api'
+  | 'quiz_api'
+  | 'user_state_api'
+  | 'price_alerts_api'
+  | 'collection_share_api'
+  | 'showcase_api'
+  | 'push_api'
+  | 'analytics_api'
+  | 'cron_tcg_sync_api'
+  | 'cron_metrics_retention_api'
+  | 'v1_sealed_api'
   | 'sealed_catalogue_api'
   | 'sealed_product_api'
+  | 'sealed_private_api'
   | 'price_history_api'
   | 'neon_auth_api'
   | 'health_api'
   | 'sealed_market_page'
+  | 'home_page'
+  | 'public_profile_page'
+  | 'sitemap_index'
+  | 'sitemap_file'
   | 'other_api'
   | 'page'
   | 'unscoped';
@@ -66,12 +85,31 @@ const statuses = new Set<NeonTelemetryStatus>([
 ]);
 const systems = new Set<NeonTelemetrySystem>(['neon_sql', 'neon_auth', 'public_cache']);
 const routeFamilies = new Set<NeonTelemetryRouteFamily>([
+  'account_api',
+  'profile_api',
+  'friends_api',
+  'battle_room_api',
+  'quiz_api',
+  'user_state_api',
+  'price_alerts_api',
+  'collection_share_api',
+  'showcase_api',
+  'push_api',
+  'analytics_api',
+  'cron_tcg_sync_api',
+  'cron_metrics_retention_api',
+  'v1_sealed_api',
   'sealed_catalogue_api',
   'sealed_product_api',
+  'sealed_private_api',
   'price_history_api',
   'neon_auth_api',
   'health_api',
   'sealed_market_page',
+  'home_page',
+  'public_profile_page',
+  'sitemap_index',
+  'sitemap_file',
   'other_api',
   'page',
   'unscoped',
@@ -203,7 +241,7 @@ const telemetry = createNeonCuTelemetry({
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 
 function ensureFlushTimer(): void {
-  if (flushTimer || !telemetry.isConfigured()) return;
+  if (flushTimer || !telemetry.isActive()) return;
   flushTimer = setInterval(() => {
     if (!telemetry.isActive()) {
       if (flushTimer) clearInterval(flushTimer);
@@ -220,7 +258,7 @@ export function recordNeonHttpCall(
   method: string | undefined,
   status: number | 'network_error',
 ): void {
-  if (!telemetry.isConfigured()) return;
+  if (!telemetry.isActive()) return;
   ensureFlushTimer();
   telemetry.record({
     ...event,
@@ -252,10 +290,15 @@ function forwardPublicCacheEventToTelemetry(
 }
 
 export function connectPublicCacheEventsToTelemetry(
-  recorder: Pick<ReturnType<typeof createNeonCuTelemetry>, 'record'>,
+  recorder: TelemetryRecorder,
   getRouteFamily: () => NeonTelemetryRouteFamily | undefined,
+  ensureFlush: () => void = () => {},
+  subscribe: typeof subscribeToPublicCacheEvents = subscribeToPublicCacheEvents,
 ): () => void {
-  return subscribeToPublicCacheEvents((event) => {
+  if (!recorder.isConfigured()) return () => {};
+  return subscribe((event) => {
+    if (!recorder.isActive()) return;
+    ensureFlush();
     let routeFamily: NeonTelemetryRouteFamily | undefined;
     try {
       routeFamily = getRouteFamily();
@@ -266,13 +309,7 @@ export function connectPublicCacheEventsToTelemetry(
   });
 }
 
-connectPublicCacheEventsToTelemetry({
-  record: (event) => {
-    if (!telemetry.isConfigured()) return;
-    ensureFlushTimer();
-    telemetry.record(event);
-  },
-}, readCurrentRouteFamily);
+connectPublicCacheEventsToTelemetry(telemetry, readCurrentRouteFamily, ensureFlushTimer);
 
 export function isNeonCuTelemetryConfigured(): boolean {
   return telemetry.isConfigured();
@@ -292,7 +329,7 @@ export function classifyNeonAuthPath(pathname: string): NeonTelemetryFamily {
   return authFamilyForPath(pathname);
 }
 
-type TelemetryRecorder = Pick<ReturnType<typeof createNeonCuTelemetry>, 'isActive' | 'record'>;
+type TelemetryRecorder = Pick<ReturnType<typeof createNeonCuTelemetry>, 'isConfigured' | 'isActive' | 'record'>;
 type NeonRequestSelector = (input: RequestInfo | URL, init?: RequestInit) => Omit<NeonTelemetryEvent, 'method' | 'status'> | null;
 
 /** Wraps a fetch implementation while passing no request contents to telemetry. */

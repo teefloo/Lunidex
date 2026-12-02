@@ -78,6 +78,20 @@ describe('public in-memory read cache', () => {
     await expect(newRead).resolves.toBe('fresh after capture');
     await expect(cache.getOrLoad('price-key', async () => 'should stay cached')).resolves.toBe('fresh after capture');
   });
+
+  it('keeps in-flight tracking bounded while starting distinct overflow loads without coalescing them', async () => {
+    let resolveFirst: ((value: string) => void) | undefined;
+    const cache = createPublicReadCache<string>({ ttlMs: 1_000, maxEntries: 4, maxInFlight: 1 });
+    const first = cache.getOrLoad('one', () => new Promise<string>((resolve) => { resolveFirst = resolve; }));
+    await Promise.resolve();
+    const overflowLoader = vi.fn(async () => 'must-not-start');
+
+    await expect(cache.getOrLoad('two', overflowLoader)).resolves.toBe('must-not-start');
+    expect(overflowLoader).toHaveBeenCalledOnce();
+    expect(cache.inFlightSize()).toBe(1);
+    resolveFirst?.('completed');
+    await expect(first).resolves.toBe('completed');
+  });
 });
 
 describe('single-flight write deduplication', () => {
@@ -94,5 +108,19 @@ describe('single-flight write deduplication', () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(onEvent.mock.calls).toEqual([['miss'], ['coalesced'], ['miss']]);
     expect(flight.inFlightSize()).toBe(0);
+  });
+
+  it('keeps single-flight tracking bounded while starting distinct overflow writes', async () => {
+    let resolveFirst: ((value: string) => void) | undefined;
+    const flight = createSingleFlight<string>({ maxInFlight: 1 });
+    const first = flight.run('one', () => new Promise<string>((resolve) => { resolveFirst = resolve; }));
+    await Promise.resolve();
+    const overflowOperation = vi.fn(async () => 'must-not-start');
+
+    await expect(flight.run('two', overflowOperation)).resolves.toBe('must-not-start');
+    expect(overflowOperation).toHaveBeenCalledOnce();
+    expect(flight.inFlightSize()).toBe(1);
+    resolveFirst?.('completed');
+    await expect(first).resolves.toBe('completed');
   });
 });

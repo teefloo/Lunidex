@@ -12,7 +12,6 @@ import { reportSentryException } from '@/lib/sentry-observability';
 import {
   deduplicatePriceHistoryCapture,
   getPublicPriceHistoryCached,
-  invalidatePublicPriceHistoryForCard,
   publicPriceHistoryCacheKey,
 } from '@/lib/tcg-price-history-cache';
 
@@ -188,7 +187,6 @@ async function capturePriceHistory(request: NextRequest, { params }: RouteParams
       if (observations.length === 0) return { captured: 0, variants: [], status: 'empty' as const };
 
       const captured = await upsertQualifiedCardmarketObservations(sql, observations);
-      invalidatePublicPriceHistoryForCard(cardId, language);
 
       return {
         captured,

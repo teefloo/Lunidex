@@ -4,16 +4,37 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 
-const ROUTES = new Set([
+export const CADDY_ROUTE_FAMILIES = Object.freeze([
+  'account_api',
+  'profile_api',
+  'friends_api',
+  'battle_room_api',
+  'quiz_api',
+  'user_state_api',
+  'price_alerts_api',
+  'collection_share_api',
+  'showcase_api',
+  'push_api',
+  'analytics_api',
+  'cron_tcg_sync_api',
+  'cron_metrics_retention_api',
+  'v1_sealed_api',
   'sealed_catalogue_api',
   'sealed_product_api',
+  'sealed_private_api',
   'price_history_api',
   'neon_auth_api',
   'health_api',
   'sealed_market_page',
+  'home_page',
+  'public_profile_page',
+  'sitemap_index',
+  'sitemap_file',
   'other_api',
   'page',
+  'unscoped',
 ]);
+const ROUTES = new Set(CADDY_ROUTE_FAMILIES);
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'OTHER']);
 const TRAFFIC_CLASSES = new Set(['external_hermes', 'automated', 'unclassified']);
 
