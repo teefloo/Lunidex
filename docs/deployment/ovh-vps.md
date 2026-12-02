@@ -126,39 +126,26 @@ systemctl show 'lunidex-production-cron@tcg-sealed-sync.timer' -p Persistent -p 
 journalctl -u 'lunidex-production-cron@tcg-sealed-sync.service' --since today --no-pager
 ```
 
-La première exécution naturelle est prévue le 3 décembre 2026 à `04:47 UTC`. La synchronisation ne sera fonctionnellement validée qu'après le contrôle de cette exécution; ne démarre pas le service manuellement. La procédure d'installation et d'activation sécurisée, son garde-fou contre les planificateurs concurrents et les contrôles du résultat sont dans [`enable-production-tcg-sealed-sync.md`](../operations/enable-production-tcg-sealed-sync.md).
+La première exécution naturelle est prévue le 3 décembre 2026 à `04:47 UTC` et reste à valider; ne démarre pas le service manuellement. L'installation initiale et l'activation utilisent le wrapper `lunidex-enable-production-tcg-sealed-sync` root-owned et son autorisation sudo limitée, décrits dans [`enable-production-tcg-sealed-sync.md`](../operations/enable-production-tcg-sealed-sync.md). Ne réutilise pas les scripts génériques historiques `enable-production-crons.sh` ou `disable-production-crons.sh` et ne modifie pas les unités ou sudoers hors de cette procédure.
 
-Le script d'activation exige une sélection explicite et un marqueur d'autorisation par tâche. `ENABLE_PRODUCTION_CRONS` reste le jeton de confirmation CLI historique; le fichier global `/opt/lunidex-production/ENABLE_PRODUCTION_CRONS` n'accorde plus aucune autorisation et est supprimé par les procédures. `run-production-cron.sh` exige à chaque invocation `LEGACY_SCHEDULES_DISABLED` et le fichier `/opt/lunidex-production/cron-enabled/<job>` correspondant. Un marqueur global seul ne permet donc pas d'exécuter un cron.
-
-Avant activation, vérifier les secrets et la base Neon `main`, l'absence de timers de préproduction actifs et tout autre scheduler susceptible d'appeler les mêmes routes. Le script conserve ces préconditions, exécute `healthcheck-production.sh`, puis installe les unités et active seulement les jobs choisis. Il refuse une sélection vide, inconnue ou dupliquée.
-
-Activation sélective (exemple pour le TCG scellé uniquement) :
+Contrôle en lecture seule de l'état attendu : seul le timer de synchronisation Scellé doit être activé; `metrics-retention` et les timers de préproduction doivent rester désactivés. `Persistent=false` signifie qu'une échéance manquée ne sera pas rattrapée au redémarrage.
 
 ```bash
-sudo bash /opt/lunidex-production/scripts/deployment/enable-production-crons.sh ENABLE_PRODUCTION_CRONS tcg-sealed-sync
+systemctl is-enabled 'lunidex-production-cron@tcg-sealed-sync.timer'
+systemctl is-active 'lunidex-production-cron@tcg-sealed-sync.timer'
+systemctl show 'lunidex-production-cron@tcg-sealed-sync.timer' -p Persistent -p NextElapseUSecRealtime
+systemctl is-enabled 'lunidex-production-cron@metrics-retention.timer' 2>/dev/null || true
+systemctl is-active 'lunidex-production-cron@metrics-retention.timer' 2>/dev/null || true
+systemctl is-enabled 'lunidex-cron@tcg-sealed-sync.timer' 2>/dev/null || true
+systemctl is-active 'lunidex-cron@tcg-sealed-sync.timer' 2>/dev/null || true
+systemctl is-enabled 'lunidex-cron@metrics-retention.timer' 2>/dev/null || true
+systemctl is-active 'lunidex-cron@metrics-retention.timer' 2>/dev/null || true
+systemctl list-timers --all 'lunidex-production-cron@*' 'lunidex-cron@*' --no-pager
+systemctl show 'lunidex-production-cron@tcg-sealed-sync.timer' -p Persistent
+journalctl -u 'lunidex-production-cron@tcg-sealed-sync.service' --since '2026-12-03 04:47:00 UTC' --no-pager
 ```
 
-L'activation est idempotente. En cas d'échec partiel, le script rétablit l'état antérieur des marqueurs et des timers sélectionnés; il conserve ceux qui étaient déjà autorisés/actifs avant la commande. Il supprime le marqueur global historique avant de démarrer les timers afin qu'un retour vers l'ancien runner échoue fermé.
-
-Désactiver une tâche précise, sans toucher à l'autre :
-
-```bash
-sudo bash /opt/lunidex-production/scripts/deployment/disable-production-crons.sh tcg-sealed-sync
-```
-
-La désactivation retire d'abord l'autorisation, puis arrête et désactive le timer. Elle peut être répétée sans effet supplémentaire. Sans nom de tâche, le script désactive les deux crons. Pour un rollback immédiat du dispositif, désactiver toutes les tâches puis redéployer la révision applicative précédente via la procédure de rollback autorisée; l'ancien marqueur global ne doit jamais être recréé.
-
-Les unités conservent leurs échéances UTC et `Persistent=false`, ce qui interdit le rattrapage d'une échéance manquée après redémarrage. Le verrou `flock` reste partagé entre les tâches, évitant les exécutions concurrentes. L'activation d'un timer ne constitue pas une preuve d'exécution réussie : confirmer le premier résultat naturel dans journald avant de déclarer la tâche opérationnelle.
-
-Contrôler les unités avec :
-
-```bash
-systemctl list-timers 'lunidex-production-cron@*'
-journalctl -u 'lunidex-production-cron@metrics-retention.service' --since today
-journalctl -u 'lunidex-production-cron@tcg-sealed-sync.service' --since today
-```
-
-Ne déclenchez pas ces services manuellement en production. Une validation fonctionnelle manuelle n'est permise que sur une branche Neon isolée; en production, inspectez la prochaine échéance avec `systemctl list-timers 'lunidex-production-cron@*'` puis vérifiez journald après l'exécution naturelle.
+Avant la première échéance, l'absence d'une entrée journald signifie seulement que la synchronisation n'a pas encore eu lieu, pas qu'elle a réussi. Après l'exécution naturelle, inspecte journald pour confirmer statut, durée et compteurs de produits. Ne déclenche jamais le service manuellement en production.
 
 ## Logs, surveillance et limites du VPS
 

@@ -5,6 +5,7 @@ import {
   classifyNeonAuthPath,
   connectPublicCacheEventsToTelemetry,
   createNeonCuTelemetry,
+  createNeonTelemetryFlushController,
   type NeonTelemetryEvent,
   type NeonTelemetryRouteFamily,
   wrapNeonFetchForTelemetry,
@@ -269,6 +270,86 @@ describe('Neon CU telemetry aggregation', () => {
       status: 'network_error',
       count: 1,
     }));
+  });
+
+  it.each([
+    ['SQL-only', { system: 'neon_sql', family: 'query_api' }],
+    ['Auth-only', { system: 'neon_auth', family: 'auth_session' }],
+  ] as const)('flushes %s fetch activity without cache events', async (_label, fetchEvent) => {
+    const write = vi.fn();
+    const telemetry = createNeonCuTelemetry(config, write, () => Date.parse('2026-12-02T10:15:00Z'));
+    let tick: (() => void) | undefined;
+    const setIntervalMock = vi.fn((callback: () => void) => {
+      tick = callback;
+      return { unref: vi.fn() } as unknown as ReturnType<typeof setInterval>;
+    });
+    const clearIntervalMock = vi.fn();
+    const flushController = createNeonTelemetryFlushController(telemetry, {
+      setInterval: setIntervalMock,
+      clearInterval: clearIntervalMock,
+    });
+    const wrappedFetch = wrapNeonFetchForTelemetry(
+      vi.fn(async () => new Response('ok', { status: 200 })) as typeof fetch,
+      telemetry,
+      () => ({ ...fetchEvent, routeFamily: 'price_history_api' }),
+      flushController.ensureFlushTimer,
+    );
+
+    await wrappedFetch('https://provider.example.invalid/resource');
+
+    expect(setIntervalMock).toHaveBeenCalledTimes(1);
+    expect(telemetry.pendingAggregateCount()).toBe(1);
+    expect(write).not.toHaveBeenCalled();
+    expect(tick).toBeDefined();
+    tick?.();
+
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({
+      system: fetchEvent.system,
+      family: fetchEvent.family,
+      routeFamily: 'price_history_api',
+      status: '2xx',
+      count: 1,
+    }));
+    flushController.stop();
+    expect(clearIntervalMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes accepted partial counters when the timer observes window expiry', () => {
+    const started = Date.parse('2026-12-02T10:00:00Z');
+    const expires = started + 24 * 60 * 60 * 1000;
+    let now = expires - 1;
+    const write = vi.fn();
+    const telemetry = createNeonCuTelemetry({
+      enabled: true,
+      startedAtUnixSeconds: started / 1000,
+      expiresAtUnixSeconds: expires / 1000,
+    }, write, () => now);
+    let tick: (() => void) | undefined;
+    const clearIntervalMock = vi.fn();
+    const flushController = createNeonTelemetryFlushController(telemetry, {
+      setInterval: (callback: () => void) => {
+        tick = callback;
+        return { unref: vi.fn() } as unknown as ReturnType<typeof setInterval>;
+      },
+      clearInterval: clearIntervalMock,
+    });
+
+    telemetry.record(event({ system: 'neon_auth', family: 'auth_session' }));
+    flushController.ensureFlushTimer();
+    expect(telemetry.pendingAggregateCount()).toBe(1);
+
+    now = expires;
+    tick?.();
+
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({
+      system: 'neon_auth',
+      family: 'auth_session',
+      count: 1,
+    }));
+    expect(telemetry.pendingAggregateCount()).toBe(0);
+    expect(clearIntervalMock).toHaveBeenCalledTimes(1);
+    telemetry.record(event(), expires);
+    expect(telemetry.pendingAggregateCount()).toBe(0);
   });
 
   it('keeps the production Caddy access log privacy-filtered, locally rotated, and auto-expiring', () => {

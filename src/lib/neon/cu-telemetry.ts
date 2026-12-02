@@ -203,6 +203,11 @@ export function createNeonCuTelemetry(
       return 0;
     }
 
+    return flushPending();
+  }
+
+  /** Drains counters already accepted during the window, including at expiry. */
+  function flushPending(): number {
     const pending = [...counts.values()];
     counts.clear();
     for (const aggregate of pending) {
@@ -220,6 +225,7 @@ export function createNeonCuTelemetry(
     isActive,
     record,
     flush,
+    flushPending,
     pendingAggregateCount: () => counts.size,
   };
 }
@@ -238,20 +244,47 @@ const telemetry = createNeonCuTelemetry({
   console.info(JSON.stringify({ event: 'lunidex_neon_cu_telemetry', ...aggregate }));
 });
 
-let flushTimer: ReturnType<typeof setInterval> | null = null;
+type FlushTimerRecorder = Pick<ReturnType<typeof createNeonCuTelemetry>, 'isActive' | 'flush' | 'flushPending'>;
 
-function ensureFlushTimer(): void {
-  if (flushTimer || !telemetry.isActive()) return;
-  flushTimer = setInterval(() => {
-    if (!telemetry.isActive()) {
-      if (flushTimer) clearInterval(flushTimer);
-      flushTimer = null;
-      return;
-    }
-    telemetry.flush();
-  }, FLUSH_INTERVAL_MS);
-  flushTimer.unref?.();
+/** Starts on first observed activity and drains accepted counters on expiry. */
+export function createNeonTelemetryFlushController(
+  recorder: FlushTimerRecorder,
+  timers: {
+    setInterval?: (callback: () => void, intervalMs: number) => ReturnType<typeof setInterval>;
+    clearInterval?: (timer: ReturnType<typeof setInterval>) => void;
+    intervalMs?: number;
+  } = {},
+): { ensureFlushTimer: () => void; stop: () => void } {
+  const setTimer = timers.setInterval ?? setInterval;
+  const clearTimer = timers.clearInterval ?? clearInterval;
+  const intervalMs = timers.intervalMs ?? FLUSH_INTERVAL_MS;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  function stop(): void {
+    if (timer) clearTimer(timer);
+    timer = null;
+  }
+
+  function ensureFlushTimer(): void {
+    if (timer || !recorder.isActive()) return;
+    timer = setTimer(() => {
+      if (!recorder.isActive()) {
+        // Events accepted before expiry must not be discarded by flush()'s
+        // normal inactive-window guard.
+        recorder.flushPending();
+        stop();
+        return;
+      }
+      recorder.flush();
+    }, intervalMs);
+    timer.unref?.();
+  }
+
+  return { ensureFlushTimer, stop };
 }
+
+const flushController = createNeonTelemetryFlushController(telemetry);
+const ensureFlushTimer = flushController.ensureFlushTimer;
 
 export function recordNeonHttpCall(
   event: Omit<NeonTelemetryEvent, 'method' | 'status'>,
@@ -337,6 +370,7 @@ export function wrapNeonFetchForTelemetry(
   originalFetch: typeof fetch,
   recorder: TelemetryRecorder,
   select: NeonRequestSelector,
+  ensureFlush: () => void = () => {},
 ): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (!recorder.isActive()) return originalFetch(input, init);
@@ -349,6 +383,9 @@ export function wrapNeonFetchForTelemetry(
     }
     if (!event) return originalFetch(input, init);
 
+    // Arm the aggregate flush before awaiting provider I/O; cache events are
+    // not required for SQL/Auth telemetry to be persisted locally.
+    ensureFlush();
     const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
     try {
       const response = await originalFetch(input, init);
@@ -392,7 +429,7 @@ export function installNeonAuthFetchInstrumentation(): void {
       family: authFamilyForPath(url.pathname),
       routeFamily: readCurrentRouteFamily(),
     };
-  });
+  }, ensureFlushTimer);
   authFetchInstalled = true;
 }
 
@@ -412,6 +449,6 @@ export function installNeonSqlFetchInstrumentation(fetchHook: {
     system: 'neon_sql',
     family: 'query_api',
     routeFamily: readCurrentRouteFamily(),
-  })));
+  }), ensureFlushTimer));
   sqlFetchInstalled = true;
 }
