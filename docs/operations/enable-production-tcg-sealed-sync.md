@@ -145,7 +145,9 @@ Cette création exclusive échoue si le chemin existe déjà (y compris un lien 
 
 ## Activation contrôlée
 
-Dans GitHub, ouvrir **Actions → Deploy OVH production**, choisir la branche `master`, activer uniquement `activate_tcg_sealed_sync`, saisir `ENABLE_TCG_SEALED_SYNC` dans `cron_confirmation`, puis approuver l'environnement protégé `ovh-production` si GitHub le demande. Ne pas sélectionner un mode de déploiement d'application.
+Dans GitHub, ouvrir **Actions → Deploy OVH production** et lancer le workflow sur `master`. Le formulaire demande aussi les champs obligatoires du chemin de déploiement : renseigner `production_commit` avec le SHA courant de `master`, `confirmation` avec `DEPLOY_OVH_PRODUCTION`, laisser `candidate_image_digest` vide, garder `deployment_mode=preflight` et `heap_sampling_diagnostic=false`. Puis activer uniquement `activate_tcg_sealed_sync` et saisir `ENABLE_TCG_SEALED_SYNC` dans `cron_confirmation`.
+
+Quand `activate_tcg_sealed_sync=true`, la condition du job `deploy` l'exclut explicitement; seul `enable_production_crons` peut s'exécuter. Le formulaire ne construit donc pas d'image, ne lance pas un preflight de déploiement et ne modifie pas le conteneur. Approuver l'environnement protégé `ovh-production` si GitHub le demande.
 
 Le wrapper refuse l'activation si le marqueur `LEGACY_SCHEDULES_DISABLED` manque, si l'ancien marqueur global `ENABLE_PRODUCTION_CRONS` est présent, si les variables d'exécution ou le secret cron sont absents, si l'image Docker active ne correspond pas au digest immuable `APP_IMAGE_REF`, si un timer de préproduction est actif, si le timer ou le marqueur `metrics-retention` est actif, si la santé de l'application échoue, si Neon Auth ne répond pas HTTP 200 ou si le contrôle PostgreSQL read-only unique `SELECT 1` échoue. Il écrit seulement le marqueur individuel `cron-enabled/tcg-sealed-sync` avec les droits du mécanisme master, ne montre aucune valeur d'environnement et n'effectue aucune synchronisation immédiate.
 

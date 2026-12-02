@@ -383,6 +383,9 @@ test('existing master cron dispatch invokes only the root-owned TCG wrapper and 
 });
 
 test('installed timer is UTC 04:47 with Persistent=false and setup preserves environment approval', () => {
+  const workflow = yaml.load(read(workflowPath));
+  const dispatchDocs = read(documentationPath);
+
   assert.match(read(timerPath), /OnCalendar=\*-\*-\* 04:47:00 UTC/);
   assert.match(read(timerPath), /Persistent=false/);
   assert.match(read(servicePath), /User=lunidex-deploy/);
@@ -392,6 +395,12 @@ test('installed timer is UTC 04:47 with Persistent=false and setup preserves env
   assert.match(read(documentationPath), /NOPASSWD: \/usr\/local\/sbin\/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC/);
   assert.match(read(documentationPath), /Deploy OVH production/);
   assert.doesNotMatch(read(documentationPath), /NOPASSWD: ALL/);
+  assert.match(workflow.jobs.deploy.if, /inputs\.activate_tcg_sealed_sync != true/);
+  assert.match(dispatchDocs, /production_commit.*SHA courant de `master`/);
+  assert.match(dispatchDocs, /confirmation.*`DEPLOY_OVH_PRODUCTION`/);
+  assert.match(dispatchDocs, /`deployment_mode=preflight`/);
+  assert.match(dispatchDocs, /`heap_sampling_diagnostic=false`/);
+  assert.match(dispatchDocs, /seul `enable_production_crons` peut s'exécuter/);
 });
 
 test('root bootstrap assets match the committed SHA256 manifest and private checkout instructions', () => {
