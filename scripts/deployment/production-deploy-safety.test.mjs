@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -243,6 +243,79 @@ test('preflight performs no SSH or production file/container mutation', () => {
   assert.match(stepByName(steps, 'Configure the separate production SSH connection').if, /env\.DEPLOYMENT_MODE == 'deploy'/);
   assert.match(stepByName(steps, 'Report isolated preflight boundary').if, /env\.DEPLOYMENT_MODE == 'preflight'/);
   assert.match(stepByName(steps, 'Report isolated preflight boundary').run, /No SSH key was configured/);
+});
+
+test('temporary Neon telemetry is omitted by default and only emits a current 24–48 hour window', () => {
+  const workflow = yaml.load(read(workflowPath));
+  const prepare = stepByName(workflow.jobs.deploy.steps, 'Prepare the server-only production environment');
+  const caddyCompose = read(path.join(repositoryRoot, 'compose.yaml'));
+  const baseEnvironment = {
+    NEON_DATABASE_URL: 'postgres://unit-test.invalid/unused',
+    NEON_AUTH_BASE_URL: 'https://auth.example.invalid',
+    NEON_AUTH_JWKS_URL: 'https://auth.example.invalid/jwks',
+    NEON_AUTH_COOKIE_SECRET: 'test-cookie-secret-never-output',
+    LUNIDEX_CRON_SECRET: 'test-cron-secret-never-output',
+    LUNIDEX_VAPID_PRIVATE_KEY: '',
+    LUNIDEX_VAPID_SUBJECT: '',
+    RESEND_API_KEY: '',
+    CONTACT_TO_EMAIL: '',
+    CONTACT_FROM_EMAIL: '',
+    HEAP_SAMPLING_DIAGNOSTIC: 'false',
+    LUNIDEX_CU_TELEMETRY_ENABLED: '',
+    LUNIDEX_CU_TELEMETRY_STARTED_AT: '',
+    LUNIDEX_CU_TELEMETRY_EXPIRES_AT: '',
+  };
+  const runEnvironmentBuild = (overrides = {}) => {
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), 'lunidex-production-env-test-'));
+    try {
+      const result = spawnSync('bash', ['-c', prepare.run], {
+        cwd: tempDir,
+        encoding: 'utf8',
+        env: { ...process.env, ...baseEnvironment, ...overrides, RUNNER_TEMP: tempDir },
+      });
+      const appEnvPath = path.join(tempDir, 'lunidex-production-app.env');
+      const contents = existsSync(appEnvPath) ? read(appEnvPath) : '';
+      return { result, contents };
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  };
+
+  assert.equal(prepare.env.LUNIDEX_CU_TELEMETRY_ENABLED, '${{ vars.LUNIDEX_CU_TELEMETRY_ENABLED }}');
+  assert.equal(prepare.env.LUNIDEX_CU_TELEMETRY_STARTED_AT, '${{ vars.LUNIDEX_CU_TELEMETRY_STARTED_AT }}');
+  assert.equal(prepare.env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT, '${{ vars.LUNIDEX_CU_TELEMETRY_EXPIRES_AT }}');
+  assert.doesNotMatch(prepare.run, /append_env LUNIDEX_CU_TELEMETRY_ENABLED false/);
+  assert.match(caddyCompose, /LUNIDEX_CU_TELEMETRY_ENABLED: \$\{LUNIDEX_CU_TELEMETRY_ENABLED:-false\}/);
+  assert.match(caddyCompose, /LUNIDEX_CU_TELEMETRY_STARTED_AT: \$\{LUNIDEX_CU_TELEMETRY_STARTED_AT:-0\}/);
+  assert.match(caddyCompose, /LUNIDEX_CU_TELEMETRY_EXPIRES_AT: \$\{LUNIDEX_CU_TELEMETRY_EXPIRES_AT:-0\}/);
+
+  const disabled = runEnvironmentBuild();
+  assert.equal(disabled.result.status, 0, disabled.result.stderr);
+  assert.doesNotMatch(disabled.contents, /LUNIDEX_CU_TELEMETRY_(?:ENABLED|STARTED_AT|EXPIRES_AT)=/);
+  assert.doesNotMatch(disabled.result.stdout + disabled.result.stderr, /test-cookie-secret-never-output|test-cron-secret-never-output/);
+
+  const now = Math.floor(Date.now() / 1000);
+  const startedAt = now - 60;
+  const expiresAt = startedAt + 24 * 60 * 60;
+  const enabled = runEnvironmentBuild({
+    LUNIDEX_CU_TELEMETRY_ENABLED: 'true',
+    LUNIDEX_CU_TELEMETRY_STARTED_AT: String(startedAt),
+    LUNIDEX_CU_TELEMETRY_EXPIRES_AT: String(expiresAt),
+  });
+  assert.equal(enabled.result.status, 0, enabled.result.stderr);
+  assert.match(enabled.contents, new RegExp(`^LUNIDEX_CU_TELEMETRY_ENABLED=true$`, 'm'));
+  assert.match(enabled.contents, new RegExp(`^LUNIDEX_CU_TELEMETRY_STARTED_AT=${startedAt}$`, 'm'));
+  assert.match(enabled.contents, new RegExp(`^LUNIDEX_CU_TELEMETRY_EXPIRES_AT=${expiresAt}$`, 'm'));
+
+  for (const durationHours of [23, 49]) {
+    const invalid = runEnvironmentBuild({
+      LUNIDEX_CU_TELEMETRY_ENABLED: 'true',
+      LUNIDEX_CU_TELEMETRY_STARTED_AT: String(startedAt),
+      LUNIDEX_CU_TELEMETRY_EXPIRES_AT: String(startedAt + durationHours * 60 * 60),
+    });
+    assert.equal(invalid.result.status, 78);
+    assert.match(invalid.result.stderr, /current and bounded to 24–48 hours/);
+  }
 });
 
 test('production dispatch requires master and explicit confirmation; image source must belong to master', () => {

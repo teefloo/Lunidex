@@ -3,6 +3,7 @@ import {
   SITEMAP_FILE_DESCRIPTORS,
 } from '@/lib/sitemap';
 import { getSitemapEntries } from '@/lib/sitemap-data';
+import { withNeonTelemetryRouteFamily } from '@/lib/neon/cu-route-context';
 
 export const revalidate = 21600;
 
@@ -18,7 +19,9 @@ export async function GET(
   }
 
   try {
-    const entries = await getSitemapEntries(descriptor.family, descriptor.language, descriptor.chunk);
+    const entries = await withNeonTelemetryRouteFamily('page', () => (
+      getSitemapEntries(descriptor.family, descriptor.language, descriptor.chunk)
+    ));
     return new Response(renderUrlset(entries), {
       headers: {
         'Content-Type': 'application/xml; charset=utf-8',

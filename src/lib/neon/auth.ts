@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { NeonSql } from './server';
+import { installNeonAuthFetchInstrumentation } from './cu-telemetry';
 import {
   DEVELOPMENT_AUTH_COOKIE_PREFIX,
   rewriteDevelopmentAuthCookieHeader,
@@ -13,6 +14,10 @@ export interface NeonRequestUser {
     display_name?: string;
   };
 }
+
+// Install before createRemoteJWKSet can perform a bearer-token JWKS fetch.
+// The installer is a no-op unless a valid telemetry window is explicitly enabled.
+installNeonAuthFetchInstrumentation();
 
 const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
 const remoteJwks = jwksUrl ? createRemoteJWKSet(new URL(jwksUrl)) : null;
@@ -46,6 +51,7 @@ async function getUserFromCookieHeader(
   cookieHeader: string,
   baseUrl: string,
 ): Promise<NeonRequestUser | null> {
+  installNeonAuthFetchInstrumentation();
   const sessionUrl = new URL('get-session', baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
   sessionUrl.searchParams.set('disableCookieCache', 'true');
   const response = await fetch(sessionUrl, {

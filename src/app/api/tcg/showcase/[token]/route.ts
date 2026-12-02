@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTCGCardLocalizedCached } from '@/lib/api/server-cache';
 import { getCardMarketValue } from '@/lib/tcg-collection';
 import { getNeonClient } from '@/lib/neon/server';
+import { withNeonTelemetryRouteFamily } from '@/lib/neon/cu-route-context';
 import { ipKey, rateLimit } from '@/lib/rate-limit';
 import { getShareableTCGCollection, normalizeTCGSharePage, sliceTCGShareCards } from '@/lib/tcg-collection-share';
 
@@ -99,4 +100,7 @@ async function getShowcase(request: NextRequest, { params }: RouteParams): Promi
   }
 }
 
-export const GET = getShowcase;
+export const GET = (request: NextRequest, context: RouteParams) => withNeonTelemetryRouteFamily(
+  'showcase_api',
+  () => getShowcase(request, context),
+);

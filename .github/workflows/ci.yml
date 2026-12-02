@@ -4,7 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    branches: [master, codex/neon-cu-measurement-instrumentation]
 
 jobs:
   ci:
@@ -18,6 +18,12 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Validate production Caddy telemetry with official Caddy 2.11.9
+        run: node scripts/neon/test-caddy-cu-access-log.mjs
+
+      - name: Test read-only Neon compute-state sampler without external calls
+        run: node --test scripts/neon/sample-compute-state.test.mjs scripts/neon/summarize-compute-state.test.mjs
 
       - run: npm run lint
 

@@ -3,6 +3,7 @@ import {
   DEVELOPMENT_AUTH_COOKIE_PREFIX,
   rewriteDevelopmentAuthRequest,
 } from './local-cookies';
+import { installNeonAuthFetchInstrumentation } from './cu-telemetry';
 
 type NeonAuthServer = ReturnType<typeof createNeonAuth>;
 export type NeonAuthHandler = ReturnType<NeonAuthServer['handler']>;
@@ -61,6 +62,7 @@ export function getNeonAuthServer(): NeonAuthServer | null {
   if (!baseUrl || !cookieSecret) return null;
   if (cachedAuth) return cachedAuth;
 
+  installNeonAuthFetchInstrumentation();
   cachedAuth = createNeonAuth({
     baseUrl,
     cookies: { secret: cookieSecret, sameSite: 'strict' },
