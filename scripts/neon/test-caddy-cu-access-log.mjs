@@ -104,9 +104,14 @@ try {
     'Compose must keep telemetry disabled by default.');
   const testCaddyfile = productionCaddyfile
     .replace('{\n\tservers {', '{\n\tauto_https off\n\tservers {')
+    .replace('lunidex.app, www.lunidex.app {', 'http://lunidex.app, http://www.lunidex.app {')
     .replace('lunidex-production-app:3000', '127.0.0.1:1')
     .replace('app:3000', '127.0.0.1:1');
   assert(testCaddyfile !== productionCaddyfile, 'Could not derive isolated test config from production Caddyfile.');
+  assert(testCaddyfile.includes('http://lunidex.app, http://www.lunidex.app {'),
+    'The isolated production-host test block must bind explicitly to HTTP port 80.');
+  assert(testCaddyfile.includes('{$LUNIDEX_HOSTNAMES} {'),
+    'The environment-hostname site block must remain separate for isolated test routing.');
   writeFileSync(caddyfilePath, testCaddyfile, { mode: 0o600 });
 
   const telemetryStartedAt = Math.floor(Date.now() / 1000);
