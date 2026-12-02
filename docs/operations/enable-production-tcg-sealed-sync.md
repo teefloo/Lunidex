@@ -17,7 +17,7 @@ shasum -a 256 -c scripts/deployment/tcg-cron-bootstrap.sha256
 shasum -a 256 scripts/deployment/tcg-cron-bootstrap.sha256
 ```
 
-Le SHA256 attendu du manifeste pour ce commit est `dfca77a0a38305f25d49fd9544f2914be5c0bdb37b7b51578e572c72db5fd19d`. Transférer depuis ce checkout les cinq fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
+Le SHA256 attendu du manifeste pour ce commit est `85fe6b3d134e77f803dd0ecd44b11722ee3397b97ac5ea5c651c8f98438c4b0f`. Transférer depuis ce checkout les cinq fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
 
 ```bash
 ssh ubuntu@51.255.40.19 'install -d -m 0700 /tmp/lunidex-tcg-cron-setup'
@@ -57,7 +57,7 @@ sudo install -o root -g root -m 0600 \
   /tmp/lunidex-tcg-cron-setup/tcg-cron-bootstrap.sha256 \
   /root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256
 printf '%s  %s\n' \
-  'dfca77a0a38305f25d49fd9544f2914be5c0bdb37b7b51578e572c72db5fd19d' \
+  '85fe6b3d134e77f803dd0ecd44b11722ee3397b97ac5ea5c651c8f98438c4b0f' \
   '/root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256' \
   | sudo sha256sum --check
 sudo sh -c 'cd /root/lunidex-tcg-cron-setup && sha256sum --check scripts/deployment/tcg-cron-bootstrap.sha256'
@@ -112,7 +112,7 @@ sudo stat -c '%U:%G %a %n' \
   /etc/systemd/system/lunidex-production-cron@tcg-sealed-sync.timer
 ```
 
-Avant d'ajouter la règle sudoers, confirme que `/usr`, `/usr/bin`, `/usr/sbin`, `/usr/local`, `/usr/local/bin`, `/usr/local/sbin`, `/etc`, `/etc/sudoers.d`, `/etc/systemd` et `/etc/systemd/system` appartiennent à `root:root` et ne sont pas inscriptibles par le groupe ou les autres utilisateurs. Les répertoires `/bin` et `/sbin` sont des liens symboliques sur Ubuntu 24.04 et ne sont pas utilisés dans le `PATH` privilégié. Le wrapper et le fichier sudoers doivent aussi appartenir à `root:root`, ne pas être des liens symboliques et ne pas être inscriptibles par le groupe ou les autres utilisateurs ; le wrapper doit être exécutable et le fichier sudoers doit rester en mode `0440` avec une syntaxe validée par `visudo`. Le wrapper recontrôle ces propriétés à chaque invocation, utilise seulement `/usr/sbin:/usr/bin` pour la résolution des commandes non absolues et n'exécute aucun script depuis `/opt` comme root. Si le propriétaire ou les permissions diffèrent, arrête l'installation et corrige-les par la procédure d'administration avant d'ajouter sudoers.
+Avant d'ajouter la règle sudoers, confirme que `/usr`, `/usr/bin`, `/usr/sbin`, `/usr/local`, `/usr/local/bin`, `/usr/local/sbin`, `/etc`, `/etc/sudoers.d`, `/etc/systemd` et `/etc/systemd/system` appartiennent à `root:root` et ne sont pas inscriptibles par le groupe ou les autres utilisateurs. Les répertoires `/bin` et `/sbin` sont des liens symboliques sur Ubuntu 24.04 et ne sont pas utilisés dans le `PATH` privilégié. Le wrapper et le fichier sudoers doivent aussi appartenir à `root:root`, ne pas être des liens symboliques et ne pas être inscriptibles par le groupe ou les autres utilisateurs ; le wrapper doit être exécutable et le fichier sudoers doit rester en mode `0440` avec une syntaxe validée par `visudo`. Le wrapper recontrôle ces propriétés à chaque invocation, y compris que `/usr/sbin/visudo` est un fichier régulier root-owned, exécutable et non inscriptible par le groupe ou les autres utilisateurs. Il utilise seulement `/usr/sbin:/usr/bin` pour la résolution des commandes non absolues et n'exécute aucun script depuis `/opt` comme root. Si le propriétaire ou les permissions diffèrent, arrête l'installation et corrige-les par la procédure d'administration avant d'ajouter sudoers.
 
 Vérifie la sortie de `sudo -l -U lunidex-deploy` : elle ne doit autoriser que le wrapper exact avec `ENABLE_TCG_SEALED_SYNC`. Si une règle provenant d'un autre fichier sudoers ou d'un groupe autorise `ALL`, un shell, `systemctl`, `bash`, `install` ou une autre commande, arrête l'installation et fais corriger ce droit par un administrateur avant le workflow. La validation du fichier dédié ne prouve pas à elle seule qu'aucune règle plus large ne s'applique ailleurs. Ne donne pas `lunidex-deploy` un shell root ou des droits sudo génériques. L'environnement GitHub `ovh-production` et ses approbations doivent rester protégés.
 

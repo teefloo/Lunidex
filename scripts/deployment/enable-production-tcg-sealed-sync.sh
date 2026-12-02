@@ -69,7 +69,8 @@ require_root_owned_secure_path() {
 }
 
 require_sudoers_policy() {
-  local sudoers_path="${1:-}" visudo_path="${2:-/usr/sbin/visudo}"
+  local sudoers_path="${1:-}" visudo_path="${2:-/usr/sbin/visudo}" expected_visudo_owner="${3:-0}"
+  require_root_owned_secure_path "$visudo_path" file "$expected_visudo_owner" yes || return $?
   if ! printf '%s\n' \
     'Defaults:lunidex-deploy !setenv' \
     'lunidex-deploy ALL=(root) NOPASSWD: /usr/local/sbin/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC' \

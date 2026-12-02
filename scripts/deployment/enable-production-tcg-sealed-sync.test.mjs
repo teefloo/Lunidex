@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -47,7 +47,8 @@ test('sudoers policy accepts only the exact root-owned TCG wrapper grant and val
   try {
     writeFileSync(fakeVisudo, '#!/bin/sh\nprintf called > "$2.visudo-called"\nexit 0\n', { mode: 0o700 });
     writeFileSync(sudoersFile, expectedPolicy);
-    const exact = sourceAndRun('require_sudoers_policy "$2" "$3"', [sudoersFile, fakeVisudo]);
+    const currentOwner = spawnSync('id', ['-u'], { encoding: 'utf8' }).stdout.trim();
+    const exact = sourceAndRun('require_sudoers_policy "$2" "$3" "$4"', [sudoersFile, fakeVisudo, currentOwner]);
     assert.equal(exact.status, 0, exact.stderr);
     assert.equal(readFileSync(sentinel, 'utf8'), 'called');
 
@@ -57,7 +58,7 @@ test('sudoers policy accepts only the exact root-owned TCG wrapper grant and val
       'lunidex-deploy ALL=(ALL) NOPASSWD: ALL',
       '',
     ].join('\n'));
-    const broadRule = sourceAndRun('require_sudoers_policy "$2" "$3"', [sudoersFile, fakeVisudo]);
+    const broadRule = sourceAndRun('require_sudoers_policy "$2" "$3" "$4"', [sudoersFile, fakeVisudo, currentOwner]);
     assert.equal(broadRule.status, 78);
     assert.match(broadRule.stderr, /exact TCG wrapper rule/);
     assert.doesNotMatch(broadRule.stderr, /NOPASSWD: ALL/);
@@ -65,16 +66,29 @@ test('sudoers policy accepts only the exact root-owned TCG wrapper grant and val
     assert.equal(existsSync(sentinel), false, 'visudo must not run when the policy text is broader than expected');
 
     writeFileSync(sudoersFile, `${expectedPolicy}Defaults:lunidex-deploy timestamp_timeout=0\n`);
-    const extraLine = sourceAndRun('require_sudoers_policy "$2" "$3"', [sudoersFile, fakeVisudo]);
+    const extraLine = sourceAndRun('require_sudoers_policy "$2" "$3" "$4"', [sudoersFile, fakeVisudo, currentOwner]);
     assert.equal(extraLine.status, 78);
     assert.match(extraLine.stderr, /exact TCG wrapper rule/);
     assert.equal(existsSync(sentinel), false, 'additional sudoers lines must be rejected before visudo');
 
     writeFileSync(sudoersFile, expectedPolicy);
     writeFileSync(fakeVisudo, '#!/bin/sh\nexit 1\n', { mode: 0o700 });
-    const invalidSyntax = sourceAndRun('require_sudoers_policy "$2" "$3"', [sudoersFile, fakeVisudo]);
+    const invalidSyntax = sourceAndRun('require_sudoers_policy "$2" "$3" "$4"', [sudoersFile, fakeVisudo, currentOwner]);
     assert.equal(invalidSyntax.status, 78);
     assert.match(invalidSyntax.stderr, /visudo validation/);
+
+    writeFileSync(fakeVisudo, '#!/bin/sh\nprintf called > "$2.visudo-called"\nexit 0\n', { mode: 0o700 });
+    rmSync(sentinel, { force: true });
+    const wrongOwner = sourceAndRun('require_sudoers_policy "$2" "$3" "$4"', [sudoersFile, fakeVisudo, String(Number(currentOwner) + 1)]);
+    assert.equal(wrongOwner.status, 78);
+    assert.match(wrongOwner.stderr, /unexpected owner/);
+    assert.equal(existsSync(sentinel), false, 'visudo must not run when its owner check fails');
+
+    chmodSync(fakeVisudo, 0o770);
+    const writableVisudo = sourceAndRun('require_sudoers_policy "$2" "$3" "$4"', [sudoersFile, fakeVisudo, currentOwner]);
+    assert.equal(writableVisudo.status, 78);
+    assert.match(writableVisudo.stderr, /group\/world writable/);
+    assert.equal(existsSync(sentinel), false, 'visudo must not run when its file is group writable');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -223,11 +237,11 @@ test('TCG marker creation is idempotent and rejects symlinks or unsafe existing 
     const first = sourceAndRun('ensure_marker_file "$2" "$3" "$4"', [marker, owner, group]);
     assert.equal(first.status, 0, first.stderr);
     assert.equal(readFileSync(marker, 'utf8'), 'enabled\n');
-    const firstInode = spawnSync('stat', ['-f', '%i', marker], { encoding: 'utf8' }).stdout.trim();
+    const firstInode = statSync(marker).ino;
 
     const second = sourceAndRun('ensure_marker_file "$2" "$3" "$4"', [marker, owner, group]);
     assert.equal(second.status, 0, second.stderr);
-    const secondInode = spawnSync('stat', ['-f', '%i', marker], { encoding: 'utf8' }).stdout.trim();
+    const secondInode = statSync(marker).ino;
     assert.equal(secondInode, firstInode, 'an existing valid marker must not be rewritten');
 
     chmodSync(marker, 0o622);
@@ -274,6 +288,7 @@ test('root enabler checks health and one read-only database query before enablin
   assert.match(script, /require_root_owned_secure_path \/etc\/systemd\/system directory 0/);
   assert.match(script, /stat_mode "\$SUDOERS_FILE"\)" == '440'/);
   assert.match(script, /require_sudoers_policy "\$SUDOERS_FILE" \/usr\/sbin\/visudo/);
+  assert.match(script, /require_root_owned_secure_path "\$visudo_path" file "\$expected_visudo_owner" yes/);
   assert.match(script, /lunidex-deploy ALL=\(root\) NOPASSWD: \/usr\/local\/sbin\/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC/);
   assert.match(script, /\/usr\/sbin\/visudo/);
   assert.match(script, /\[\[ "\$0" != "\$ROOT_WRAPPER" \]\]/);
