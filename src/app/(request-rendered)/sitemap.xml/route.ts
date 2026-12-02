@@ -27,7 +27,7 @@ async function hasSealedProductSitemapData(): Promise<boolean> {
 }
 
 export async function GET(): Promise<Response> {
-  const includeSealedProducts = await withNeonTelemetryRouteFamily('page', hasSealedProductSitemapData);
+  const includeSealedProducts = await withNeonTelemetryRouteFamily('sitemap_index', hasSealedProductSitemapData);
   const urls = sitemapIndexUrls().filter((url) => includeSealedProducts || !url.includes('/sitemaps/sealed-products'));
   return new Response(renderSitemapIndex(urls), {
     headers: {

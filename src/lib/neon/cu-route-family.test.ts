@@ -4,6 +4,19 @@ import { neonTelemetryRouteFamilyForTemplate } from './cu-route-family';
 import type { NeonTelemetryRouteFamily } from './cu-telemetry';
 
 const routeTemplates = [
+  ['/', 'home_page'],
+  ['/en', 'home_page'],
+  ['/fr', 'home_page'],
+  ['/es', 'home_page'],
+  ['/de', 'home_page'],
+  ['/it', 'home_page'],
+  ['/ja', 'home_page'],
+  ['/ko', 'home_page'],
+  ['/zh', 'home_page'],
+  ['/u/[handle]', 'public_profile_page'],
+  ['/[locale]/u/[handle]', 'public_profile_page'],
+  ['/sitemap.xml', 'sitemap_index'],
+  ['/sitemaps/[name]', 'sitemap_file'],
   ['/api/account', 'account_api'],
   ['/api/account/api-keys', 'account_api'],
   ['/api/account/api-keys/:id', 'account_api'],
@@ -54,6 +67,13 @@ describe('Neon telemetry route family mapping', () => {
     expect(neonTelemetryRouteFamilyForTemplate('/en/tcg/sealed/market/42')).toBe('page');
   });
 
+  it('maps all localized home roots and trailing-slash variants to the same fixed label', () => {
+    for (const locale of ['en', 'fr', 'es', 'de', 'it', 'ja', 'ko', 'zh']) {
+      expect(neonTelemetryRouteFamilyForTemplate(`/${locale}`)).toBe('home_page');
+      expect(neonTelemetryRouteFamilyForTemplate(`/${locale}/`)).toBe('home_page');
+    }
+  });
+
   it('keeps Step B baseline route handlers and sealed-market SSR explicitly scoped', () => {
     const apiRoutes = [
       [
@@ -81,6 +101,16 @@ describe('Neon telemetry route family mapping', () => {
         "withNeonTelemetryRouteFamily('sealed_market_page'",
       );
     }
+
+    const fixedServerFamilies = [
+      ['../../components/home/HomeArchiveExperience.tsx', "withNeonTelemetryRouteFamily(\n    'home_page'"],
+      ['../../app/(request-rendered)/u/[handle]/page.tsx', "withNeonTelemetryRouteFamily('public_profile_page'"],
+      ['../../app/(request-rendered)/sitemap.xml/route.ts', "withNeonTelemetryRouteFamily('sitemap_index'"],
+      ['../../app/(request-rendered)/sitemaps/[name]/route.ts', "withNeonTelemetryRouteFamily('sitemap_file'"],
+    ] as const;
+    for (const [file, wrapper] of fixedServerFamilies) {
+      expect(readFileSync(new URL(file, import.meta.url), 'utf8')).toContain(wrapper);
+    }
   });
 
   it('does not turn runtime IDs, tokens, query strings, or full URLs into route labels', () => {
@@ -90,6 +120,9 @@ describe('Neon telemetry route family mapping', () => {
       '/api/tcg/showcase/private-token',
       '/api/v1/sealed/transactions/private-transaction-id',
       '/api/account/api-keys/private-key-id',
+      '/u/private-profile-handle',
+      '/fr/u/private-profile-handle',
+      '/sitemaps/private-sitemap-name.xml',
       'https://lunidex.app/api/tcg/price-history/private-card-id?token=private-token',
     ]) {
       expect(neonTelemetryRouteFamilyForTemplate(runtimeRoute)).toBe(
@@ -110,6 +143,10 @@ describe('Neon telemetry route family mapping', () => {
     families.add('sealed_market_page');
     families.add('other_api');
     families.add('page');
+    families.add('home_page');
+    families.add('public_profile_page');
+    families.add('sitemap_index');
+    families.add('sitemap_file');
     for (const family of families) {
       expect(routeMap).toContain(` ${family}\n`);
     }

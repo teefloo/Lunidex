@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync, chmodSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync, chmodSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
+import { cleanupCaddyTestTemporaryDirectory } from './caddy-test-temp-cleanup.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const image = 'caddy:2.11.9-alpine';
@@ -19,6 +20,8 @@ const probeValues = [
   'private-token-probe-9c2b',
   'private-transaction-probe-9c2b',
   'private-product-probe-9c2b',
+  'private-profile-probe-9c2b',
+  'private-sitemap-probe-9c2b',
   '203.0.113.99',
 ];
 
@@ -206,6 +209,19 @@ try {
     '/api/v1/sealed/transactions/private-transaction-probe-9c2b/void',
     '/api/tcg/sealed/transactions/private-transaction-probe-9c2b/void',
     '/api/tcg/sealed/products/private-product-probe-9c2b',
+    '/u/private-profile-probe-9c2b',
+    '/fr/u/private-profile-probe-9c2b',
+    '/sitemap.xml',
+    '/sitemaps/private-sitemap-probe-9c2b.xml',
+    '/',
+    '/en/',
+    '/fr/',
+    '/es/',
+    '/de/',
+    '/it/',
+    '/ja/',
+    '/ko/',
+    '/zh/',
   ];
   for (const path of dynamicRouteProbes) {
     run('curl', [
@@ -251,6 +267,9 @@ try {
     && label.method === 'GET' && label.traffic === 'automated'), 'The page request did not produce the expected static allowlisted labels.');
   assert(labels.some((label) => label.route === 'neon_auth_api'
     && label.method === 'POST' && label.traffic === 'external_hermes'), 'The Auth request did not produce the expected static allowlisted labels.');
+  for (const route of ['home_page', 'public_profile_page', 'sitemap_index', 'sitemap_file']) {
+    assert(labels.some((label) => label.route === route), `The public SSR route was not normalized to ${route}.`);
+  }
   for (const route of [
     'account_api',
     'price_history_api',
@@ -271,5 +290,10 @@ try {
   if (disabledContainerStarted) {
     try { run('docker', ['rm', '--force', disabledContainerName]); } catch { /* Ensure temp cleanup even if Docker is unavailable. */ }
   }
-  rmSync(temporaryDirectory, { recursive: true, force: true });
+  cleanupCaddyTestTemporaryDirectory({
+    directory: temporaryDirectory,
+    image,
+    owner: `${process.getuid()}:${process.getgid()}`,
+    run,
+  });
 }

@@ -19,6 +19,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Test Caddy telemetry cleanup and access-log summaries
+        run: node --test scripts/neon/caddy-test-temp-cleanup.test.mjs scripts/neon/summarize-cu-access-logs.test.mjs
+
       - name: Validate production Caddy telemetry with official Caddy 2.11.9
         run: node scripts/neon/test-caddy-cu-access-log.mjs
 

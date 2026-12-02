@@ -8,6 +8,31 @@ export function neonTelemetryRouteFamilyForTemplate(
   route: string,
 ): Exclude<NeonTelemetryRouteFamily, 'unscoped'> {
   switch (route) {
+    case '/':
+    case '/en':
+    case '/en/':
+    case '/fr':
+    case '/fr/':
+    case '/es':
+    case '/es/':
+    case '/de':
+    case '/de/':
+    case '/it':
+    case '/it/':
+    case '/ja':
+    case '/ja/':
+    case '/ko':
+    case '/ko/':
+    case '/zh':
+    case '/zh/':
+      return 'home_page';
+    case '/u/[handle]':
+    case '/[locale]/u/[handle]':
+      return 'public_profile_page';
+    case '/sitemap.xml':
+      return 'sitemap_index';
+    case '/sitemaps/[name]':
+      return 'sitemap_file';
     case '/api/account':
     case '/api/account/api-keys':
     case '/api/account/api-keys/:id':
