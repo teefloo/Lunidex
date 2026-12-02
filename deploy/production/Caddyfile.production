@@ -13,6 +13,66 @@
 }
 
 lunidex.app, www.lunidex.app {
+	@cuTelemetryInactive expression `{env.LUNIDEX_CU_TELEMETRY_ENABLED} != "true" || int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) > int({time.now.unix}) || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) <= int({time.now.unix}) || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) - int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) < 86400 || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) - int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) > 172800`
+	map {http.request.uri.path} {http.vars.lunidex_route_family} {
+		/api/tcg/sealed/market-catalogue sealed_catalogue_api
+		~^/api/tcg/sealed/market-products/[^/]+$ sealed_product_api
+		~^/api/tcg/price-history/[^/]+$ price_history_api
+		~^/api/auth/.*$ neon_auth_api
+		/api/healthz health_api
+		~^/(en|fr|es|de|it|ja|ko|zh)/tcg/sealed/market(/.*)?$ sealed_market_page
+		~^/api/.*$ other_api
+		default page
+	}
+	map {http.request.header.User-Agent} {http.vars.lunidex_traffic_class} {
+		~(?i)hermes external_hermes
+		~(?i)(bot|crawler|spider|slurp) automated
+		default unclassified
+	}
+	map {http.request.method} {http.vars.lunidex_method} {
+		GET GET
+		POST POST
+		PUT PUT
+		PATCH PATCH
+		DELETE DELETE
+		HEAD HEAD
+		OPTIONS OPTIONS
+		default OTHER
+	}
+	log {
+		output file /data/lunidex-cu-access.json {
+			mode 0600
+			roll_size 5MiB
+			roll_minutes 0 30
+			roll_keep 3
+			roll_keep_for 24h
+		}
+		format filter {
+			time_format unix_seconds_float
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>proto delete
+				request>method delete
+				request>host delete
+				request>uri delete
+				request>headers delete
+				request>tls delete
+				request>body delete
+				request>body_base64 delete
+				bytes_read delete
+				user_id delete
+				size delete
+				resp_headers delete
+			}
+			wrap json
+		}
+	}
+	log_skip @cuTelemetryInactive
+	log_append route_family {http.vars.lunidex_route_family}
+	log_append http_method {http.vars.lunidex_method}
+	log_append traffic_class {http.vars.lunidex_traffic_class}
 	encode zstd gzip
 	reverse_proxy lunidex-production-app:3000 {
 		header_up X-Forwarded-For {http.request.client_ip}

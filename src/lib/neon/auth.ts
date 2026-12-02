@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { NeonSql } from './server';
+import { installNeonAuthFetchInstrumentation } from './cu-telemetry';
 import {
   DEVELOPMENT_AUTH_COOKIE_PREFIX,
   rewriteDevelopmentAuthCookieHeader,
@@ -46,6 +47,7 @@ async function getUserFromCookieHeader(
   cookieHeader: string,
   baseUrl: string,
 ): Promise<NeonRequestUser | null> {
+  installNeonAuthFetchInstrumentation();
   const sessionUrl = new URL('get-session', baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
   sessionUrl.searchParams.set('disableCookieCache', 'true');
   const response = await fetch(sessionUrl, {
