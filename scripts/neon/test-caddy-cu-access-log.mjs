@@ -71,6 +71,21 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function safeFieldShape(value, allowlistedValues) {
+  const emptyString = typeof value === 'string' && value.length === 0;
+  if (typeof value === 'string') {
+    return {
+      classification: allowlistedValues.includes(value) ? 'allowlisted' : 'non_allowlisted_string',
+      emptyString,
+    };
+  }
+  if (value === null) return { classification: 'null', emptyString: false };
+  if (typeof value === 'boolean') return { classification: 'boolean', emptyString: false };
+  if (typeof value === 'number') return { classification: 'number', emptyString: false };
+  if (typeof value === 'undefined') return { classification: 'missing', emptyString: false };
+  return { classification: 'object', emptyString: false };
+}
+
 function sanitizeContainerLogExcerpt(rawLogs) {
   const safeLines = [];
   let redactedLines = 0;
@@ -400,6 +415,17 @@ try {
     hasHttpMethod: Object.hasOwn(firstRecord, 'http_method'),
     hasTrafficClass: Object.hasOwn(firstRecord, 'traffic_class'),
   };
+  const observedLabelValueShapes = {
+    route_family: safeFieldShape(firstRecord.route_family, CADDY_ROUTE_FAMILIES),
+    http_method: safeFieldShape(
+      firstRecord.http_method,
+      ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'OTHER'],
+    ),
+    traffic_class: safeFieldShape(
+      firstRecord.traffic_class,
+      ['external_hermes', 'automated', 'unclassified'],
+    ),
+  };
   const expectedPageLabel = labels.some((label) => label.route === 'sealed_market_page'
     && label.method === 'GET' && label.traffic === 'automated');
   assert(expectedPageLabel,
@@ -407,7 +433,8 @@ try {
     + `sealed-market route observed=${labels.some((label) => label.route === 'sealed_market_page')}; `
     + `automated class observed=${labels.some((label) => label.traffic === 'automated')}; `
     + `observed fixed labels=${JSON.stringify(observedFixedLabels)}; `
-    + `first-record schema only=${JSON.stringify(observedRecordSchema)}`);
+    + `first-record schema only=${JSON.stringify(observedRecordSchema)}; `
+    + `label value shapes only=${JSON.stringify(observedLabelValueShapes)}`);
   assert(labels.some((label) => label.route === 'neon_auth_api'
     && label.method === 'POST' && label.traffic === 'external_hermes'), 'The Auth request did not produce the expected static allowlisted labels.');
   for (const route of ['home_page', 'public_profile_page', 'sitemap_index', 'sitemap_file']) {
