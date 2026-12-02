@@ -1,12 +1,28 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ sql: vi.fn(), getNeonClient: vi.fn(), getTCGCardLocalizedCached: vi.fn(), reportSentryException: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  sql: vi.fn(),
+  getNeonClient: vi.fn(),
+  getTCGCardLocalizedCached: vi.fn(),
+  reportSentryException: vi.fn(),
+  getPublicPriceHistoryCached: vi.fn(),
+  deduplicatePriceHistoryCapture: vi.fn(),
+  invalidatePublicPriceHistoryForCard: vi.fn(),
+}));
 vi.mock('@/lib/neon/server', () => ({ getNeonClient: mocks.getNeonClient }));
 vi.mock('@/lib/api/server-cache', () => ({ getTCGCardLocalizedCached: mocks.getTCGCardLocalizedCached }));
 vi.mock('@/lib/rate-limit', () => ({ rateLimit: () => true, ipKey: () => 'test' }));
 vi.mock('@/lib/sentry-observability', () => ({ reportSentryException: mocks.reportSentryException }));
 vi.mock('@/lib/api/observed-route', () => ({ withObservedRouteHandler: (_route: string, _feature: string, handler: unknown) => handler }));
+vi.mock('@/lib/tcg-price-history-cache', () => ({
+  getPublicPriceHistoryCached: mocks.getPublicPriceHistoryCached,
+  deduplicatePriceHistoryCapture: mocks.deduplicatePriceHistoryCapture,
+  invalidatePublicPriceHistoryForCard: mocks.invalidatePublicPriceHistoryForCard,
+  publicPriceHistoryCacheKey: (cardId: string, language: string, variant: string, days: number) => (
+    JSON.stringify([cardId, language, variant, days])
+  ),
+}));
 
 import { GET, POST } from './route';
 
@@ -33,6 +49,8 @@ describe('qualified card price history route', () => {
     vi.resetAllMocks();
     mocks.getNeonClient.mockReturnValue(mocks.sql);
     mocks.getTCGCardLocalizedCached.mockResolvedValue(sourceCard);
+    mocks.getPublicPriceHistoryCached.mockImplementation((_key: string, load: () => Promise<unknown>) => load());
+    mocks.deduplicatePriceHistoryCapture.mockImplementation((_key: string, operation: () => Promise<unknown>) => operation());
   });
 
   it('returns a single exact qualified series with no public caching', async () => {
@@ -102,6 +120,7 @@ describe('qualified card price history route', () => {
     expect(captureStatements.every((statement: string) => statement.includes('cardmarket_product_id, set_id, variant'))).toBe(true);
     expect(mocks.sql.mock.calls.slice(1).map((call) => call[5])).toEqual(['normal', 'holo']);
     expect(mocks.getTCGCardLocalizedCached).toHaveBeenCalledWith('base1-4', 'fr');
+    expect(mocks.invalidatePublicPriceHistoryForCard).toHaveBeenCalledWith('base1-4', 'fr');
   });
 
   it('does not duplicate an already-current daily observation', async () => {

@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { SealedPortfolioPage } from '../SealedPortfolioPage';
 import { SealedMarketPage } from '../SealedMarketPage';
 import { getNeonClient } from '@/lib/neon/server';
-import { searchPublicSealedCatalogue } from '@/lib/tcg-sealed-server';
+import { searchPublicSealedCatalogueCached } from '@/lib/tcg-sealed-public-cache';
 import { parsePublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
@@ -50,7 +50,7 @@ export default async function SealedPage({ params, searchParams }: SealedPagePro
   if (first === 'market' && segments.length === 1) {
     const filters = parsePublicMarketFilters(await searchParams);
     const sql = getNeonClient();
-    const data = sql ? await searchPublicSealedCatalogue(sql, filters.q, filters.page, 24, filters).catch(() => null) : null;
+    const data = sql ? await searchPublicSealedCatalogueCached(sql, filters.q, filters.page, 24, filters).catch(() => null) : null;
     return <SealedMarketPage data={data} filters={filters} lang={lang} t={t} />;
   }
   const parsedProductId = first === 'products' && /^\d+$/.test(segments[1] ?? '') ? Number(segments[1]) : NaN;

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import { apiError, apiResponse, decodeApiCursor, encodeApiCursor, runPublicApi } from '@/lib/public-api';
-import { searchPublicSealedCatalogue } from '@/lib/tcg-sealed-server';
+import { searchPublicSealedCatalogueCached } from '@/lib/tcg-sealed-public-cache';
 
 const PAGE_SIZE = 24;
 
@@ -28,7 +28,7 @@ async function getCatalogue(request: NextRequest): Promise<Response> {
       }
       page = cursor.page;
     }
-    const result = await searchPublicSealedCatalogue(sql, query, page, PAGE_SIZE);
+    const result = await searchPublicSealedCatalogueCached(sql, query, page, PAGE_SIZE);
     const nextPage = result.page + 1;
     return apiResponse(result.products.map((product) => ({
       cardmarketProductId: product.cardmarketProductId,

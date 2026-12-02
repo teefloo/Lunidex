@@ -2,10 +2,19 @@ const MIN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_WINDOW_MS = 48 * 60 * 60 * 1000;
 const FLUSH_INTERVAL_MS = 60 * 1000;
 
-export type NeonTelemetrySystem = 'neon_sql' | 'neon_auth';
+export type NeonTelemetrySystem = 'neon_sql' | 'neon_auth' | 'public_cache';
 export type NeonTelemetryMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'OTHER';
-export type NeonTelemetryStatus = '1xx' | '2xx' | '3xx' | '4xx' | '5xx' | 'network_error';
-export type NeonTelemetryFamily = 'query_api' | 'auth_session' | 'auth_jwks' | 'auth_operation' | 'auth_other';
+export type NeonTelemetryStatus = '1xx' | '2xx' | '3xx' | '4xx' | '5xx' | 'network_error' | 'hit' | 'miss' | 'coalesced';
+export type NeonTelemetryFamily =
+  | 'query_api'
+  | 'auth_session'
+  | 'auth_jwks'
+  | 'auth_operation'
+  | 'auth_other'
+  | 'sealed_catalogue_cache'
+  | 'sealed_product_cache'
+  | 'price_history_cache'
+  | 'price_history_capture_dedupe';
 
 export interface NeonTelemetryConfig {
   enabled: boolean;
@@ -32,9 +41,15 @@ const families = new Set<NeonTelemetryFamily>([
   'auth_jwks',
   'auth_operation',
   'auth_other',
+  'sealed_catalogue_cache',
+  'sealed_product_cache',
+  'price_history_cache',
+  'price_history_capture_dedupe',
 ]);
-const statuses = new Set<NeonTelemetryStatus>(['1xx', '2xx', '3xx', '4xx', '5xx', 'network_error']);
-const systems = new Set<NeonTelemetrySystem>(['neon_sql', 'neon_auth']);
+const statuses = new Set<NeonTelemetryStatus>([
+  '1xx', '2xx', '3xx', '4xx', '5xx', 'network_error', 'hit', 'miss', 'coalesced',
+]);
+const systems = new Set<NeonTelemetrySystem>(['neon_sql', 'neon_auth', 'public_cache']);
 
 function safeMethod(method: string | undefined): NeonTelemetryMethod {
   const normalized = method?.toUpperCase() as NeonTelemetryMethod | undefined;
@@ -168,6 +183,17 @@ export function recordNeonHttpCall(
 
 export function flushNeonCuTelemetry(): number {
   return telemetry.flush();
+}
+
+export function recordPublicCacheEvent(
+  family: Extract<NeonTelemetryFamily,
+    'sealed_catalogue_cache' | 'sealed_product_cache' | 'price_history_cache' | 'price_history_capture_dedupe'>,
+  outcome: Extract<NeonTelemetryStatus, 'hit' | 'miss' | 'coalesced'>,
+  method: NeonTelemetryMethod = 'GET',
+): void {
+  if (!telemetry.isConfigured()) return;
+  ensureFlushTimer();
+  telemetry.record({ system: 'public_cache', family, method, status: outcome });
 }
 
 export function isNeonCuTelemetryConfigured(): boolean {

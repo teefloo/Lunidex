@@ -92,6 +92,30 @@ describe('Neon CU telemetry aggregation', () => {
     expect(classifyNeonAuthPath('/internal/provider/path/private-user-id')).toBe('auth_other');
   });
 
+  it('records public cache hit and miss counts without cache keys', () => {
+    const write = vi.fn();
+    const telemetry = createNeonCuTelemetry(config, write, () => Date.parse('2026-12-02T10:00:00Z'));
+    telemetry.record(event({
+      system: 'public_cache',
+      family: 'price_history_cache',
+      method: 'GET',
+      status: 'hit',
+    }));
+    telemetry.record(event({
+      system: 'public_cache',
+      family: 'price_history_cache',
+      method: 'GET',
+      status: 'miss',
+    }));
+
+    expect(telemetry.flush()).toBe(2);
+    const serialized = JSON.stringify(write.mock.calls);
+    expect(serialized).toContain('price_history_cache');
+    expect(serialized).toContain('hit');
+    expect(serialized).toContain('miss');
+    expect(serialized).not.toContain('cardId');
+  });
+
   it('counts actual fetch responses without retaining request URLs, bodies, or headers', async () => {
     const write = vi.fn();
     const telemetry = createNeonCuTelemetry(config, write, () => Date.parse('2026-12-02T10:00:00Z'));
