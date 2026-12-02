@@ -18,6 +18,7 @@ import {
   chownCaddyTestTemporaryVolumes,
   cleanupCaddyTestTemporaryDirectory,
 } from './caddy-test-temp-cleanup.mjs';
+import { CADDY_ROUTE_FAMILIES } from './summarize-cu-access-logs.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const image = 'caddy:2.11.9-alpine';
@@ -169,6 +170,10 @@ try {
     'The isolated production-host test block must bind explicitly to HTTP port 80.');
   assert(testCaddyfile.includes('{$LUNIDEX_HOSTNAMES} {'),
     'The environment-hostname site block must remain separate for isolated test routing.');
+  assert(testCaddyfile.includes('~^/(en|fr|es|de|it|ja|ko|zh)/tcg/sealed/market(/.*)?$ sealed_market_page'),
+    'The isolated Caddyfile must retain the localized sealed-market route-family regex.');
+  assert(testCaddyfile.includes('~(?i)(bot|crawler|spider|slurp) automated'),
+    'The isolated Caddyfile must retain the static crawler traffic-class matcher.');
   writeFileSync(caddyfilePath, testCaddyfile, { mode: 0o600 });
 
   const telemetryStartedAt = Math.floor(Date.now() / 1000);
@@ -376,12 +381,24 @@ try {
   assert(!records.some(containsForbiddenKey), 'Caddy access log retained a private request field.');
 
   const labels = records.map((record) => ({
-    route: record.route_family,
-    method: record.http_method,
-    traffic: record.traffic_class,
+    route: CADDY_ROUTE_FAMILIES.includes(record.route_family) ? record.route_family : 'unrecognized',
+    method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'OTHER'].includes(record.http_method)
+      ? record.http_method
+      : 'OTHER',
+    traffic: ['external_hermes', 'automated', 'unclassified'].includes(record.traffic_class)
+      ? record.traffic_class
+      : 'unknown',
   }));
-  assert(labels.some((label) => label.route === 'sealed_market_page'
-    && label.method === 'GET' && label.traffic === 'automated'), 'The page request did not produce the expected static allowlisted labels.');
+  const observedFixedLabels = [...new Map(labels.map((label) => [
+    JSON.stringify(label), label,
+  ])).values()];
+  const expectedPageLabel = labels.some((label) => label.route === 'sealed_market_page'
+    && label.method === 'GET' && label.traffic === 'automated');
+  assert(expectedPageLabel,
+    `The page request did not produce the expected static labels. `
+    + `sealed-market route observed=${labels.some((label) => label.route === 'sealed_market_page')}; `
+    + `automated class observed=${labels.some((label) => label.traffic === 'automated')}; `
+    + `observed fixed labels=${JSON.stringify(observedFixedLabels)}`);
   assert(labels.some((label) => label.route === 'neon_auth_api'
     && label.method === 'POST' && label.traffic === 'external_hermes'), 'The Auth request did not produce the expected static allowlisted labels.');
   for (const route of ['home_page', 'public_profile_page', 'sitemap_index', 'sitemap_file']) {
