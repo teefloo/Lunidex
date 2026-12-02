@@ -392,13 +392,22 @@ try {
   const observedFixedLabels = [...new Map(labels.map((label) => [
     JSON.stringify(label), label,
   ])).values()];
+  const firstRecord = records[0] ?? {};
+  const observedRecordSchema = {
+    keys: Object.keys(firstRecord).sort(),
+    hasStatus: Object.hasOwn(firstRecord, 'status'),
+    hasRouteFamily: Object.hasOwn(firstRecord, 'route_family'),
+    hasHttpMethod: Object.hasOwn(firstRecord, 'http_method'),
+    hasTrafficClass: Object.hasOwn(firstRecord, 'traffic_class'),
+  };
   const expectedPageLabel = labels.some((label) => label.route === 'sealed_market_page'
     && label.method === 'GET' && label.traffic === 'automated');
   assert(expectedPageLabel,
     `The page request did not produce the expected static labels. `
     + `sealed-market route observed=${labels.some((label) => label.route === 'sealed_market_page')}; `
     + `automated class observed=${labels.some((label) => label.traffic === 'automated')}; `
-    + `observed fixed labels=${JSON.stringify(observedFixedLabels)}`);
+    + `observed fixed labels=${JSON.stringify(observedFixedLabels)}; `
+    + `first-record schema only=${JSON.stringify(observedRecordSchema)}`);
   assert(labels.some((label) => label.route === 'neon_auth_api'
     && label.method === 'POST' && label.traffic === 'external_hermes'), 'The Auth request did not produce the expected static allowlisted labels.');
   for (const route of ['home_page', 'public_profile_page', 'sitemap_index', 'sitemap_file']) {
