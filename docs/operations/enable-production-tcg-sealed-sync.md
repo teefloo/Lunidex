@@ -17,7 +17,7 @@ shasum -a 256 -c scripts/deployment/tcg-cron-bootstrap.sha256
 shasum -a 256 scripts/deployment/tcg-cron-bootstrap.sha256
 ```
 
-Le SHA256 attendu du manifeste pour ce commit est `9a52487b159f0a240939b1ecd80aabd3418bfae2e0961f8f51e9b408a190a582`. Transférer depuis ce checkout les cinq fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
+Le SHA256 attendu du manifeste pour ce commit est `dfca77a0a38305f25d49fd9544f2914be5c0bdb37b7b51578e572c72db5fd19d`. Transférer depuis ce checkout les cinq fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
 
 ```bash
 ssh ubuntu@51.255.40.19 'install -d -m 0700 /tmp/lunidex-tcg-cron-setup'
@@ -57,7 +57,7 @@ sudo install -o root -g root -m 0600 \
   /tmp/lunidex-tcg-cron-setup/tcg-cron-bootstrap.sha256 \
   /root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256
 printf '%s  %s\n' \
-  '114a4d61a27635a6a1aac0525574ed88eee40c37695def934d824c93a4966503' \
+  'dfca77a0a38305f25d49fd9544f2914be5c0bdb37b7b51578e572c72db5fd19d' \
   '/root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256' \
   | sudo sha256sum --check
 sudo sh -c 'cd /root/lunidex-tcg-cron-setup && sha256sum --check scripts/deployment/tcg-cron-bootstrap.sha256'
@@ -86,7 +86,7 @@ sudo install -o root -g root -m 0644 \
 sudo systemctl daemon-reload
 ```
 
-Ajouter la règle limitée avec `sudo visudo -f /etc/sudoers.d/lunidex-production-tcg-sealed-sync`, puis y mettre exactement :
+Avant d'ajouter la règle, exécuter `sudo -l -U lunidex-deploy` et arrêter si un droit large existe déjà via un autre fichier sudoers ou un groupe. Ajouter ensuite la règle limitée avec `sudo visudo -f /etc/sudoers.d/lunidex-production-tcg-sealed-sync`, puis y mettre exactement :
 
 ```sudoers
 Defaults:lunidex-deploy !setenv
@@ -98,6 +98,8 @@ Vérifier la syntaxe et les droits :
 ```bash
 sudo chmod 0440 /etc/sudoers.d/lunidex-production-tcg-sealed-sync
 sudo visudo -cf /etc/sudoers.d/lunidex-production-tcg-sealed-sync
+sudo visudo -c
+sudo -l -U lunidex-deploy
 sudo stat -c '%U:%G %a %n' /usr /usr/bin /usr/sbin /usr/local /usr/local/bin \
   /usr/local/sbin /usr/local/sbin/lunidex-enable-production-tcg-sealed-sync \
   /etc /etc/sudoers.d /etc/sudoers.d/lunidex-production-tcg-sealed-sync \
@@ -112,7 +114,7 @@ sudo stat -c '%U:%G %a %n' \
 
 Avant d'ajouter la règle sudoers, confirme que `/usr`, `/usr/bin`, `/usr/sbin`, `/usr/local`, `/usr/local/bin`, `/usr/local/sbin`, `/etc`, `/etc/sudoers.d`, `/etc/systemd` et `/etc/systemd/system` appartiennent à `root:root` et ne sont pas inscriptibles par le groupe ou les autres utilisateurs. Les répertoires `/bin` et `/sbin` sont des liens symboliques sur Ubuntu 24.04 et ne sont pas utilisés dans le `PATH` privilégié. Le wrapper et le fichier sudoers doivent aussi appartenir à `root:root`, ne pas être des liens symboliques et ne pas être inscriptibles par le groupe ou les autres utilisateurs ; le wrapper doit être exécutable et le fichier sudoers doit rester en mode `0440` avec une syntaxe validée par `visudo`. Le wrapper recontrôle ces propriétés à chaque invocation, utilise seulement `/usr/sbin:/usr/bin` pour la résolution des commandes non absolues et n'exécute aucun script depuis `/opt` comme root. Si le propriétaire ou les permissions diffèrent, arrête l'installation et corrige-les par la procédure d'administration avant d'ajouter sudoers.
 
-Ne donne pas `lunidex-deploy` un shell root, `sudo systemctl`, `sudo bash`, `sudo install` ou des droits sudo génériques. L'environnement GitHub `ovh-production` et ses approbations doivent rester protégés.
+Vérifie la sortie de `sudo -l -U lunidex-deploy` : elle ne doit autoriser que le wrapper exact avec `ENABLE_TCG_SEALED_SYNC`. Si une règle provenant d'un autre fichier sudoers ou d'un groupe autorise `ALL`, un shell, `systemctl`, `bash`, `install` ou une autre commande, arrête l'installation et fais corriger ce droit par un administrateur avant le workflow. La validation du fichier dédié ne prouve pas à elle seule qu'aucune règle plus large ne s'applique ailleurs. Ne donne pas `lunidex-deploy` un shell root ou des droits sudo génériques. L'environnement GitHub `ovh-production` et ses approbations doivent rester protégés.
 
 ## Garde-fou contre les doubles planificateurs
 
@@ -136,8 +138,10 @@ Vérifier également dans GitHub Actions et les réglages Cron du projet Vercel 
 Après cette vérification seulement, l'administrateur peut créer le marqueur :
 
 ```bash
-sudo install -o root -g root -m 0600 /dev/null /opt/lunidex-production/LEGACY_SCHEDULES_DISABLED
+sudo bash -c 'set -o noclobber; umask 077; : > /opt/lunidex-production/LEGACY_SCHEDULES_DISABLED'
 ```
+
+Cette création exclusive échoue si le chemin existe déjà (y compris un lien symbolique) ; ne remplace pas un marqueur existant. En cas d'échec, inspecter l'état et arrêter la procédure.
 
 ## Activation contrôlée
 

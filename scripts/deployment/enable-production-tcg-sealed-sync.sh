@@ -68,6 +68,21 @@ require_root_owned_secure_path() {
   fi
 }
 
+require_sudoers_policy() {
+  local sudoers_path="${1:-}" visudo_path="${2:-/usr/sbin/visudo}"
+  if ! printf '%s\n' \
+    'Defaults:lunidex-deploy !setenv' \
+    'lunidex-deploy ALL=(root) NOPASSWD: /usr/local/sbin/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC' \
+    | /usr/bin/cmp -s - "$sudoers_path"; then
+    fail 'The restricted sudoers file must contain only the exact TCG wrapper rule.'
+    return 78
+  fi
+  if ! "$visudo_path" -cf "$sudoers_path" >/dev/null 2>&1; then
+    fail 'The restricted sudoers file did not pass visudo validation.'
+    return 78
+  fi
+}
+
 require_auth_http_200() {
   local status="${1:-}"
   if [[ "$status" != '200' ]]; then
@@ -197,6 +212,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   require_root_owned_secure_path /etc/systemd directory 0 || exit $?
   require_root_owned_secure_path /etc/systemd/system directory 0 || exit $?
   [[ "$(stat_mode "$SUDOERS_FILE")" == '440' ]] || { fail 'The restricted sudoers file must use mode 0440.'; exit 78; }
+  require_sudoers_policy "$SUDOERS_FILE" /usr/sbin/visudo || exit $?
   require_confirmation "$@" || exit $?
   [[ ! -L "$ROOT" ]] || { fail 'The production directory must not be a symbolic link.'; exit $?; }
   cd "$ROOT"

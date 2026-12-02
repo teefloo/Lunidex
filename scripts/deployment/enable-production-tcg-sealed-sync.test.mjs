@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -33,6 +33,52 @@ function sourceAndRun(command, args = []) {
     check: false,
   });
 }
+
+test('sudoers policy accepts only the exact root-owned TCG wrapper grant and validates it with visudo', () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'lunidex-tcg-sudoers-'));
+  const sudoersFile = path.join(directory, 'sudoers');
+  const fakeVisudo = path.join(directory, 'visudo');
+  const sentinel = `${sudoersFile}.visudo-called`;
+  const expectedPolicy = [
+    'Defaults:lunidex-deploy !setenv',
+    'lunidex-deploy ALL=(root) NOPASSWD: /usr/local/sbin/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC',
+    '',
+  ].join('\n');
+  try {
+    writeFileSync(fakeVisudo, '#!/bin/sh\nprintf called > "$2.visudo-called"\nexit 0\n', { mode: 0o700 });
+    writeFileSync(sudoersFile, expectedPolicy);
+    const exact = sourceAndRun('require_sudoers_policy "$2" "$3"', [sudoersFile, fakeVisudo]);
+    assert.equal(exact.status, 0, exact.stderr);
+    assert.equal(readFileSync(sentinel, 'utf8'), 'called');
+
+    rmSync(sentinel);
+    writeFileSync(sudoersFile, [
+      'Defaults:lunidex-deploy !setenv',
+      'lunidex-deploy ALL=(ALL) NOPASSWD: ALL',
+      '',
+    ].join('\n'));
+    const broadRule = sourceAndRun('require_sudoers_policy "$2" "$3"', [sudoersFile, fakeVisudo]);
+    assert.equal(broadRule.status, 78);
+    assert.match(broadRule.stderr, /exact TCG wrapper rule/);
+    assert.doesNotMatch(broadRule.stderr, /NOPASSWD: ALL/);
+    assert.equal(readFileSync(sudoersFile, 'utf8').includes('NOPASSWD: ALL'), true);
+    assert.equal(existsSync(sentinel), false, 'visudo must not run when the policy text is broader than expected');
+
+    writeFileSync(sudoersFile, `${expectedPolicy}Defaults:lunidex-deploy timestamp_timeout=0\n`);
+    const extraLine = sourceAndRun('require_sudoers_policy "$2" "$3"', [sudoersFile, fakeVisudo]);
+    assert.equal(extraLine.status, 78);
+    assert.match(extraLine.stderr, /exact TCG wrapper rule/);
+    assert.equal(existsSync(sentinel), false, 'additional sudoers lines must be rejected before visudo');
+
+    writeFileSync(sudoersFile, expectedPolicy);
+    writeFileSync(fakeVisudo, '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+    const invalidSyntax = sourceAndRun('require_sudoers_policy "$2" "$3"', [sudoersFile, fakeVisudo]);
+    assert.equal(invalidSyntax.status, 78);
+    assert.match(invalidSyntax.stderr, /visudo validation/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test('Auth guard accepts only HTTP 200 and keeps provider failures visible', () => {
   const healthy = sourceAndRun('require_auth_http_200 200');
@@ -227,6 +273,9 @@ test('root enabler checks health and one read-only database query before enablin
   assert.match(script, /require_root_owned_secure_path \/etc\/systemd directory 0/);
   assert.match(script, /require_root_owned_secure_path \/etc\/systemd\/system directory 0/);
   assert.match(script, /stat_mode "\$SUDOERS_FILE"\)" == '440'/);
+  assert.match(script, /require_sudoers_policy "\$SUDOERS_FILE" \/usr\/sbin\/visudo/);
+  assert.match(script, /lunidex-deploy ALL=\(root\) NOPASSWD: \/usr\/local\/sbin\/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC/);
+  assert.match(script, /\/usr\/sbin\/visudo/);
   assert.match(script, /\[\[ "\$0" != "\$ROOT_WRAPPER" \]\]/);
   assert.match(script, /ENABLE_TCG_SEALED_SYNC/);
   assert.match(script, /LEGACY_SCHEDULES_DISABLED/);
