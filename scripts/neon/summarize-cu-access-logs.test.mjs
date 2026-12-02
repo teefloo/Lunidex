@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CADDY_ROUTE_FAMILIES, summarizeCaddyAccessLines } from './summarize-cu-access-logs.mjs';
+
+test('Caddy maps localized sealed-market pages and bot user agents to fixed labels', () => {
+  const caddyfile = readFileSync(new URL('../../deploy/production/Caddyfile.production', import.meta.url), 'utf8');
+
+  assert(caddyfile.includes('~^/(en|fr|es|de|it|ja|ko|zh)/tcg/sealed/market(/.*)?$ sealed_market_page'));
+  assert(caddyfile.includes('~(?i)(bot|crawler|spider|slurp) automated'));
+});
 
 test('aggregates only fixed route, method, status, traffic, and UTC-hour labels', () => {
   const lines = [

@@ -133,7 +133,7 @@ describe('Neon telemetry route family mapping', () => {
 
   it('keeps every measured family aligned with the Caddy path map', () => {
     const caddyfile = readFileSync(new URL('../../../deploy/production/Caddyfile.production', import.meta.url), 'utf8');
-    const mapStart = caddyfile.indexOf('map {http.request.uri.path} {http.vars.lunidex_route_family} {');
+    const mapStart = caddyfile.indexOf('map {http.request.uri.path} {lunidex_route_family} {');
     const mapEnd = caddyfile.indexOf('map {http.request.header.User-Agent}', mapStart);
     expect(mapStart).toBeGreaterThanOrEqual(0);
     expect(mapEnd).toBeGreaterThan(mapStart);

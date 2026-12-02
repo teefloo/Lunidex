@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const TEMP_DIRECTORY_PREFIX = 'lunidex-caddy-cu-';
+const ALLOWED_VOLUME_NAMES = new Set(['data', 'data-disabled']);
 
 function assertCaddyTestTemporaryDirectory(directory) {
   const resolvedDirectory = resolve(directory);
@@ -29,20 +30,37 @@ function assertCaddyTestTemporaryDirectory(directory) {
 
 /**
  * Caddy runs as root in the integration container and may leave root-owned log
- * files. Reassign only the two mkdtemp-owned data directories to this runner
- * before Node recursively removes the temporary test directory.
+ * files. Reassign only explicitly selected, allowlisted mkdtemp data volumes
+ * to this runner before reading test output or removing the temporary root.
  */
-export function cleanupCaddyTestTemporaryDirectory({ directory, image, owner, run, remove = rmSync }) {
+export function chownCaddyTestTemporaryVolumes({ directory, image, owner, volumes, run }) {
   const resolvedDirectory = assertCaddyTestTemporaryDirectory(directory);
   if (!/^\d+:\d+$/.test(owner)) {
     throw new Error('Refusing to change temporary file ownership to an invalid runner ID.');
   }
+  if (!Array.isArray(volumes) || volumes.length === 0 || volumes.some((name) => !ALLOWED_VOLUME_NAMES.has(name))) {
+    throw new Error('Refusing to change ownership of an unknown Caddy test volume.');
+  }
+  const volumeArguments = volumes.flatMap((name) => [
+    '--mount', `type=bind,source=${join(resolvedDirectory, name)},target=/cleanup/${name}`,
+  ]);
+  const volumeTargets = volumes.map((name) => `/cleanup/${name}`);
   run('docker', [
     'run', '--rm', '--user', '0:0',
-    '--mount', `type=bind,source=${join(resolvedDirectory, 'data')},target=/cleanup/data`,
-    '--mount', `type=bind,source=${join(resolvedDirectory, 'data-disabled')},target=/cleanup/data-disabled`,
+    ...volumeArguments,
     '--entrypoint', '/bin/chown', image,
-    '-R', owner, '/cleanup/data', '/cleanup/data-disabled',
+    '-R', owner, ...volumeTargets,
   ]);
+  return resolvedDirectory;
+}
+
+export function cleanupCaddyTestTemporaryDirectory({ directory, image, owner, run, remove = rmSync }) {
+  const resolvedDirectory = chownCaddyTestTemporaryVolumes({
+    directory,
+    image,
+    owner,
+    volumes: ['data', 'data-disabled'],
+    run,
+  });
   remove(resolvedDirectory, { recursive: true, force: true });
 }

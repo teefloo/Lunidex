@@ -14,7 +14,7 @@
 
 lunidex.app, www.lunidex.app {
 	@cuTelemetryInactive expression `{env.LUNIDEX_CU_TELEMETRY_ENABLED} != "true" || int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) > int({time.now.unix}) || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) <= int({time.now.unix}) || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) - int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) < 86400 || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) - int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) > 172800`
-	map {http.request.uri.path} {http.vars.lunidex_route_family} {
+	map {http.request.uri.path} {lunidex_route_family} {
 		/ home_page
 		~^/(en|fr|es|de|it|ja|ko|zh)/?$ home_page
 		~^/u/[^/]+$ public_profile_page
@@ -60,12 +60,12 @@ lunidex.app, www.lunidex.app {
 		~^/api/.*$ other_api
 		default page
 	}
-	map {http.request.header.User-Agent} {http.vars.lunidex_traffic_class} {
+	map {http.request.header.User-Agent} {lunidex_traffic_class} {
 		~(?i)hermes external_hermes
 		~(?i)(bot|crawler|spider|slurp) automated
 		default unclassified
 	}
-	map {http.request.method} {http.vars.lunidex_method} {
+	map {http.request.method} {lunidex_method} {
 		GET GET
 		POST POST
 		PUT PUT
@@ -105,9 +105,9 @@ lunidex.app, www.lunidex.app {
 		}
 	}
 	log_skip @cuTelemetryInactive
-	log_append route_family {http.vars.lunidex_route_family}
-	log_append http_method {http.vars.lunidex_method}
-	log_append traffic_class {http.vars.lunidex_traffic_class}
+	log_append route_family {lunidex_route_family}
+	log_append http_method {lunidex_method}
+	log_append traffic_class {lunidex_traffic_class}
 	encode zstd gzip
 	reverse_proxy lunidex-production-app:3000 {
 		header_up X-Forwarded-For {http.request.client_ip}

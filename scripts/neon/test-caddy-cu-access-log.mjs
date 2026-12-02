@@ -1,13 +1,29 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync, chmodSync, existsSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+  chmodSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { cleanupCaddyTestTemporaryDirectory } from './caddy-test-temp-cleanup.mjs';
+import {
+  chownCaddyTestTemporaryVolumes,
+  cleanupCaddyTestTemporaryDirectory,
+} from './caddy-test-temp-cleanup.mjs';
+import { CADDY_ROUTE_FAMILIES } from './summarize-cu-access-logs.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const image = 'caddy:2.11.9-alpine';
+const READINESS_ATTEMPTS = 60;
+const READINESS_DELAY_MS = 500;
 const probeValues = [
   'private-path-probe-9c2b',
   'private-query-probe-9c2b',
@@ -55,6 +71,82 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function safeFieldShape(value, allowlistedValues) {
+  const emptyString = typeof value === 'string' && value.length === 0;
+  if (typeof value === 'string') {
+    return {
+      classification: allowlistedValues.includes(value) ? 'allowlisted' : 'non_allowlisted_string',
+      emptyString,
+    };
+  }
+  if (value === null) return { classification: 'null', emptyString: false };
+  if (typeof value === 'boolean') return { classification: 'boolean', emptyString: false };
+  if (typeof value === 'number') return { classification: 'number', emptyString: false };
+  if (typeof value === 'undefined') return { classification: 'missing', emptyString: false };
+  return { classification: 'object', emptyString: false };
+}
+
+function sanitizeContainerLogExcerpt(rawLogs) {
+  const safeLines = [];
+  let redactedLines = 0;
+  for (const line of rawLogs.split('\n')) {
+    if (probeValues.some((value) => line.includes(value))
+      || /"(?:request|uri|headers|cookie|authorization|body|query)"|\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\//i.test(line)) {
+      redactedLines += 1;
+      continue;
+    }
+    safeLines.push(line.replace(/https?:\/\/\S+/g, '[URL redacted]'));
+  }
+  if (redactedLines > 0) safeLines.push(`[redacted ${redactedLines} request-related log lines]`);
+  return safeLines.join('\n') || '(empty)';
+}
+
+function safeContainerLogExcerpt(name) {
+  try {
+    return sanitizeContainerLogExcerpt(run('docker', ['logs', '--tail', '100', name]).trim());
+  } catch (error) {
+    const stderr = error && typeof error === 'object' && 'stderr' in error
+      ? String(error.stderr ?? '').trim()
+      : '';
+    return sanitizeContainerLogExcerpt(stderr || '(docker logs command failed)');
+  }
+}
+
+function safeDataDirectorySummary(directory) {
+  try {
+    const directoryStat = lstatSync(directory);
+    const directoryMode = (directoryStat.mode & 0o777).toString(8).padStart(3, '0');
+    const entries = readdirSync(directory)
+      .filter((name) => name.startsWith('lunidex-cu-access.json'))
+      .map((name) => {
+        const entryStat = lstatSync(join(directory, name));
+        const type = entryStat.isSymbolicLink() ? 'symlink' : entryStat.isFile() ? 'file' : 'other';
+        const mode = (entryStat.mode & 0o777).toString(8).padStart(3, '0');
+        return `${name}: type=${type} mode=${mode} uid=${entryStat.uid} gid=${entryStat.gid} size=${entryStat.size}`;
+      });
+    return `directory: type=${directoryStat.isDirectory() ? 'directory' : 'other'} `
+      + `mode=${directoryMode} uid=${directoryStat.uid} gid=${directoryStat.gid}; `
+      + `entries=[${entries.join('; ') || 'none'}]`;
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : 'unavailable';
+    return `directory metadata unavailable (${code})`;
+  }
+}
+
+function readContainerFailureDiagnostics(name, dataDirectory) {
+  let state = '(unavailable)';
+  try {
+    state = run('docker', ['inspect', '--format', '{{json .State}}', name]).trim() || '(empty)';
+  } catch (error) {
+    const stderr = error && typeof error === 'object' && 'stderr' in error
+      ? String(error.stderr ?? '').trim()
+      : '';
+    state = `(inspect failed${stderr ? `: ${stderr}` : ''})`;
+  }
+  return `\nContainer state: ${state}\nContainer logs (last 100 safe lines):\n`
+    + `${safeContainerLogExcerpt(name)}\n/data metadata only: ${safeDataDirectorySummary(dataDirectory)}`;
+}
+
 const version = run('docker', ['run', '--rm', '--entrypoint', 'caddy', image, 'version']).trim();
 assert(/v?2\.11\.9(?:\s|$)/.test(version), `Unexpected Caddy image version: ${version}`);
 
@@ -85,9 +177,18 @@ try {
     'Compose must keep telemetry disabled by default.');
   const testCaddyfile = productionCaddyfile
     .replace('{\n\tservers {', '{\n\tauto_https off\n\tservers {')
+    .replace('lunidex.app, www.lunidex.app {', 'http://lunidex.app, http://www.lunidex.app {')
     .replace('lunidex-production-app:3000', '127.0.0.1:1')
     .replace('app:3000', '127.0.0.1:1');
   assert(testCaddyfile !== productionCaddyfile, 'Could not derive isolated test config from production Caddyfile.');
+  assert(testCaddyfile.includes('http://lunidex.app, http://www.lunidex.app {'),
+    'The isolated production-host test block must bind explicitly to HTTP port 80.');
+  assert(testCaddyfile.includes('{$LUNIDEX_HOSTNAMES} {'),
+    'The environment-hostname site block must remain separate for isolated test routing.');
+  assert(testCaddyfile.includes('~^/(en|fr|es|de|it|ja|ko|zh)/tcg/sealed/market(/.*)?$ sealed_market_page'),
+    'The isolated Caddyfile must retain the localized sealed-market route-family regex.');
+  assert(testCaddyfile.includes('~(?i)(bot|crawler|spider|slurp) automated'),
+    'The isolated Caddyfile must retain the static crawler traffic-class matcher.');
   writeFileSync(caddyfilePath, testCaddyfile, { mode: 0o600 });
 
   const telemetryStartedAt = Math.floor(Date.now() / 1000);
@@ -132,17 +233,25 @@ try {
   disabledContainerStarted = true;
 
   let disabledReady = false;
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  let lastDisabledProbeError = '';
+  for (let attempt = 0; attempt < READINESS_ATTEMPTS; attempt += 1) {
     try {
       run('curl', ['--silent', '--show-error', '--max-time', '1', '--output', '/dev/null',
         '--header', 'Host: lunidex.app', `http://127.0.0.1:${disabledPort}/`]);
       disabledReady = true;
       break;
-    } catch {
-      await delay(250);
+    } catch (error) {
+      lastDisabledProbeError = error instanceof Error ? error.message : String(error);
+      await delay(READINESS_DELAY_MS);
     }
   }
-  assert(disabledReady, 'Isolated Caddy listener with telemetry disabled did not become ready.');
+  if (!disabledReady) {
+    throw new Error(
+      `Isolated Caddy listener with telemetry disabled did not become ready after `
+      + `${READINESS_ATTEMPTS * READINESS_DELAY_MS}ms. Last plain readiness-probe error: `
+      + `${lastDisabledProbeError}${readContainerFailureDiagnostics(disabledContainerName, disabledDataDirectory)}`,
+    );
+  }
   await delay(100);
   const disabledAccessLogPath = join(disabledDataDirectory, 'lunidex-cu-access.json');
   assert(!existsSync(disabledAccessLogPath) || statSync(disabledAccessLogPath).size === 0,
@@ -169,14 +278,14 @@ try {
   containerStarted = true;
 
   let ready = false;
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  for (let attempt = 0; attempt < READINESS_ATTEMPTS; attempt += 1) {
     try {
       run('curl', ['--silent', '--show-error', '--max-time', '1', '--output', '/dev/null',
         '--write-out', '%{http_code}', '--header', 'Host: lunidex.app', `http://127.0.0.1:${port}/`]);
       ready = true;
       break;
     } catch {
-      await delay(250);
+      await delay(READINESS_DELAY_MS);
     }
   }
   assert(ready, 'Isolated Caddy listener did not become ready.');
@@ -231,6 +340,28 @@ try {
     ]);
   }
 
+  // Caddy owns its mode-0600 access log in the container. Stop it, then use a
+  // root one-shot container to transfer only this generated test data volume
+  // to the runner before reading; the Caddyfile and disabled volume are not mounted.
+  run('docker', ['rm', '--force', containerName]);
+  containerStarted = false;
+  const runnerUid = typeof process.getuid === 'function' ? process.getuid() : null;
+  const runnerGid = typeof process.getgid === 'function' ? process.getgid() : null;
+  assert(runnerUid !== null && runnerGid !== null, 'Caddy telemetry integration requires POSIX runner IDs.');
+  try {
+    chownCaddyTestTemporaryVolumes({
+      directory: temporaryDirectory,
+      image,
+      owner: `${runnerUid}:${runnerGid}`,
+      volumes: ['data'],
+      run,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Could not make the stopped test access log readable by the runner: ${message}`
+      + `${readContainerFailureDiagnostics(containerName, dataDirectory)}`);
+  }
+
   let logText = '';
   for (let attempt = 0; attempt < 20; attempt += 1) {
     try {
@@ -241,8 +372,14 @@ try {
     }
     await delay(100);
   }
-  const records = logText.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
-  assert(records.length >= 2, 'Expected two isolated telemetry access log records.');
+  let records = [];
+  try {
+    records = logText.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  } catch {
+    throw new Error(`The isolated access log was not valid JSON.${readContainerFailureDiagnostics(containerName, dataDirectory)}`);
+  }
+  assert(records.length >= 2,
+    `Expected two isolated telemetry access log records.${readContainerFailureDiagnostics(containerName, dataDirectory)}`);
   assert((statSync(accessLogPath).mode & 0o777) === 0o600, 'Caddy access log file mode is not 0600.');
 
   const serialized = JSON.stringify(records);
@@ -259,12 +396,45 @@ try {
   assert(!records.some(containsForbiddenKey), 'Caddy access log retained a private request field.');
 
   const labels = records.map((record) => ({
-    route: record.route_family,
-    method: record.http_method,
-    traffic: record.traffic_class,
+    route: CADDY_ROUTE_FAMILIES.includes(record.route_family) ? record.route_family : 'unrecognized',
+    method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'OTHER'].includes(record.http_method)
+      ? record.http_method
+      : 'OTHER',
+    traffic: ['external_hermes', 'automated', 'unclassified'].includes(record.traffic_class)
+      ? record.traffic_class
+      : 'unknown',
   }));
-  assert(labels.some((label) => label.route === 'sealed_market_page'
-    && label.method === 'GET' && label.traffic === 'automated'), 'The page request did not produce the expected static allowlisted labels.');
+  const observedFixedLabels = [...new Map(labels.map((label) => [
+    JSON.stringify(label), label,
+  ])).values()];
+  const firstRecord = records[0] ?? {};
+  const observedRecordSchema = {
+    keys: Object.keys(firstRecord).sort(),
+    hasStatus: Object.hasOwn(firstRecord, 'status'),
+    hasRouteFamily: Object.hasOwn(firstRecord, 'route_family'),
+    hasHttpMethod: Object.hasOwn(firstRecord, 'http_method'),
+    hasTrafficClass: Object.hasOwn(firstRecord, 'traffic_class'),
+  };
+  const observedLabelValueShapes = {
+    route_family: safeFieldShape(firstRecord.route_family, CADDY_ROUTE_FAMILIES),
+    http_method: safeFieldShape(
+      firstRecord.http_method,
+      ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'OTHER'],
+    ),
+    traffic_class: safeFieldShape(
+      firstRecord.traffic_class,
+      ['external_hermes', 'automated', 'unclassified'],
+    ),
+  };
+  const expectedPageLabel = labels.some((label) => label.route === 'sealed_market_page'
+    && label.method === 'GET' && label.traffic === 'automated');
+  assert(expectedPageLabel,
+    `The page request did not produce the expected static labels. `
+    + `sealed-market route observed=${labels.some((label) => label.route === 'sealed_market_page')}; `
+    + `automated class observed=${labels.some((label) => label.traffic === 'automated')}; `
+    + `observed fixed labels=${JSON.stringify(observedFixedLabels)}; `
+    + `first-record schema only=${JSON.stringify(observedRecordSchema)}; `
+    + `label value shapes only=${JSON.stringify(observedLabelValueShapes)}`);
   assert(labels.some((label) => label.route === 'neon_auth_api'
     && label.method === 'POST' && label.traffic === 'external_hermes'), 'The Auth request did not produce the expected static allowlisted labels.');
   for (const route of ['home_page', 'public_profile_page', 'sitemap_index', 'sitemap_file']) {
