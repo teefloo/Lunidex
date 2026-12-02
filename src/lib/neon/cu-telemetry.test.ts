@@ -366,9 +366,9 @@ describe('Neon CU telemetry aggregation', () => {
     expect(caddyfile).toContain('request>remote_ip delete');
     expect(caddyfile).toContain('request>client_ip delete');
     expect(caddyfile).toContain('resp_headers delete');
-    expect(caddyfile).toContain('route_family {http.vars.lunidex_route_family}');
-    expect(caddyfile).toContain('http_method {http.vars.lunidex_method}');
-    expect(caddyfile).toContain('traffic_class {http.vars.lunidex_traffic_class}');
+    expect(caddyfile).toContain('route_family {lunidex_route_family}');
+    expect(caddyfile).toContain('http_method {lunidex_method}');
+    expect(caddyfile).toContain('traffic_class {lunidex_traffic_class}');
     expect(caddyfile).not.toMatch(/log_append\s+\S+\s+\{http\.request\.uri/);
   });
 
