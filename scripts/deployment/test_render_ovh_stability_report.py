@@ -1,7 +1,10 @@
+import os
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from render_ovh_stability_report import build_report, normalize_environment
+from render_ovh_stability_report import build_report, main, normalize_environment
 
 
 def healthy_audit(**overrides):
@@ -314,6 +317,36 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertIn("**OVH memory verdict: INCOMPLETE**", report)
         self.assertIn("memory capture UTC timestamp is missing", report)
         self.assertNotIn("**Verdict: GO**", report)
+
+    def test_report_generation_succeeds_and_transmits_no_go_for_separate_gate(self):
+        values = healthy_audit(container_started_at="2026-12-02T00:00:00Z")
+        with TemporaryDirectory() as temp_dir:
+            summary_path = Path(temp_dir) / "summary.md"
+            output_path = Path(temp_dir) / "output.txt"
+            environment = {key.upper(): value for key, value in values.items()}
+            environment.update(
+                {
+                    "GITHUB_STEP_SUMMARY": str(summary_path),
+                    "GITHUB_OUTPUT": str(output_path),
+                }
+            )
+            with patch.dict(os.environ, environment, clear=True):
+                self.assertEqual(main(), 0)
+
+            report = summary_path.read_text()
+            output = output_path.read_text()
+            self.assertIn("**Verdict: NO-GO**", report)
+            self.assertIn("container start time differs from the T+1 reference", report)
+            self.assertEqual(output.strip(), "audit_verdict=NO-GO")
+
+    def test_report_rendering_io_error_remains_a_technical_failure(self):
+        values = healthy_audit()
+        with TemporaryDirectory() as temp_dir:
+            environment = {key.upper(): value for key, value in values.items()}
+            environment["GITHUB_STEP_SUMMARY"] = temp_dir
+            with patch.dict(os.environ, environment, clear=True):
+                with self.assertRaises(IsADirectoryError):
+                    main()
 
     def test_workflow_keeps_manual_confirmation_and_removes_temporary_schedules(self):
         repo_root = Path(__file__).resolve().parents[2]

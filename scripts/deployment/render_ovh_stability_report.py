@@ -387,7 +387,17 @@ def main() -> int:
             summary_file.write(report)
     else:
         print(report, end="")
-    return exit_code
+
+    verdict = {0: "GO", 1: "NO-GO", 2: "INCOMPLETE"}[exit_code]
+    output_path = os.environ.get("GITHUB_OUTPUT")
+    if output_path:
+        with open(output_path, "a", encoding="utf-8") as output_file:
+            output_file.write(f"audit_verdict={verdict}\n")
+    else:
+        print(f"Audit verdict for separate gate: {verdict}")
+    # Rendering is successful independently of the audit verdict. The workflow's
+    # audit-gate job consumes this output and fails on NO-GO/INCOMPLETE.
+    return 0
 
 
 if __name__ == "__main__":

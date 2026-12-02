@@ -7,13 +7,18 @@ case "$job" in
   *) echo "Unknown production Lunidex cron job." >&2; exit 64 ;;
 esac
 
-marker=/opt/lunidex-production/ENABLE_PRODUCTION_CRONS
-if [[ ! -f "$marker" ]]; then
-  echo "Production cron is not enabled; scheduled invocation skipped."
+cd /opt/lunidex-production
+source /opt/lunidex-production/scripts/deployment/production-cron-lib.sh
+
+if [[ ! -f /opt/lunidex-production/LEGACY_SCHEDULES_DISABLED ]]; then
+  echo "LEGACY_SCHEDULES_DISABLED is missing; production cron invocation refused." >&2
+  exit 78
+fi
+if ! production_cron_is_authorized /opt/lunidex-production "$job"; then
+  echo "Production cron job '$job' is not individually authorized; scheduled invocation skipped."
   exit 0
 fi
 
-cd /opt/lunidex-production
 if /usr/bin/flock --nonblock --conflict-exit-code 75 \
   /run/lunidex-cron/shared.lock \
   /usr/bin/docker compose -f compose.production.yaml exec -T app \
