@@ -2,41 +2,28 @@
 set -Eeuo pipefail
 
 if [[ "$EUID" -ne 0 ]]; then
-  echo "Run this script as an administrator, for example: sudo bash $0 ENABLE_PRODUCTION_CRONS." >&2
+  echo "Run this script as an administrator, for example: sudo bash $0 ENABLE_PRODUCTION_CRONS tcg-sealed-sync." >&2
   exit 77
 fi
 
 confirmation="${1:-}"
 if [[ "$confirmation" != "ENABLE_PRODUCTION_CRONS" ]]; then
-  echo "Pass ENABLE_PRODUCTION_CRONS only after legacy schedules have been disabled and the production cutover is verified." >&2
+  echo "Pass ENABLE_PRODUCTION_CRONS followed by an explicit list of production jobs only after legacy schedules have been disabled and the production cutover is verified." >&2
   exit 64
 fi
-cd /opt/lunidex-production
-if [[ ! -f LEGACY_SCHEDULES_DISABLED ]]; then
-  echo "Create LEGACY_SCHEDULES_DISABLED after verifying no other scheduler can target production." >&2
-  exit 78
-fi
-if [[ ! -f .env || ! -f app.env ]]; then
-  echo "Production environment files are missing." >&2
-  exit 78
-fi
-if ! id -u lunidex-deploy >/dev/null 2>&1 || ! getent group lunidex-deploy >/dev/null; then
-  echo "The lunidex-deploy service account or group is missing." >&2
-  exit 78
-fi
+shift
 
-for unit in \
-  lunidex-cron@metrics-retention.timer \
-  lunidex-cron@tcg-sealed-sync.timer; do
-  if systemctl is-enabled --quiet "$unit" \
-    || systemctl is-active --quiet "$unit"; then
-    echo "A preproduction timer is enabled or active: $unit" >&2
-    exit 78
-  fi
-done
+script_root=/opt/lunidex-production
+cd "$script_root"
+source "$script_root/scripts/deployment/production-cron-lib.sh"
+production_cron_parse_jobs "$@" || exit $?
+selected_jobs=("${PRODUCTION_CRON_SELECTED_JOBS[@]}")
 
-bash /opt/lunidex-production/scripts/deployment/healthcheck-production.sh
-install -o root -g root -m 0755 /opt/lunidex-production/scripts/deployment/run-production-cron.sh \
+production_cron_check_host_preconditions "$script_root" || exit $?
+production_cron_check_unselected_jobs_disabled "$script_root" "${selected_jobs[@]}" || exit $?
+
+bash "$script_root/scripts/deployment/healthcheck-production.sh"
+install -o root -g root -m 0755 "$script_root/scripts/deployment/run-production-cron.sh" \
   /usr/local/bin/lunidex-production-cron
 install -o root -g root -m 0644 deploy/systemd-production/lunidex-production-cron@.service \
   /etc/systemd/system/lunidex-production-cron@.service
@@ -46,23 +33,12 @@ install -o root -g root -m 0644 deploy/systemd-production/lunidex-production-cro
   /etc/systemd/system/lunidex-production-cron@tcg-sealed-sync.timer
 systemctl daemon-reload
 
-marker=/opt/lunidex-production/ENABLE_PRODUCTION_CRONS
-marker_tmp="$(mktemp /opt/lunidex-production/.ENABLE_PRODUCTION_CRONS.XXXXXX)"
-trap 'rm -f "$marker_tmp"' EXIT
-printf 'enabled\n' > "$marker_tmp"
-chown lunidex-deploy:lunidex-deploy "$marker_tmp"
-chmod 0600 "$marker_tmp"
-mv -f "$marker_tmp" "$marker"
-trap - EXIT
-
-if ! systemctl enable --now \
-  lunidex-production-cron@metrics-retention.timer \
-  lunidex-production-cron@tcg-sealed-sync.timer; then
-  rm -f "$marker"
-  systemctl disable --now \
-    lunidex-production-cron@metrics-retention.timer \
-    lunidex-production-cron@tcg-sealed-sync.timer || true
-  echo "Could not enable production timers; the cron marker was removed." >&2
+# The old global marker authorizes every job in the old runner. Keep rollback fail-closed.
+rm -f "$script_root/ENABLE_PRODUCTION_CRONS"
+if ! production_cron_enable_jobs "$script_root" "${selected_jobs[@]}"; then
+  echo "Production cron activation failed; selected timer and marker state was rolled back." >&2
   exit 1
 fi
-echo "Production timers enabled; Persistent=false prevents missed-run catch-up."
+
+printf 'Authorized and enabled production timers: %s. Persistent=false prevents missed-run catch-up.\n' \
+  "$(IFS=', '; echo "${selected_jobs[*]}")"
