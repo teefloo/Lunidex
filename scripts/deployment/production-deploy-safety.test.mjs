@@ -305,8 +305,7 @@ test('manual production cron activation accepts only confirmed master tcg-sealed
   const inputs = workflow.on.workflow_dispatch.inputs;
   const job = workflow.jobs.enable_production_crons;
   const guard = stepByName(job.steps, 'Validate exact production cron selection and confirmation');
-  const transfer = stepByName(job.steps, 'Transfer only cron runner and unit files');
-  const activate = stepByName(job.steps, 'Invoke the official selective cron installer');
+  const activate = stepByName(job.steps, 'Invoke the root-owned TCG-only activation wrapper');
   const timerDeadline = stepByName(job.steps, 'Check the natural timer deadline without invoking the service');
 
   assert.equal(inputs.activate_tcg_sealed_sync.default, false);
@@ -318,9 +317,10 @@ test('manual production cron activation accepts only confirmed master tcg-sealed
   assert.ok(job.steps.findIndex((step) => step.uses === 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683')
     < job.steps.findIndex((step) => step.name === 'Validate exact production cron selection and confirmation'));
   assert.match(guard.run, /validate-production-cron-activation\.sh/);
-  assert.match(transfer.run, /production-cron-lib\.sh/);
-  assert.match(stepByName(job.steps, 'Require non-interactive root activation access').run, /sudo -n true/);
-  assert.match(activate.run, /sudo -n bash \/opt\/lunidex-production\/scripts\/deployment\/enable-production-crons\.sh ENABLE_PRODUCTION_CRONS tcg-sealed-sync/);
+  assert.equal(job.steps.find((step) => step.name === 'Transfer only cron runner and unit files'), undefined);
+  assert.equal(job.steps.find((step) => step.name === 'Require non-interactive root activation access'), undefined);
+  assert.match(activate.run, /sudo -n \/usr\/local\/sbin\/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC/);
+  assert.doesNotMatch(activate.run, /sudo\s+(?:bash|sh)\s+\/opt\//);
   assert.match(timerDeadline.run, /systemctl list-timers/);
   assert.match(timerDeadline.run, /Persistent/);
   assert.match(timerDeadline.run, /NextElapseUSecRealtime/);

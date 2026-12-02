@@ -718,38 +718,14 @@ jobs:
           chmod 0600 "$HOME/.ssh/ovh_deploy" "$HOME/.ssh/known_hosts"
           ssh-keygen -F "$OVH_PRODUCTION_DEPLOY_HOST" -f "$HOME/.ssh/known_hosts" >/dev/null
 
-      - name: Require non-interactive root activation access
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
-          ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10)
-          timeout 20s ssh "${ssh_args[@]}" "$target" 'sudo -n true'
-
-      - name: Transfer only cron runner and unit files
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
-          ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10)
-          ssh "${ssh_args[@]}" "$target" 'mkdir -p /opt/lunidex-production/scripts/deployment /opt/lunidex-production/deploy/systemd-production'
-          scp "${ssh_args[@]}" \
-            scripts/deployment/enable-production-crons.sh \
-            scripts/deployment/disable-production-crons.sh \
-            scripts/deployment/run-production-cron.sh \
-            scripts/deployment/production-cron-lib.sh \
-            "$target:/opt/lunidex-production/scripts/deployment/"
-          scp "${ssh_args[@]}" deploy/systemd-production/* \
-            "$target:/opt/lunidex-production/deploy/systemd-production/"
-
-      - name: Invoke the official selective cron installer
+      - name: Invoke the root-owned TCG-only activation wrapper
         shell: bash
         run: |
           set -Eeuo pipefail
           target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
           ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10)
           timeout 120s ssh "${ssh_args[@]}" "$target" \
-            'sudo -n bash /opt/lunidex-production/scripts/deployment/enable-production-crons.sh ENABLE_PRODUCTION_CRONS tcg-sealed-sync'
+            'sudo -n /usr/local/sbin/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC'
 
       - name: Check the natural timer deadline without invoking the service
         shell: bash
