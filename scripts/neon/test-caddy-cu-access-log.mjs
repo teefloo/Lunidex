@@ -8,6 +8,8 @@ import { cleanupCaddyTestTemporaryDirectory } from './caddy-test-temp-cleanup.mj
 
 const root = resolve(import.meta.dirname, '../..');
 const image = 'caddy:2.11.9-alpine';
+const READINESS_ATTEMPTS = 60;
+const READINESS_DELAY_MS = 500;
 const probeValues = [
   'private-path-probe-9c2b',
   'private-query-probe-9c2b',
@@ -53,6 +55,23 @@ function findFreePort() {
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+function readContainerReadinessDiagnostics(name) {
+  function readDiagnostic(args) {
+    try {
+      return run('docker', args).trim() || '(empty)';
+    } catch (error) {
+      const stderr = error && typeof error === 'object' && 'stderr' in error
+        ? String(error.stderr ?? '').trim()
+        : '';
+      return `(diagnostic command failed${stderr ? `: ${stderr}` : ''})`;
+    }
+  }
+
+  const state = readDiagnostic(['inspect', '--format', '{{json .State}}', name]);
+  const logs = readDiagnostic(['logs', '--tail', '100', name]);
+  return `\nContainer state: ${state}\nContainer logs (last 100 lines):\n${logs}`;
 }
 
 const version = run('docker', ['run', '--rm', '--entrypoint', 'caddy', image, 'version']).trim();
@@ -132,17 +151,25 @@ try {
   disabledContainerStarted = true;
 
   let disabledReady = false;
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  let lastDisabledProbeError = '';
+  for (let attempt = 0; attempt < READINESS_ATTEMPTS; attempt += 1) {
     try {
       run('curl', ['--silent', '--show-error', '--max-time', '1', '--output', '/dev/null',
         '--header', 'Host: lunidex.app', `http://127.0.0.1:${disabledPort}/`]);
       disabledReady = true;
       break;
-    } catch {
-      await delay(250);
+    } catch (error) {
+      lastDisabledProbeError = error instanceof Error ? error.message : String(error);
+      await delay(READINESS_DELAY_MS);
     }
   }
-  assert(disabledReady, 'Isolated Caddy listener with telemetry disabled did not become ready.');
+  if (!disabledReady) {
+    throw new Error(
+      `Isolated Caddy listener with telemetry disabled did not become ready after `
+      + `${READINESS_ATTEMPTS * READINESS_DELAY_MS}ms. Last plain readiness-probe error: `
+      + `${lastDisabledProbeError}${readContainerReadinessDiagnostics(disabledContainerName)}`,
+    );
+  }
   await delay(100);
   const disabledAccessLogPath = join(disabledDataDirectory, 'lunidex-cu-access.json');
   assert(!existsSync(disabledAccessLogPath) || statSync(disabledAccessLogPath).size === 0,
@@ -169,14 +196,14 @@ try {
   containerStarted = true;
 
   let ready = false;
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  for (let attempt = 0; attempt < READINESS_ATTEMPTS; attempt += 1) {
     try {
       run('curl', ['--silent', '--show-error', '--max-time', '1', '--output', '/dev/null',
         '--write-out', '%{http_code}', '--header', 'Host: lunidex.app', `http://127.0.0.1:${port}/`]);
       ready = true;
       break;
     } catch {
-      await delay(250);
+      await delay(READINESS_DELAY_MS);
     }
   }
   assert(ready, 'Isolated Caddy listener did not become ready.');
