@@ -3,7 +3,10 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import test from 'node:test';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { cleanupCaddyTestTemporaryDirectory } from './caddy-test-temp-cleanup.mjs';
+import {
+  chownCaddyTestTemporaryVolumes,
+  cleanupCaddyTestTemporaryDirectory,
+} from './caddy-test-temp-cleanup.mjs';
 
 function createCaddyTempRoot() {
   const directory = mkdtempSync(join(tmpdir(), 'lunidex-caddy-cu-cleanup-test-'));
@@ -64,6 +67,43 @@ test('rejects paths outside a direct Caddy mkdtemp child before Docker or remova
   }
 });
 
+test('gives the runner only the generated data volume before reading its protected log', () => {
+  const directory = createCaddyTempRoot();
+  const calls = [];
+
+  try {
+    chownCaddyTestTemporaryVolumes({
+      directory,
+      image: 'caddy:2.11.9-alpine',
+      owner: '1001:1002',
+      volumes: ['data'],
+      run: (...args) => calls.push(args),
+    });
+
+    expectOnlyDataVolumeWasMounted(calls, directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('rejects an unallowlisted volume before invoking Docker', () => {
+  const directory = createCaddyTempRoot();
+  const calls = [];
+
+  try {
+    assert.throws(() => chownCaddyTestTemporaryVolumes({
+      directory,
+      image: 'caddy:2.11.9-alpine',
+      owner: '1001:1002',
+      volumes: ['../../outside'],
+      run: (...args) => calls.push(args),
+    }), /unknown Caddy test volume/);
+    assert.deepEqual(calls, []);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('does not conceal a failed ownership change or proceed to remove the directory', () => {
   const directory = createCaddyTempRoot();
   const failure = new Error('docker chown failed');
@@ -81,3 +121,14 @@ test('does not conceal a failed ownership change or proceed to remove the direct
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+function expectOnlyDataVolumeWasMounted(calls, directory) {
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], ['docker', [
+    'run', '--rm', '--user', '0:0',
+    '--mount', `type=bind,source=${join(directory, 'data')},target=/cleanup/data`,
+    '--entrypoint', '/bin/chown', 'caddy:2.11.9-alpine',
+    '-R', '1001:1002', '/cleanup/data',
+  ]]);
+  assert(!calls[0][1].some((argument) => String(argument).includes('data-disabled')));
+}

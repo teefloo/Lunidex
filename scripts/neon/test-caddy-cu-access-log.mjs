@@ -1,10 +1,23 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, statSync, writeFileSync, mkdirSync, chmodSync, existsSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+  chmodSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { cleanupCaddyTestTemporaryDirectory } from './caddy-test-temp-cleanup.mjs';
+import {
+  chownCaddyTestTemporaryVolumes,
+  cleanupCaddyTestTemporaryDirectory,
+} from './caddy-test-temp-cleanup.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const image = 'caddy:2.11.9-alpine';
@@ -57,21 +70,65 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function readContainerReadinessDiagnostics(name) {
-  function readDiagnostic(args) {
-    try {
-      return run('docker', args).trim() || '(empty)';
-    } catch (error) {
-      const stderr = error && typeof error === 'object' && 'stderr' in error
-        ? String(error.stderr ?? '').trim()
-        : '';
-      return `(diagnostic command failed${stderr ? `: ${stderr}` : ''})`;
+function sanitizeContainerLogExcerpt(rawLogs) {
+  const safeLines = [];
+  let redactedLines = 0;
+  for (const line of rawLogs.split('\n')) {
+    if (probeValues.some((value) => line.includes(value))
+      || /"(?:request|uri|headers|cookie|authorization|body|query)"|\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\//i.test(line)) {
+      redactedLines += 1;
+      continue;
     }
+    safeLines.push(line.replace(/https?:\/\/\S+/g, '[URL redacted]'));
   }
+  if (redactedLines > 0) safeLines.push(`[redacted ${redactedLines} request-related log lines]`);
+  return safeLines.join('\n') || '(empty)';
+}
 
-  const state = readDiagnostic(['inspect', '--format', '{{json .State}}', name]);
-  const logs = readDiagnostic(['logs', '--tail', '100', name]);
-  return `\nContainer state: ${state}\nContainer logs (last 100 lines):\n${logs}`;
+function safeContainerLogExcerpt(name) {
+  try {
+    return sanitizeContainerLogExcerpt(run('docker', ['logs', '--tail', '100', name]).trim());
+  } catch (error) {
+    const stderr = error && typeof error === 'object' && 'stderr' in error
+      ? String(error.stderr ?? '').trim()
+      : '';
+    return sanitizeContainerLogExcerpt(stderr || '(docker logs command failed)');
+  }
+}
+
+function safeDataDirectorySummary(directory) {
+  try {
+    const directoryStat = lstatSync(directory);
+    const directoryMode = (directoryStat.mode & 0o777).toString(8).padStart(3, '0');
+    const entries = readdirSync(directory)
+      .filter((name) => name.startsWith('lunidex-cu-access.json'))
+      .map((name) => {
+        const entryStat = lstatSync(join(directory, name));
+        const type = entryStat.isSymbolicLink() ? 'symlink' : entryStat.isFile() ? 'file' : 'other';
+        const mode = (entryStat.mode & 0o777).toString(8).padStart(3, '0');
+        return `${name}: type=${type} mode=${mode} uid=${entryStat.uid} gid=${entryStat.gid} size=${entryStat.size}`;
+      });
+    return `directory: type=${directoryStat.isDirectory() ? 'directory' : 'other'} `
+      + `mode=${directoryMode} uid=${directoryStat.uid} gid=${directoryStat.gid}; `
+      + `entries=[${entries.join('; ') || 'none'}]`;
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : 'unavailable';
+    return `directory metadata unavailable (${code})`;
+  }
+}
+
+function readContainerFailureDiagnostics(name, dataDirectory) {
+  let state = '(unavailable)';
+  try {
+    state = run('docker', ['inspect', '--format', '{{json .State}}', name]).trim() || '(empty)';
+  } catch (error) {
+    const stderr = error && typeof error === 'object' && 'stderr' in error
+      ? String(error.stderr ?? '').trim()
+      : '';
+    state = `(inspect failed${stderr ? `: ${stderr}` : ''})`;
+  }
+  return `\nContainer state: ${state}\nContainer logs (last 100 safe lines):\n`
+    + `${safeContainerLogExcerpt(name)}\n/data metadata only: ${safeDataDirectorySummary(dataDirectory)}`;
 }
 
 const version = run('docker', ['run', '--rm', '--entrypoint', 'caddy', image, 'version']).trim();
@@ -172,7 +229,7 @@ try {
     throw new Error(
       `Isolated Caddy listener with telemetry disabled did not become ready after `
       + `${READINESS_ATTEMPTS * READINESS_DELAY_MS}ms. Last plain readiness-probe error: `
-      + `${lastDisabledProbeError}${readContainerReadinessDiagnostics(disabledContainerName)}`,
+      + `${lastDisabledProbeError}${readContainerFailureDiagnostics(disabledContainerName, disabledDataDirectory)}`,
     );
   }
   await delay(100);
@@ -263,6 +320,28 @@ try {
     ]);
   }
 
+  // Caddy owns its mode-0600 access log in the container. Stop it, then use a
+  // root one-shot container to transfer only this generated test data volume
+  // to the runner before reading; the Caddyfile and disabled volume are not mounted.
+  run('docker', ['rm', '--force', containerName]);
+  containerStarted = false;
+  const runnerUid = typeof process.getuid === 'function' ? process.getuid() : null;
+  const runnerGid = typeof process.getgid === 'function' ? process.getgid() : null;
+  assert(runnerUid !== null && runnerGid !== null, 'Caddy telemetry integration requires POSIX runner IDs.');
+  try {
+    chownCaddyTestTemporaryVolumes({
+      directory: temporaryDirectory,
+      image,
+      owner: `${runnerUid}:${runnerGid}`,
+      volumes: ['data'],
+      run,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Could not make the stopped test access log readable by the runner: ${message}`
+      + `${readContainerFailureDiagnostics(containerName, dataDirectory)}`);
+  }
+
   let logText = '';
   for (let attempt = 0; attempt < 20; attempt += 1) {
     try {
@@ -273,8 +352,14 @@ try {
     }
     await delay(100);
   }
-  const records = logText.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
-  assert(records.length >= 2, 'Expected two isolated telemetry access log records.');
+  let records = [];
+  try {
+    records = logText.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  } catch {
+    throw new Error(`The isolated access log was not valid JSON.${readContainerFailureDiagnostics(containerName, dataDirectory)}`);
+  }
+  assert(records.length >= 2,
+    `Expected two isolated telemetry access log records.${readContainerFailureDiagnostics(containerName, dataDirectory)}`);
   assert((statSync(accessLogPath).mode & 0o777) === 0o600, 'Caddy access log file mode is not 0600.');
 
   const serialized = JSON.stringify(records);
