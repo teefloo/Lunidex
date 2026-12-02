@@ -1,3 +1,9 @@
+import {
+  subscribeToPublicCacheEvents,
+  type PublicCacheEvent,
+  type PublicCacheEventFamily,
+} from './public-cache-events';
+
 const MIN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_WINDOW_MS = 48 * 60 * 60 * 1000;
 const FLUSH_INTERVAL_MS = 60 * 1000;
@@ -5,16 +11,23 @@ const FLUSH_INTERVAL_MS = 60 * 1000;
 export type NeonTelemetrySystem = 'neon_sql' | 'neon_auth' | 'public_cache';
 export type NeonTelemetryMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'OTHER';
 export type NeonTelemetryStatus = '1xx' | '2xx' | '3xx' | '4xx' | '5xx' | 'network_error' | 'hit' | 'miss' | 'coalesced';
+export type NeonTelemetryRouteFamily =
+  | 'sealed_catalogue_api'
+  | 'sealed_product_api'
+  | 'price_history_api'
+  | 'neon_auth_api'
+  | 'health_api'
+  | 'sealed_market_page'
+  | 'other_api'
+  | 'page'
+  | 'unscoped';
 export type NeonTelemetryFamily =
   | 'query_api'
   | 'auth_session'
   | 'auth_jwks'
   | 'auth_operation'
   | 'auth_other'
-  | 'sealed_catalogue_cache'
-  | 'sealed_product_cache'
-  | 'price_history_cache'
-  | 'price_history_capture_dedupe';
+  | PublicCacheEventFamily;
 
 export interface NeonTelemetryConfig {
   enabled: boolean;
@@ -27,9 +40,11 @@ export interface NeonTelemetryEvent {
   family: NeonTelemetryFamily;
   method: NeonTelemetryMethod;
   status: NeonTelemetryStatus;
+  routeFamily?: NeonTelemetryRouteFamily;
 }
 
-export interface NeonTelemetryAggregate extends NeonTelemetryEvent {
+export interface NeonTelemetryAggregate extends Omit<NeonTelemetryEvent, 'routeFamily'> {
+  routeFamily: NeonTelemetryRouteFamily;
   hourUtc: string;
   count: number;
 }
@@ -50,6 +65,38 @@ const statuses = new Set<NeonTelemetryStatus>([
   '1xx', '2xx', '3xx', '4xx', '5xx', 'network_error', 'hit', 'miss', 'coalesced',
 ]);
 const systems = new Set<NeonTelemetrySystem>(['neon_sql', 'neon_auth', 'public_cache']);
+const routeFamilies = new Set<NeonTelemetryRouteFamily>([
+  'sealed_catalogue_api',
+  'sealed_product_api',
+  'price_history_api',
+  'neon_auth_api',
+  'health_api',
+  'sealed_market_page',
+  'other_api',
+  'page',
+  'unscoped',
+]);
+
+let currentRouteFamily: () => NeonTelemetryRouteFamily | undefined = () => 'unscoped';
+
+/** Supplies a server-runtime route label without exposing async context here. */
+export function setNeonTelemetryRouteFamilyProvider(
+  provider: () => NeonTelemetryRouteFamily | undefined,
+): void {
+  currentRouteFamily = provider;
+}
+
+function safeRouteFamily(value: NeonTelemetryRouteFamily | undefined): NeonTelemetryRouteFamily {
+  return value && routeFamilies.has(value) ? value : 'unscoped';
+}
+
+function readCurrentRouteFamily(): NeonTelemetryRouteFamily {
+  try {
+    return safeRouteFamily(currentRouteFamily());
+  } catch {
+    return 'unscoped';
+  }
+}
 
 function safeMethod(method: string | undefined): NeonTelemetryMethod {
   const normalized = method?.toUpperCase() as NeonTelemetryMethod | undefined;
@@ -68,7 +115,7 @@ function utcHour(unixMilliseconds: number): string {
 }
 
 function aggregateKey(event: NeonTelemetryEvent, hourUtc: string): string {
-  return [event.system, event.family, event.method, event.status, hourUtc].join('|');
+  return [event.system, event.family, event.routeFamily ?? 'unscoped', event.method, event.status, hourUtc].join('|');
 }
 
 /**
@@ -99,9 +146,10 @@ export function createNeonCuTelemetry(
     if (!isActive(at)) return;
     if (!systems.has(event.system) || !families.has(event.family) || !statuses.has(event.status)) return;
 
-    const safeEvent: NeonTelemetryEvent = {
+    const safeEvent: Omit<NeonTelemetryEvent, 'routeFamily'> & { routeFamily: NeonTelemetryRouteFamily } = {
       system: event.system,
       family: event.family,
+      routeFamily: safeRouteFamily(event.routeFamily),
       method: safeMethod(event.method),
       status: event.status,
     };
@@ -185,16 +233,46 @@ export function flushNeonCuTelemetry(): number {
   return telemetry.flush();
 }
 
-export function recordPublicCacheEvent(
-  family: Extract<NeonTelemetryFamily,
-    'sealed_catalogue_cache' | 'sealed_product_cache' | 'price_history_cache' | 'price_history_capture_dedupe'>,
-  outcome: Extract<NeonTelemetryStatus, 'hit' | 'miss' | 'coalesced'>,
-  method: NeonTelemetryMethod = 'GET',
+/**
+ * Adapter kept on the instrumentation side of the boundary. It can be tested
+ * with synthetic events without importing any cache implementation.
+ */
+function forwardPublicCacheEventToTelemetry(
+  event: Readonly<PublicCacheEvent>,
+  recorder: Pick<ReturnType<typeof createNeonCuTelemetry>, 'record'>,
+  routeFamily: NeonTelemetryRouteFamily | undefined,
 ): void {
-  if (!telemetry.isConfigured()) return;
-  ensureFlushTimer();
-  telemetry.record({ system: 'public_cache', family, method, status: outcome });
+  recorder.record({
+    system: 'public_cache',
+    family: event.family,
+    method: event.method,
+    status: event.outcome,
+    routeFamily: safeRouteFamily(routeFamily),
+  });
 }
+
+export function connectPublicCacheEventsToTelemetry(
+  recorder: Pick<ReturnType<typeof createNeonCuTelemetry>, 'record'>,
+  getRouteFamily: () => NeonTelemetryRouteFamily | undefined,
+): () => void {
+  return subscribeToPublicCacheEvents((event) => {
+    let routeFamily: NeonTelemetryRouteFamily | undefined;
+    try {
+      routeFamily = getRouteFamily();
+    } catch {
+      routeFamily = undefined;
+    }
+    forwardPublicCacheEventToTelemetry(event, recorder, routeFamily);
+  });
+}
+
+connectPublicCacheEventsToTelemetry({
+  record: (event) => {
+    if (!telemetry.isConfigured()) return;
+    ensureFlushTimer();
+    telemetry.record(event);
+  },
+}, readCurrentRouteFamily);
 
 export function isNeonCuTelemetryConfigured(): boolean {
   return telemetry.isConfigured();
@@ -272,7 +350,11 @@ export function installNeonAuthFetchInstrumentation(): void {
       return null;
     }
     if (!authOrigins.has(url.origin)) return null;
-    return { system: 'neon_auth', family: authFamilyForPath(url.pathname) };
+    return {
+      system: 'neon_auth',
+      family: authFamilyForPath(url.pathname),
+      routeFamily: readCurrentRouteFamily(),
+    };
   });
   authFetchInstalled = true;
 }
@@ -292,6 +374,7 @@ export function installNeonSqlFetchInstrumentation(fetchHook: {
   fetchHook.set(wrapNeonFetchForTelemetry(originalFetch, telemetry, () => ({
     system: 'neon_sql',
     family: 'query_api',
+    routeFamily: readCurrentRouteFamily(),
   })));
   sqlFetchInstalled = true;
 }

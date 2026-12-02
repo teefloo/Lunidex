@@ -19,6 +19,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Validate production Caddy telemetry with official Caddy 2.11.9
+        run: node scripts/neon/test-caddy-cu-access-log.mjs
+
       - run: npm run lint
 
       - run: npm run typecheck

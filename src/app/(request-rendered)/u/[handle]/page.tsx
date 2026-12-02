@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getPublicProfileByHandle } from '@/lib/api/public-profile';
+import { withNeonTelemetryRouteFamily } from '@/lib/neon/cu-route-context';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const lang = await getServerLanguage();
   const t = await getServerT();
 
-  const profile = await getPublicProfileByHandle(handle);
+  const profile = await withNeonTelemetryRouteFamily('page', () => getPublicProfileByHandle(handle));
   if (!profile) {
     notFound();
   }
@@ -65,7 +66,7 @@ export default async function PublicProfilePage({ params }: Props) {
   const { handle } = await params;
   const lang = await getServerLanguage();
 
-  const profile = await getPublicProfileByHandle(handle);
+  const profile = await withNeonTelemetryRouteFamily('page', () => getPublicProfileByHandle(handle));
   if (!profile) {
     notFound();
   }

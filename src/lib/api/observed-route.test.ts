@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { withObservedRouteHandler } from './observed-route';
 import { resetSentryDeduplicationForTests } from '@/lib/sentry-observability';
+import { getCurrentNeonTelemetryRouteFamily } from '@/lib/neon/cu-route-context';
 
 vi.mock('@sentry/nextjs', () => ({
   captureException: vi.fn(),
@@ -65,6 +66,21 @@ describe('observed route handlers', () => {
 
     expect(Sentry.captureException).not.toHaveBeenCalled();
     expect(Sentry.captureMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the static route family in async work and never derives it from the request URL', async () => {
+    const handler = withObservedRouteHandler(
+      '/api/tcg/price-history/:id',
+      'tcg',
+      async (request: Request) => {
+        void request;
+        return Response.json({ routeFamily: getCurrentNeonTelemetryRouteFamily() });
+      },
+    );
+
+    const response = await handler(new Request('https://lunidex.app/api/tcg/price-history/private-card-id'));
+
+    expect(await response.json()).toEqual({ routeFamily: 'price_history_api' });
   });
 
   it('can skip a synthetic Sentry issue for response statuses reported with the original exception', async () => {

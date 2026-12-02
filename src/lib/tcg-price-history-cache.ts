@@ -1,7 +1,7 @@
 import type { TCGCardLanguage } from '@/lib/tcg-language';
 import type { TCGPriceVariant } from '@/lib/tcg-qualified-price-history';
 import { createPublicReadCache, createSingleFlight } from '@/lib/neon/public-read-cache';
-import { recordPublicCacheEvent } from '@/lib/neon/cu-telemetry';
+import { emitPublicCacheEvent } from '@/lib/neon/public-cache-events';
 
 export type PublicPriceHistoryDays = 7 | 30 | 90;
 export interface PublicPriceHistoryPayload {
@@ -17,12 +17,12 @@ export interface PublicPriceHistoryCaptureResult {
 const priceHistoryCache = createPublicReadCache<PublicPriceHistoryPayload>({
   ttlMs: 5 * 60 * 1000,
   maxEntries: 256,
-  onEvent: (outcome) => recordPublicCacheEvent('price_history_cache', outcome),
+  onEvent: (outcome) => emitPublicCacheEvent({ family: 'price_history_cache', outcome, method: 'GET' }),
 });
 
 const priceHistoryCaptureFlight = createSingleFlight<PublicPriceHistoryCaptureResult>({
   maxInFlight: 128,
-  onEvent: (outcome) => recordPublicCacheEvent('price_history_capture_dedupe', outcome, 'POST'),
+  onEvent: (outcome) => emitPublicCacheEvent({ family: 'price_history_capture_dedupe', outcome, method: 'POST' }),
 });
 
 export function publicPriceHistoryCacheKey(

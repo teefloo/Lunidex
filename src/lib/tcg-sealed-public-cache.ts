@@ -1,6 +1,6 @@
 import type { NeonSql } from '@/lib/neon/server';
 import { createPublicReadCache } from '@/lib/neon/public-read-cache';
-import { recordPublicCacheEvent } from '@/lib/neon/cu-telemetry';
+import { emitPublicCacheEvent } from '@/lib/neon/public-cache-events';
 import type { PublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 import { getPublicSealedProduct, searchPublicSealedCatalogue } from '@/lib/tcg-sealed-server';
 
@@ -10,13 +10,13 @@ type PublicMarketCacheFilters = Pick<PublicMarketFilters,
 const catalogueCache = createPublicReadCache<Awaited<ReturnType<typeof searchPublicSealedCatalogue>>>({
   ttlMs: 5 * 60 * 1000,
   maxEntries: 128,
-  onEvent: (outcome) => recordPublicCacheEvent('sealed_catalogue_cache', outcome),
+  onEvent: (outcome) => emitPublicCacheEvent({ family: 'sealed_catalogue_cache', outcome, method: 'GET' }),
 });
 
 const productCache = createPublicReadCache<Awaited<ReturnType<typeof getPublicSealedProduct>>>({
   ttlMs: 10 * 60 * 1000,
   maxEntries: 256,
-  onEvent: (outcome) => recordPublicCacheEvent('sealed_product_cache', outcome),
+  onEvent: (outcome) => emitPublicCacheEvent({ family: 'sealed_product_cache', outcome, method: 'GET' }),
 });
 
 export function publicSealedCatalogueCacheKey(

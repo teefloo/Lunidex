@@ -48,7 +48,6 @@ lunidex.app, www.lunidex.app {
 			roll_keep_for 24h
 		}
 		format filter {
-			time_format unix_seconds_float
 			fields {
 				request>remote_ip delete
 				request>remote_port delete

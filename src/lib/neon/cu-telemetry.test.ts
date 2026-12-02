@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { emitPublicCacheEvent } from './public-cache-events';
 import {
   classifyNeonAuthPath,
+  connectPublicCacheEventsToTelemetry,
   createNeonCuTelemetry,
   type NeonTelemetryEvent,
   wrapNeonFetchForTelemetry,
 } from './cu-telemetry';
+import { getCurrentNeonTelemetryRouteFamily, withNeonTelemetryRouteFamily } from './cu-route-context';
 
 const start = Date.parse('2026-12-02T10:00:00.000Z') / 1000;
 const config = {
@@ -116,6 +119,42 @@ describe('Neon CU telemetry aggregation', () => {
     expect(serialized).not.toContain('cardId');
   });
 
+  it('adapts aggregate cache events without importing cache implementations', () => {
+    const write = vi.fn();
+    const telemetry = createNeonCuTelemetry(config, write, () => Date.parse('2026-12-02T10:00:00Z'));
+    const unsubscribe = connectPublicCacheEventsToTelemetry(telemetry, () => 'sealed_market_page');
+
+    emitPublicCacheEvent({
+      family: 'sealed_catalogue_cache',
+      outcome: 'miss',
+      method: 'GET',
+    });
+    emitPublicCacheEvent({
+      family: 'sealed_catalogue_cache',
+      outcome: 'hit',
+      method: 'GET',
+    });
+    unsubscribe();
+
+    expect(telemetry.flush()).toBe(2);
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({
+      system: 'public_cache',
+      family: 'sealed_catalogue_cache',
+      routeFamily: 'sealed_market_page',
+      method: 'GET',
+      status: 'miss',
+      count: 1,
+    }));
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({
+      system: 'public_cache',
+      family: 'sealed_catalogue_cache',
+      routeFamily: 'sealed_market_page',
+      method: 'GET',
+      status: 'hit',
+      count: 1,
+    }));
+  });
+
   it('counts actual fetch responses without retaining request URLs, bodies, or headers', async () => {
     const write = vi.fn();
     const telemetry = createNeonCuTelemetry(config, write, () => Date.parse('2026-12-02T10:00:00Z'));
@@ -186,5 +225,45 @@ describe('Neon CU telemetry aggregation', () => {
     expect(caddyfile).toContain('http_method {http.vars.lunidex_method}');
     expect(caddyfile).toContain('traffic_class {http.vars.lunidex_traffic_class}');
     expect(caddyfile).not.toMatch(/log_append\s+\S+\s+\{http\.request\.uri/);
+  });
+
+  it('associates concurrent SQL fetches with fixed route families without retaining request data', async () => {
+    const write = vi.fn();
+    const telemetry = createNeonCuTelemetry(config, write, () => Date.parse('2026-12-02T10:15:00Z'));
+    const wrappedFetch = wrapNeonFetchForTelemetry(
+      vi.fn(async () => new Response('ok', { status: 200 })) as typeof fetch,
+      telemetry,
+      () => ({ system: 'neon_sql', family: 'query_api', routeFamily: getCurrentNeonTelemetryRouteFamily() }),
+    );
+
+    await Promise.all([
+      withNeonTelemetryRouteFamily('price_history_api', async () => {
+        await Promise.resolve();
+        await wrappedFetch(new Request('https://sql.example/query?cardId=private-id', {
+          method: 'POST',
+          headers: { authorization: 'private-token' },
+          body: 'private SQL text',
+        }));
+      }),
+      withNeonTelemetryRouteFamily('sealed_market_page', async () => {
+        await Promise.resolve();
+        await wrappedFetch(new Request('https://sql.example/query?cardId=another-private-id', {
+          method: 'POST',
+          headers: { authorization: 'another-private-token' },
+          body: 'another private SQL text',
+        }));
+      }),
+    ]);
+
+    expect(telemetry.flush()).toBe(2);
+    expect(write.mock.calls.map(([aggregate]) => aggregate.routeFamily).sort()).toEqual([
+      'price_history_api',
+      'sealed_market_page',
+    ]);
+    const serialized = JSON.stringify(write.mock.calls);
+    expect(serialized).not.toContain('private-id');
+    expect(serialized).not.toContain('private-token');
+    expect(serialized).not.toContain('private SQL text');
+    expect(serialized).not.toContain('sql.example');
   });
 });

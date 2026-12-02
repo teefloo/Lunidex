@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { subscribeToPublicCacheEvents } from '@/lib/neon/public-cache-events';
 import type { NeonSql } from '@/lib/neon/server';
 import {
   getPublicSealedProductCached,
@@ -41,6 +42,8 @@ describe('public sealed read cache', () => {
   });
 
   it('avoids repeated catalogue SQL on a real cached public read', async () => {
+    const cacheEvents: Array<{ family: string; outcome: string; method: string }> = [];
+    const unsubscribe = subscribeToPublicCacheEvents((event) => cacheEvents.push(event));
     const statements: string[] = [];
     const sql = {
       query: async (query: string) => {
@@ -61,9 +64,16 @@ describe('public sealed read cache', () => {
     expect(second).toBe(first);
     expect(statementCountAfterMiss).toBeGreaterThan(1);
     expect(statements).toHaveLength(statementCountAfterMiss);
+    expect(cacheEvents).toEqual([
+      { family: 'sealed_catalogue_cache', outcome: 'miss', method: 'GET' },
+      { family: 'sealed_catalogue_cache', outcome: 'hit', method: 'GET' },
+    ]);
+    unsubscribe();
   });
 
   it('avoids duplicate public product SQL across route and page reads', async () => {
+    const cacheEvents: Array<{ family: string; outcome: string; method: string }> = [];
+    const unsubscribe = subscribeToPublicCacheEvents((event) => cacheEvents.push(event));
     const statements: string[] = [];
     const sql = {
       query: async (query: string) => {
@@ -80,5 +90,10 @@ describe('public sealed read cache', () => {
     expect(second).toBe(first);
     expect(statementCountAfterMiss).toBe(2);
     expect(statements).toHaveLength(statementCountAfterMiss);
+    expect(cacheEvents).toEqual([
+      { family: 'sealed_product_cache', outcome: 'miss', method: 'GET' },
+      { family: 'sealed_product_cache', outcome: 'hit', method: 'GET' },
+    ]);
+    unsubscribe();
   });
 });
