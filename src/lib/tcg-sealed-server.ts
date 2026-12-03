@@ -25,6 +25,7 @@ import type {
   SealedTransactionDraft,
 } from '@primedex/core/types/sealed';
 import type { NeonSql } from '@/lib/neon/server';
+import { emitPublicCacheInvalidation } from '@/lib/neon/public-cache-events';
 import { findCuratedPublicExpansionId, type PublicMarketFilters, type PublicMarketSort } from '@/lib/tcg-sealed-public-market';
 import { publicMarketReleaseDateValuesSql } from '@/lib/tcg-sealed-market-releases';
 import {
@@ -1731,6 +1732,7 @@ export async function synchronizeSealedCardmarket(sql: NeonSql, now = new Date()
         where id = ${runId}::uuid
       `,
     ]);
+    emitPublicCacheInvalidation('sealed_public_market');
     await ensurePersistedSealedGuideBasket(sql, data.priceSourceAt);
     return { ...details, runId };
   } catch (error) {

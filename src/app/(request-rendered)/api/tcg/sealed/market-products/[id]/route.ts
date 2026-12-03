@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import { getNeonClient } from '@/lib/neon/server';
 import { ipKey, rateLimit } from '@/lib/rate-limit';
-import { getPublicSealedProduct } from '@/lib/tcg-sealed-server';
+import { getPublicSealedProductCached } from '@/lib/tcg-sealed-public-cache';
 import { sealedErrorResponse, unavailableResponse } from '@/lib/tcg-sealed-route';
 
 const CACHE = { 'Cache-Control': 'public, max-age=0, s-maxage=3600, stale-while-revalidate=21600' };
@@ -19,7 +19,7 @@ async function getMarketProduct(request: NextRequest, context: { params: Promise
     return NextResponse.json({ error: 'Too many product requests.' }, { status: 429, headers: NO_STORE });
   }
   try {
-    return NextResponse.json(await getPublicSealedProduct(sql, Number(rawId)), { headers: CACHE });
+    return NextResponse.json(await getPublicSealedProductCached(sql, Number(rawId)), { headers: CACHE });
   } catch (error) {
     return sealedErrorResponse(error);
   }
