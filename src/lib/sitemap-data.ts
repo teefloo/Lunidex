@@ -195,6 +195,53 @@ const getValidatedIndexableSets = unstable_cache(
   { revalidate: SITEMAP_REVALIDATE_SECONDS },
 );
 
+const getSealedProductSitemapIdsCached = unstable_cache(
+  async (): Promise<number[]> => {
+    const sql = getNeonClient();
+    if (!sql) throw new Error('Public sealed product sitemap requires the catalogue data service.');
+
+    const rows = await sql.query(`
+      select cardmarket_product_id
+      from public.tcg_sealed_products
+      where active = true and category_id = any($1::int[])
+      order by cardmarket_product_id asc
+    `, [[...SEALED_PRODUCT_CATEGORY_IDS]]) as unknown as Array<{ cardmarket_product_id: number | string }>;
+    const ids = rows.map((row) => Number(row.cardmarket_product_id));
+    if (ids.some((id) => !Number.isSafeInteger(id) || id < 1)) {
+      throw new Error('Neon returned an invalid cardmarket product id for the public sitemap.');
+    }
+    return [...new Set(ids)];
+  },
+  ['lunidex:sitemap:sealed-product-ids:v1'],
+  { revalidate: SITEMAP_REVALIDATE_SECONDS },
+);
+
+const hasSealedProductSitemapDataCached = unstable_cache(
+  async (): Promise<boolean> => {
+    const sql = getNeonClient();
+    if (!sql) throw new Error('Public sealed product sitemap requires the catalogue data service.');
+
+    const rows = await sql.query(`
+      select cardmarket_product_id
+      from public.tcg_sealed_products
+      where active = true and category_id = any($1::int[])
+      order by cardmarket_product_id asc
+      limit 1
+    `, [[...SEALED_PRODUCT_CATEGORY_IDS]]) as unknown as Array<{ cardmarket_product_id: number | string }>;
+    return rows.length > 0;
+  },
+  ['lunidex:sitemap:sealed-product-availability:v1'],
+  { revalidate: SITEMAP_REVALIDATE_SECONDS },
+);
+
+export async function getSealedProductSitemapProductIds(): Promise<number[]> {
+  return getSealedProductSitemapIdsCached();
+}
+
+export async function hasSealedProductSitemapData(): Promise<boolean> {
+  return hasSealedProductSitemapDataCached();
+}
+
 export async function getSitemapEntries(
   family: SitemapFamily,
   language: SupportedLanguage = 'en',
@@ -223,15 +270,7 @@ export async function getSitemapEntries(
       entries = buildTcgCardSitemapEntries(await getCompleteTcgCardIdsCached(), language);
       break;
     case 'sealed-products': {
-      const sql = getNeonClient();
-      if (!sql) throw new Error('Public sealed product sitemap requires the catalogue data service.');
-      const rows = await sql.query(`
-        select cardmarket_product_id
-        from public.tcg_sealed_products
-        where active = true and category_id = any($1::int[])
-        order by cardmarket_product_id asc
-      `, [[...SEALED_PRODUCT_CATEGORY_IDS]]) as unknown as Array<{ cardmarket_product_id: number | string }>;
-      entries = buildSealedProductSitemapEntries(rows.map((row) => Number(row.cardmarket_product_id)), language);
+      entries = buildSealedProductSitemapEntries(await getSealedProductSitemapProductIds(), language);
       break;
     }
     case 'moves':
@@ -244,6 +283,8 @@ export async function getSitemapEntries(
       entries = buildItemsSitemapEntries(await getValidatedItemNames(), language);
       break;
   }
+
+  if (family === 'sealed-products' && entries.length === 0) return [];
 
   assertSitemapIntegrity(entries, family);
   if (family === 'tcg-cards') return splitSitemapEntries(entries, TCG_CARD_SITEMAP_CHUNKS)[chunk - 1] ?? [];

@@ -15,7 +15,9 @@ const runId = randomUUID().slice(0, 8);
 const legacyCardId = `legacy-summary-${runId}-1`;
 const legacySetId = `legacy-summary-${runId}`;
 const legacySummaryName = `Legacy Summary Sentinel ${runId}`;
+const persistentCardId = `restart-cache-${runId}`;
 let recoveryGetRequests = 0;
+let persistentCardShouldFail = false;
 
 const cardFor = (id) => ({
   id,
@@ -73,6 +75,18 @@ const upstream = createServer((request, response) => {
   const language = url.pathname.split('/').filter(Boolean).at(-3);
   calls.push(`${request.method} ${language}/${id}`);
 
+  if (id === persistentCardId && url.pathname.includes('/cards/')) {
+    if (request.method === 'HEAD') {
+      response.writeHead(200, { 'content-type': 'application/json' }).end();
+      return;
+    }
+    if (persistentCardShouldFail) {
+      response.writeHead(503).end();
+      return;
+    }
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(cardFor(id)));
+    return;
+  }
   if (id === legacyCardId && url.pathname.includes('/cards/')) {
     response.writeHead(503).end();
     return;
@@ -173,12 +187,9 @@ globalThis.fetch = (input, init) => {
 
 let serverProcess;
 let serverOutput = '';
-try {
-  await new Promise((resolveListen, rejectListen) => {
-    upstream.once('error', rejectListen);
-    upstream.listen(upstreamPort, '127.0.0.1', resolveListen);
-  });
 
+async function startStandaloneServer() {
+  assert.equal(serverProcess, undefined, 'Standalone server should be stopped before it is restarted');
   serverProcess = spawn(process.execPath, [standaloneServerPath], {
     cwd: process.cwd(),
     env: {
@@ -190,14 +201,15 @@ try {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  serverProcess.stdout.on('data', (chunk) => { serverOutput = (serverOutput + chunk.toString()).slice(-8000); });
-  serverProcess.stderr.on('data', (chunk) => { serverOutput = (serverOutput + chunk.toString()).slice(-8000); });
+  const activeProcess = serverProcess;
+  activeProcess.stdout.on('data', (chunk) => { serverOutput = (serverOutput + chunk.toString()).slice(-8000); });
+  activeProcess.stderr.on('data', (chunk) => { serverOutput = (serverOutput + chunk.toString()).slice(-8000); });
 
   let ready = false;
   const startupDeadline = Date.now() + 30_000;
-  while (Date.now() < startupDeadline && serverProcess.exitCode === null) {
+  while (Date.now() < startupDeadline && activeProcess.exitCode === null) {
     try {
-      const response = await fetch(`${origin}/robots.txt`);
+      const response = await fetch(`${origin}/robots.txt`, { signal: AbortSignal.timeout(2_000) });
       if (response.ok) {
         ready = true;
         break;
@@ -207,6 +219,29 @@ try {
     }
   }
   assert(ready, `Standalone server did not start. Output:\n${serverOutput}`);
+}
+
+async function stopStandaloneServer() {
+  if (!serverProcess || serverProcess.exitCode !== null) {
+    serverProcess = undefined;
+    return;
+  }
+  const activeProcess = serverProcess;
+  activeProcess.kill('SIGTERM');
+  await new Promise((resolveExit) => {
+    const timeout = setTimeout(() => { activeProcess.kill('SIGKILL'); resolveExit(); }, 2_000);
+    activeProcess.once('exit', () => { clearTimeout(timeout); resolveExit(); });
+  });
+  serverProcess = undefined;
+}
+
+try {
+  await new Promise((resolveListen, rejectListen) => {
+    upstream.once('error', rejectListen);
+    upstream.listen(upstreamPort, '127.0.0.1', resolveListen);
+  });
+
+  await startStandaloneServer();
 
   const userAgents = [
     ['browser', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36'],
@@ -299,17 +334,27 @@ try {
   assert.equal(strictPage.status, 500, 'Public detail page should fail with 5xx instead of using the interactive summary');
   assert.doesNotMatch(await strictPage.text(), new RegExp(legacySummaryName));
   console.log('Googlebot: cached interactive summary is rejected by public page -> 500');
+
+  const persistentPageUrl = `${origin}/en/tcg/cards/${persistentCardId}`;
+  const persistentPageHeaders = { accept: 'text/html', 'user-agent': userAgents[1][1] };
+  const warmedPage = await fetch(persistentPageUrl, { headers: persistentPageHeaders });
+  assert.equal(warmedPage.status, 200);
+  assert.match(await warmedPage.text(), /Smoke Test Card/);
+  assert.equal(calls.filter((call) => call === `GET en/${persistentCardId}`).length, 1);
+
+  await stopStandaloneServer();
+  persistentCardShouldFail = true;
+  await startStandaloneServer();
+  const restartedPage = await fetch(persistentPageUrl, { headers: persistentPageHeaders });
+  assert.equal(restartedPage.status, 200, 'A complete validated card cache should survive a server restart');
+  assert.match(await restartedPage.text(), /Smoke Test Card/);
+  assert.equal(calls.filter((call) => call === `GET en/${persistentCardId}`).length, 1, 'The restart fallback should not refetch the failed TCGdex card');
+  console.log('Googlebot: validated card detail survives standalone restart with TCGdex unavailable -> 200');
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
 } finally {
-  if (serverProcess && serverProcess.exitCode === null) {
-    serverProcess.kill('SIGTERM');
-    await new Promise((resolveExit) => {
-      const timeout = setTimeout(() => { serverProcess.kill('SIGKILL'); resolveExit(); }, 2_000);
-      serverProcess.once('exit', () => { clearTimeout(timeout); resolveExit(); });
-    });
-  }
+  await stopStandaloneServer();
   await new Promise((resolveClose) => upstream.close(resolveClose));
   await rm(tempDir, { recursive: true, force: true });
 }

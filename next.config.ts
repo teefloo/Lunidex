@@ -455,18 +455,6 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // Keep the sitemap index in sync with the six-hour child sitemap
-        // refresh window. The specialized /sitemaps/*.xml routes set their
-        // own cache headers and are intentionally not matched here.
-        source: '/sitemap\\.xml',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=21600, max-age=0, stale-while-revalidate=86400',
-          },
-        ],
-      },
-      {
         // Cache robots and AI discovery files
         source: '/(robots\\.txt|llms\\.txt|llms-full\\.txt|ai\\.txt)',
         headers: [

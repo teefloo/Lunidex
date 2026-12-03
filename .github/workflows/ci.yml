@@ -9,6 +9,8 @@ on:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -59,6 +61,9 @@ jobs:
       - run: npm run seo:check
 
       - run: npm run build
+
+      - name: Smoke-test TCG card Soft 404 behavior
+        run: node scripts/test-tcg-card-page-response.mjs
 
       - run: node scripts/ci/smoke-standalone.mjs
 
