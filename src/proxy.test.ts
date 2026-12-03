@@ -53,6 +53,33 @@ describe('public localized proxy responses', () => {
     expect(response.headers.get('x-middleware-request-x-primedex-lang')).toBe('en');
   });
 
+  it.each([429, 503])('does not probe English after a transient localized card %i response', async (status) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status }));
+    const response = await proxy(new NextRequest(`https://lunidex.test/en/tcg/cards/lxd-probe-transient-${status}?tcgLang=fr`, {
+      headers: { accept: 'text/html' },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `https://api.tcgdex.net/v2/fr/cards/lxd-probe-transient-${status}`,
+    ]);
+  });
+
+  it('checks English after a confirmed localized card 404', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+    const response = await proxy(new NextRequest('https://lunidex.test/en/tcg/cards/lxd-probe-localized-404?tcgLang=fr', {
+      headers: { accept: 'text/html' },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.tcgdex.net/v2/fr/cards/lxd-probe-localized-404',
+      'https://api.tcgdex.net/v2/en/cards/lxd-probe-localized-404',
+    ]);
+  });
+
   it('routes card HEAD requests without Accept through the dynamic detail route', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
     const response = await proxy(new NextRequest('https://lunidex.test/en/tcg/cards/lxd-oom-card-head', {

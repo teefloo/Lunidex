@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
-import { getTCGCardCached } from '@/lib/api/server-cache';
+import { getTCGCardPageDetailCached } from '@/lib/api/server-cache';
 import { SITE_URL } from '@/lib/site';
 import { TCGCardDetailRoute } from '@/components/tcg/TCGCardDetailRoute';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
@@ -160,4 +160,4 @@ export default async function TCGCardPage({ params, searchParams }: PageProps) {
   );
 }
 
-const getPageCard = cache(getTCGCardCached);
+const getPageCard = cache(getTCGCardPageDetailCached);

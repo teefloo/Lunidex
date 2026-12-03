@@ -146,6 +146,147 @@ describe('TCG cancellation and shared requests', () => {
     expect(mocks.get.mock.calls.map(([path]) => path)).toEqual(['/fr/cards/base1-4']);
     expect(mocks.setCachedData).not.toHaveBeenCalled();
   });
+  it('returns a validated full detail for public card pages', async () => {
+    mocks.get.mockResolvedValue({ data: {
+      id: 'base1-4', localId: '4', name: 'Charizard', category: 'Pokemon', hp: 120,
+      set: { id: 'base1', name: 'Base Set' },
+    } });
+    const { getTCGCardForPage } = await import('./tcg');
+
+    await expect(getTCGCardForPage('base1-4', 'en')).resolves.toMatchObject({
+      id: 'base1-4', name: 'Charizard', category: 'Pokemon', set: { id: 'base1', name: 'Base Set' },
+    });
+    expect(mocks.get).toHaveBeenCalledOnce();
+    expect(mocks.get).toHaveBeenCalledWith('/en/cards/base1-4', expect.objectContaining({ 'axios-retry': { retries: 0 } }));
+  });
+  it('accepts a complete detail when the optional category field is absent', async () => {
+    mocks.get.mockResolvedValue({ data: {
+      id: 'base1-70', localId: '70', name: 'Clefairy',
+      set: { id: 'base1', name: 'Base Set' },
+    } });
+    const { getTCGCardForPage } = await import('./tcg');
+
+    const card = await getTCGCardForPage('base1-70', 'en');
+    expect(card).toMatchObject({ id: 'base1-70', localId: '70', name: 'Clefairy', set: { id: 'base1' } });
+    expect(card?.category).toBeUndefined();
+  });
+  it('accepts the real-shaped Spanish swsh5-44 detail category', async () => {
+    mocks.get.mockResolvedValue({ data: {
+      id: 'swsh5-44', localId: '44', name: 'Electabuzz', category: 'Pokémon',
+      set: { id: 'swsh5', name: 'Estilos de Combate' },
+    } });
+    const { getTCGCardForPage } = await import('./tcg');
+
+    await expect(getTCGCardForPage('swsh5-44', 'es')).resolves.toMatchObject({
+      id: 'swsh5-44', name: 'Electabuzz', category: 'Pokemon', set: { id: 'swsh5' },
+    });
+  });
+  it.each([
+    ['es', 'Pokémon', 'Pokemon'],
+    ['fr', 'Dresseur', 'Trainer'],
+    ['fr', 'Énergie', 'Energy'],
+    ['it', 'Allenatore', 'Allenatore'],
+  ])('accepts localized full-detail category %s', async (language, sourceCategory, expectedCategory) => {
+    mocks.get.mockResolvedValue({ data: {
+      id: 'base1-4', localId: '4', name: 'Localized card', category: sourceCategory,
+      set: { id: 'base1', name: 'Localized set' },
+    } });
+    const { getTCGCardForPage } = await import('./tcg');
+
+    await expect(getTCGCardForPage('base1-4', language)).resolves.toMatchObject({ category: expectedCategory });
+  });
+  it('shares one in-flight detail failure between page and metadata consumers', async () => {
+    const unavailable = Object.assign(new Error('TCGdex unavailable'), { response: { status: 503 } });
+    mocks.get.mockRejectedValue(unavailable);
+    const { getTCGCardForPage } = await import('./tcg');
+
+    const page = getTCGCardForPage('base1-4', 'en');
+    const metadata = getTCGCardForPage('base1-4', 'en');
+    await expect(page).rejects.toBe(unavailable);
+    await expect(metadata).rejects.toBe(unavailable);
+    expect(mocks.get).toHaveBeenCalledOnce();
+  });
+  it('allows the same card URL to recover after the short transient-failure cooldown', async () => {
+    vi.useFakeTimers();
+    const unavailable = Object.assign(new Error('TCGdex unavailable'), { response: { status: 503 } });
+    mocks.get.mockRejectedValueOnce(unavailable).mockResolvedValue({ data: {
+      id: 'base1-4', localId: '4', name: 'Charizard', category: 'Pokemon',
+      set: { id: 'base1', name: 'Base Set' },
+    } });
+    const { getTCGCardForPage } = await import('./tcg');
+
+    await expect(getTCGCardForPage('base1-4', 'en')).rejects.toBe(unavailable);
+    await expect(getTCGCardForPage('base1-4', 'en')).rejects.toBe(unavailable);
+    expect(mocks.get).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(501);
+    await expect(getTCGCardForPage('base1-4', 'en')).resolves.toMatchObject({ name: 'Charizard' });
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+  });
+  it('serves a prior validated detail on a temporary failure but never a set summary', async () => {
+    const detailed = {
+      id: 'base1-4', localId: '4', name: 'Charizard', category: 'Pokemon' as const,
+      set: { id: 'base1', name: 'Base Set' },
+    };
+    mocks.getCachedData.mockImplementation((_key: string, allowExpired?: boolean) => Promise.resolve(allowExpired ? detailed : null));
+    mocks.get.mockRejectedValue(Object.assign(new Error('TCGdex unavailable'), { response: { status: 503 } }));
+    const { getTCGCardForPage } = await import('./tcg');
+    await expect(getTCGCardForPage('base1-4', 'en')).resolves.toMatchObject({ name: 'Charizard', category: 'Pokemon' });
+    expect(mocks.get).toHaveBeenCalledOnce();
+    expect(mocks.getCachedData.mock.calls.map(([key, allowExpired]) => [key, allowExpired ?? false])).toEqual([
+      ['tcg-card-page-detail-v1-base1-4-en', false],
+      ['tcg-card-page-detail-v1-base1-4-en', true],
+    ]);
+  });
+  it('rejects a stale summary without the nested set detail object', async () => {
+    const summary = { id: 'base1-4', localId: '4', name: 'Charizard' };
+    const unavailable = Object.assign(new Error('TCGdex unavailable'), { response: { status: 503 } });
+    mocks.getCachedData.mockImplementation((_key: string, allowExpired?: boolean) => Promise.resolve(allowExpired ? summary : null));
+    mocks.get.mockRejectedValue(unavailable);
+    const { getTCGCardForPage } = await import('./tcg');
+
+    await expect(getTCGCardForPage('base1-4', 'en')).rejects.toBe(unavailable);
+    expect(mocks.get).toHaveBeenCalledOnce();
+  });
+  it.each([429, 503])('does not use an interactive set summary or retry a public page %i failure', async (status) => {
+    const unavailable = Object.assign(new Error('TCGdex unavailable'), { response: { status } });
+    mocks.get.mockImplementation((path: string) => {
+      if (path === '/en/sets/base1') {
+        return Promise.resolve({
+          data: { id: 'base1', name: 'Base Set', cards: [{ id: 'base1-4', localId: '4', name: 'Charizard' }] },
+        });
+      }
+      return Promise.reject(unavailable);
+    });
+    const { getTCGCard, getTCGCardForPage } = await import('./tcg');
+
+    await expect(getTCGCard('base1-4', 'en')).resolves.toMatchObject({ id: 'base1-4', name: 'Charizard' });
+    await expect(getTCGCardForPage('base1-4', 'en')).rejects.toBe(unavailable);
+    expect(mocks.get.mock.calls.map(([path]) => path)).toEqual([
+      '/en/cards/base1-4', '/en/sets/base1', '/en/cards/base1-4',
+    ]);
+    expect(mocks.get.mock.calls[2]?.[1]).toMatchObject({ 'axios-retry': { retries: 0 } });
+  });
+  it('falls back to English details only after a confirmed localized 404', async () => {
+    mocks.get.mockImplementation((path: string) => path.startsWith('/fr/')
+      ? Promise.reject(Object.assign(new Error('Not published in French'), { response: { status: 404 } }))
+      : Promise.resolve({ data: {
+          id: 'base1-4', localId: '4', name: 'Charizard', category: 'Pokemon',
+          set: { id: 'base1', name: 'Base Set' },
+        } }));
+    const { getTCGCardForPage } = await import('./tcg');
+
+    await expect(getTCGCardForPage('base1-4', 'fr')).resolves.toMatchObject({ name: 'Charizard' });
+    expect(mocks.get.mock.calls.map(([path]) => path)).toEqual(['/fr/cards/base1-4', '/en/cards/base1-4']);
+  });
+  it('returns null for a confirmed English 404, even with a cached detail', async () => {
+    const card = { id: 'base1-4', localId: '4', name: 'Charizard', category: 'Pokemon' as const, set: { id: 'base1', name: 'Base Set' } };
+    mocks.get.mockResolvedValueOnce({ data: card }).mockRejectedValueOnce(Object.assign(new Error('Missing card'), { response: { status: 404 } }));
+    const { getTCGCardForPage } = await import('./tcg');
+
+    await getTCGCardForPage('base1-4', 'en');
+    await expect(getTCGCardForPage('base1-4', 'en')).resolves.toBeNull();
+    expect(mocks.getCachedData).not.toHaveBeenCalledWith(expect.any(String), true);
+  });
   it('retains searchable card summaries when optional visual metadata is unavailable', async () => {
     mocks.get.mockImplementation((path: string) => {
       if (path.startsWith('/fr/cards?')) return Promise.resolve({ data: [{ id: 'base1-4', localId: '4', name: 'Dracaufeu' }] });
