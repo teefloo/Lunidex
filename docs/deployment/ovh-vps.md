@@ -10,7 +10,7 @@ Ce guide décrit les environnements Lunidex hébergés sur le VPS OVHcloud : la 
 - La rotation journald est configurée avec un plafond de 250 Mio.
 - Le compte `lunidex-deploy` est créé et verrouillé, appartient au groupe `docker`, et `/opt/lunidex` héberge les fichiers de préproduction. La clé dédiée de GitHub Actions est installée et stockée dans l'environnement GitHub `ovh-preproduction`; ses variables d'hôte, d'utilisateur et de `known_hosts` sont configurées.
 - La préproduction a utilisé l'image immuable `7efeb008b5b6f4c54db9d0887c8e64753ba15fa0`; cette instance n'est pas maintenue en fonctionnement permanent afin de préserver les ressources du VPS. La production utilise une image distincte déployée par le workflow protégé; son conteneur et Caddy sont actifs, Caddy sert HTTPS sur les domaines principaux et le healthcheck `/api/healthz` est validé. Le fichier d'environnement d'exécution existe sur le VPS; aucune valeur secrète n'est enregistrée dans ce guide ou dans Git.
-- Les unités systemd cron sont préparées, mais les deux timers de production restent désactivés jusqu’à une validation opérationnelle distincte; aucun rattrapage automatique ne doit déclencher des traitements non contrôlés.
+- Le timer de production `tcg-sealed-sync` est activé quotidiennement à `04:47 UTC`; `metrics-retention` et les timers de préproduction restent désactivés. Avec `Persistent=false`, une échéance manquée n'est pas rattrapée au redémarrage.
 - La branche Neon `ovh-preproduction`, enfant de `main`, est active avec Neon Auth. L'application utilise un rôle runtime dédié à cette branche isolée; les secrets et données de production Neon ne sont pas utilisés en préproduction.
 - Le DNS est géré par Namecheap (`dns1.registrar-servers.com` et `dns2.registrar-servers.com`). L'enregistrement A `vps-test.lunidex.app → 51.255.40.19` a été créé et sa résolution a été confirmée via Namecheap, `8.8.8.8` et `1.1.1.1`. Les enregistrements A de `lunidex.app` et `www.lunidex.app` pointent désormais vers le VPS OVHcloud.
 - Le workflow GitHub Actions de déploiement par push sur `codex/ovh-vps-migration` a réussi (run `44129652554`), y compris `npm ci`, ESLint, TypeScript, 970 tests Vitest, SEO, build Next.js, contrôle du package core, publication de l'image, HTTPS et healthcheck.
@@ -110,49 +110,42 @@ Le healthcheck `/api/healthz` ne vérifie que la disponibilité du processus; il
 
 ## Tâches planifiées
 
-Les unités dans `deploy/systemd/` conservent les horaires UTC : métriques/rétention à `04:17`, synchronisation TCG scellé à `04:47`. Elles sont déjà installées sur le VPS, mais les deux timers restent désactivés. Le service est un `oneshot`, a un délai maximum de 10 minutes, attend au plus 5 minutes le verrou commun `flock`, et appelle les routes avec un bearer secret lu dans l'environnement du conteneur. Les logs vont dans journald; les secrets et corps complets de réponse ne sont pas écrits.
+Les unités de production source sont dans `deploy/systemd-production/`. État vérifié le 2 décembre 2026 après le workflow protégé [46943123814](https://github.com/teefloo/Lunidex/actions/runs/46943123814) : le timer `lunidex-production-cron@tcg-sealed-sync.timer` est activé et actif quotidiennement à `04:47 UTC`; `metrics-retention` et les timers de préproduction restent désactivés. Le workflow a utilisé le wrapper root-owned dédié, sans lancer le service ni la synchronisation.
 
-Les commandes d'installation déjà exécutées sont conservées ici pour référence :
+Les timers utilisent `Persistent=false`. La synchronisation Scellé manquée pendant un arrêt ou un redémarrage du VPS n'est donc pas rattrapée au démarrage. Le service `oneshot` a un délai maximum de 10 minutes, attend au plus 5 minutes le verrou commun `flock`, et appelle la route avec un bearer secret lu dans l'environnement du conteneur. Les logs vont dans journald; les secrets et les corps complets des réponses ne sont pas écrits.
 
-```bash
-sudo install -m 0755 scripts/deployment/run-cron.sh /usr/local/bin/lunidex-cron
-sudo install -m 0644 deploy/systemd/lunidex-cron@.service /etc/systemd/system/
-sudo install -m 0644 deploy/systemd/lunidex-cron@metrics-retention.timer /etc/systemd/system/
-sudo install -m 0644 deploy/systemd/lunidex-cron@tcg-sealed-sync.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-```
+Les déploiements et rollbacks Docker changent l'image et le conteneur de l'application; `deploy-production.sh` et `rollback-production.sh` ne modifient pas l'état activé des unités systemd. Le timer reste donc planifié lors d'un redéploiement ou d'un redémarrage du VPS, selon `Persistent=false`.
 
-Le script d'activation exige une sélection explicite et un marqueur d'autorisation par tâche. `ENABLE_PRODUCTION_CRONS` reste le jeton de confirmation CLI historique; le fichier global `/opt/lunidex-production/ENABLE_PRODUCTION_CRONS` n'accorde plus aucune autorisation et est supprimé par les procédures. `run-production-cron.sh` exige à chaque invocation `LEGACY_SCHEDULES_DISABLED` et le fichier `/opt/lunidex-production/cron-enabled/<job>` correspondant. Un marqueur global seul ne permet donc pas d'exécuter un cron.
-
-Avant activation, vérifier les secrets et la base Neon `main`, l'absence de timers de préproduction actifs et tout autre scheduler susceptible d'appeler les mêmes routes. Le script conserve ces préconditions, exécute `healthcheck-production.sh`, puis installe les unités et active seulement les jobs choisis. Il refuse une sélection vide, inconnue ou dupliquée.
-
-Activation sélective (exemple pour le TCG scellé uniquement) :
+Vérifications en lecture seule :
 
 ```bash
-sudo bash /opt/lunidex-production/scripts/deployment/enable-production-crons.sh ENABLE_PRODUCTION_CRONS tcg-sealed-sync
+systemctl is-enabled 'lunidex-production-cron@tcg-sealed-sync.timer'
+systemctl is-active 'lunidex-production-cron@tcg-sealed-sync.timer'
+systemctl list-timers --all 'lunidex-production-cron@*' --no-pager
+systemctl show 'lunidex-production-cron@tcg-sealed-sync.timer' -p Persistent -p NextElapseUSecRealtime
 ```
 
-L'activation est idempotente. En cas d'échec partiel, le script rétablit l'état antérieur des marqueurs et des timers sélectionnés; il conserve ceux qui étaient déjà autorisés/actifs avant la commande. Il supprime le marqueur global historique avant de démarrer les timers afin qu'un retour vers l'ancien runner échoue fermé.
+La première exécution naturelle est prévue le 3 décembre 2026 à `04:47 UTC` et reste à valider; ne démarre pas le service manuellement. Après 05:02 UTC, utilise l'option dédiée `inspect_first_natural_tcg_sync` du workflow `Audit OVH VPS resources` et sa confirmation exacte `VERIFY_TCG_SEALED_SYNC_NATURAL_RUN`. Le job lit uniquement les propriétés systemd et le journal depuis l'échéance, et ne rend que le statut HTTP, la durée et les compteurs numériques; les données absentes produisent `INCOMPLETE`/un échec, jamais une réussite. Il est owner-only, limité à la branche de mesure ou `master`, et utilise l'environnement `ovh-production`. Si GitHub n'affiche pas l'input lors d'un dispatch de la branche de mesure, ne démarre pas le service manuellement; le contrôle doit attendre que le workflow soit disponible sur la branche par défaut ou qu'une voie read-only soit fournie.
 
-Désactiver une tâche précise, sans toucher à l'autre :
+L'installation initiale et l'activation utilisent le wrapper `lunidex-enable-production-tcg-sealed-sync` root-owned et son autorisation sudo limitée, décrits dans [`enable-production-tcg-sealed-sync.md`](../operations/enable-production-tcg-sealed-sync.md). Ne réutilise pas les scripts génériques historiques `enable-production-crons.sh` ou `disable-production-crons.sh` et ne modifie pas les unités ou sudoers hors de cette procédure.
+
+Contrôle en lecture seule de l'état attendu : seul le timer de synchronisation Scellé doit être activé; `metrics-retention` et les timers de préproduction doivent rester désactivés. `Persistent=false` signifie qu'une échéance manquée ne sera pas rattrapée au redémarrage.
 
 ```bash
-sudo bash /opt/lunidex-production/scripts/deployment/disable-production-crons.sh tcg-sealed-sync
+systemctl is-enabled 'lunidex-production-cron@tcg-sealed-sync.timer'
+systemctl is-active 'lunidex-production-cron@tcg-sealed-sync.timer'
+systemctl show 'lunidex-production-cron@tcg-sealed-sync.timer' -p Persistent -p NextElapseUSecRealtime
+systemctl is-enabled 'lunidex-production-cron@metrics-retention.timer' 2>/dev/null || true
+systemctl is-active 'lunidex-production-cron@metrics-retention.timer' 2>/dev/null || true
+systemctl is-enabled 'lunidex-cron@tcg-sealed-sync.timer' 2>/dev/null || true
+systemctl is-active 'lunidex-cron@tcg-sealed-sync.timer' 2>/dev/null || true
+systemctl is-enabled 'lunidex-cron@metrics-retention.timer' 2>/dev/null || true
+systemctl is-active 'lunidex-cron@metrics-retention.timer' 2>/dev/null || true
+systemctl list-timers --all 'lunidex-production-cron@*' 'lunidex-cron@*' --no-pager
+systemctl show 'lunidex-production-cron@tcg-sealed-sync.timer' -p Persistent
 ```
 
-La désactivation retire d'abord l'autorisation, puis arrête et désactive le timer. Elle peut être répétée sans effet supplémentaire. Sans nom de tâche, le script désactive les deux crons. Pour un rollback immédiat du dispositif, désactiver toutes les tâches puis redéployer la révision applicative précédente via la procédure de rollback autorisée; l'ancien marqueur global ne doit jamais être recréé.
-
-Les unités conservent leurs échéances UTC et `Persistent=false`, ce qui interdit le rattrapage d'une échéance manquée après redémarrage. Le verrou `flock` reste partagé entre les tâches, évitant les exécutions concurrentes. L'activation d'un timer ne constitue pas une preuve d'exécution réussie : confirmer le premier résultat naturel dans journald avant de déclarer la tâche opérationnelle.
-
-Contrôler les unités avec :
-
-```bash
-systemctl list-timers 'lunidex-production-cron@*'
-journalctl -u 'lunidex-production-cron@metrics-retention.service' --since today
-journalctl -u 'lunidex-production-cron@tcg-sealed-sync.service' --since today
-```
-
-Ne déclenchez pas ces services manuellement en production. Une validation fonctionnelle manuelle n'est permise que sur une branche Neon isolée; en production, inspectez la prochaine échéance avec `systemctl list-timers 'lunidex-production-cron@*'` puis vérifiez journald après l'exécution naturelle.
+Avant la première échéance, l'absence d'une entrée journald signifie seulement que la synchronisation n'a pas encore eu lieu, pas qu'elle a réussi. Après l'exécution naturelle, inspecte journald pour confirmer statut, durée et compteurs de produits. Ne déclenche jamais le service manuellement en production.
 
 ## Logs, surveillance et limites du VPS
 
@@ -181,7 +174,7 @@ Tester la restauration périodiquement sur un volume distinct et un nom préprod
 
 Pour toute modification DNS future, inventorier les enregistrements A/AAAA, `www`, MX et TXT et préserver les enregistrements de messagerie et les sous-domaines tiers. Les domaines principaux servent maintenant depuis OVH avec HTTPS public. Vérifier après un changement les sessions Neon, langues, SEO, PWA, e-mails, notifications, permissions et les ressources du VPS.
 
-Le retour applicatif s’effectue en gardant les DNS sur OVH et en restaurant la dernière image OVH connue comme saine avec `rollback-production.sh`. Vérifier ensuite le healthcheck, les sessions Neon et Caddy. Le changement DNS vers un ancien fournisseur ne constitue pas un rollback opérationnel. Les timers cron restent séparément désactivés pendant le diagnostic.
+Le retour applicatif s’effectue en gardant les DNS sur OVH et en restaurant la dernière image OVH connue comme saine avec `rollback-production.sh`. Vérifier ensuite le healthcheck, les sessions Neon et Caddy. Le changement DNS vers un ancien fournisseur ne constitue pas un rollback opérationnel. Un déploiement ou rollback Docker ne change pas l'état des unités systemd : `tcg-sealed-sync` reste planifié sauf désactivation séparée; `metrics-retention` et les timers de préproduction restent désactivés.
 
 ## Accès Codex/Hermes
 

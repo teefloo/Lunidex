@@ -1,5 +1,6 @@
 import { renderSitemapIndex, sitemapIndexUrls } from '@/lib/sitemap';
 import { getNeonClient, isNeonConfiguredServer } from '@/lib/neon/server';
+import { withNeonTelemetryRouteFamily } from '@/lib/neon/cu-route-context';
 import { SEALED_PRODUCT_CATEGORY_IDS } from '@primedex/core/types/sealed';
 
 export const revalidate = 21600;
@@ -26,7 +27,7 @@ async function hasSealedProductSitemapData(): Promise<boolean> {
 }
 
 export async function GET(): Promise<Response> {
-  const includeSealedProducts = await hasSealedProductSitemapData();
+  const includeSealedProducts = await withNeonTelemetryRouteFamily('sitemap_index', hasSealedProductSitemapData);
   const urls = sitemapIndexUrls().filter((url) => includeSealedProducts || !url.includes('/sitemaps/sealed-products'));
   return new Response(renderSitemapIndex(urls), {
     headers: {

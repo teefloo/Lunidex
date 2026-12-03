@@ -13,6 +13,93 @@
 }
 
 lunidex.app, www.lunidex.app {
+	# BEGIN LUNIDEX CU TELEMETRY
+	@cuTelemetryInactive expression `{env.LUNIDEX_CU_TELEMETRY_ENABLED} != "true" || int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) > int({time.now.unix}) || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) <= int({time.now.unix}) || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) - int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) < 86400 || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) - int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) > 172800`
+	map {http.request.uri.path} {lunidex_route_family} {
+		/ home_page
+		~^/(en|fr|es|de|it|ja|ko|zh)/?$ home_page
+		~^/u/[^/]+$ public_profile_page
+		~^/(en|fr|es|de|it|ja|ko|zh)/u/[^/]+$ public_profile_page
+		/sitemap.xml sitemap_index
+		~^/sitemaps/[^/]+$ sitemap_file
+		/api/account account_api
+		/api/account/api-keys account_api
+		~^/api/account/api-keys/[^/]+$ account_api
+		/api/account/export account_api
+		/api/profile profile_api
+		/api/friends friends_api
+		/api/battle/room battle_room_api
+		/api/quiz/attempt quiz_api
+		/api/quiz/leaderboard quiz_api
+		/api/user-state user_state_api
+		/api/tcg/price-alerts price_alerts_api
+		~^/api/tcg/custom-collections/[^/]+/share$ collection_share_api
+		~^/api/tcg/showcase/[^/]+$ showcase_api
+		/api/push/send push_api
+		/api/push/subscription push_api
+		/api/analytics/product analytics_api
+		/api/cron/tcg-sealed-sync cron_tcg_sync_api
+		/api/cron/metrics-retention cron_metrics_retention_api
+		~^/api/v1/sealed/.*$ v1_sealed_api
+		/api/tcg/sealed/market-catalogue sealed_catalogue_api
+		/api/tcg/sealed/catalogue sealed_catalogue_api
+		/api/tcg/sealed/guide sealed_catalogue_api
+		/api/tcg/sealed/overview sealed_catalogue_api
+		/api/tcg/sealed/sources sealed_catalogue_api
+		~^/api/tcg/sealed/market-products/[^/]+$ sealed_product_api
+		~^/api/tcg/sealed/products/[^/]+$ sealed_product_api
+		~^/api/tcg/sealed/products/[^/]+/image$ sealed_product_api
+		/api/tcg/sealed/transactions sealed_private_api
+		~^/api/tcg/sealed/transactions/[^/]+$ sealed_private_api
+		~^/api/tcg/sealed/transactions/[^/]+/void$ sealed_private_api
+		/api/tcg/sealed/export sealed_private_api
+		~^/api/tcg/sealed/aliases/[^/]+$ sealed_private_api
+		~^/api/tcg/price-history/[^/]+$ price_history_api
+		~^/api/auth/.*$ neon_auth_api
+		/api/healthz health_api
+		~^/(en|fr|es|de|it|ja|ko|zh)/tcg/sealed/market(/.*)?$ sealed_market_page
+		~^/api/.*$ other_api
+		default page
+	}
+	map {http.request.header.User-Agent} {lunidex_traffic_class} {
+		~(?i)hermes external_hermes
+		~(?i)(bot|crawler|spider|slurp) automated
+		default unclassified
+	}
+	map {http.request.method} {lunidex_method} {
+		GET GET
+		POST POST
+		PUT PUT
+		PATCH PATCH
+		DELETE DELETE
+		HEAD HEAD
+		OPTIONS OPTIONS
+		default OTHER
+	}
+	log {
+		output file /data/lunidex-cu-access.json {
+			mode 0600
+			roll_size 5MiB
+			roll_minutes 0 30
+			roll_keep 96
+			roll_keep_for 48h
+		}
+		format filter {
+			fields {
+				request delete
+				bytes_read delete
+				user_id delete
+				size delete
+				resp_headers delete
+			}
+			wrap json
+		}
+	}
+	log_skip @cuTelemetryInactive
+	log_append route_family {lunidex_route_family}
+	log_append http_method {lunidex_method}
+	log_append traffic_class {lunidex_traffic_class}
+	# END LUNIDEX CU TELEMETRY
 	encode zstd gzip
 	reverse_proxy lunidex-production-app:3000 {
 		header_up X-Forwarded-For {http.request.client_ip}

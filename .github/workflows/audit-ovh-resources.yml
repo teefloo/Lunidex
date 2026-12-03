@@ -23,6 +23,16 @@ on:
         required: false
         default: ''
         type: string
+      inspect_first_natural_tcg_sync:
+        description: Read-only summary of the natural 2026-12-03 04:47 UTC sealed-catalogue timer run
+        required: false
+        default: false
+        type: boolean
+      tcg_sync_confirmation:
+        description: Type VERIFY_TCG_SEALED_SYNC_NATURAL_RUN for the TCG-only read-only inspection
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -32,6 +42,147 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  inspect_first_natural_tcg_sync:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.inspect_first_natural_tcg_sync == true &&
+      (github.ref == 'refs/heads/codex/neon-cu-measurement-instrumentation' || github.ref == 'refs/heads/master') &&
+      github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ovh-production
+    permissions:
+      contents: read
+    outputs:
+      audit_result: ${{ steps.tcg_report.outputs.RESULT }}
+      audit_reason: ${{ steps.tcg_report.outputs.REASON }}
+      timer_enabled: ${{ steps.tcg_report.outputs.TIMER_ENABLED }}
+      timer_active: ${{ steps.tcg_report.outputs.TIMER_ACTIVE }}
+      timer_persistent: ${{ steps.tcg_report.outputs.TIMER_PERSISTENT }}
+      timer_last_trigger_utc: ${{ steps.tcg_report.outputs.TIMER_LAST_TRIGGER_UTC }}
+      service_result: ${{ steps.tcg_report.outputs.SERVICE_RESULT }}
+      service_exit_status: ${{ steps.tcg_report.outputs.SERVICE_EXIT_STATUS }}
+      service_start_utc: ${{ steps.tcg_report.outputs.SERVICE_START_UTC }}
+      service_exit_utc: ${{ steps.tcg_report.outputs.SERVICE_EXIT_UTC }}
+      http_status: ${{ steps.tcg_report.outputs.HTTP_STATUS }}
+      duration_ms: ${{ steps.tcg_report.outputs.DURATION_MS }}
+      catalogue_products: ${{ steps.tcg_report.outputs.CATALOGUE_PRODUCTS }}
+      price_guide_entries: ${{ steps.tcg_report.outputs.PRICE_GUIDE_ENTRIES }}
+      matched_products: ${{ steps.tcg_report.outputs.MATCHED_PRODUCTS }}
+    env:
+      OVH_PRODUCTION_DEPLOY_HOST: ${{ vars.OVH_PRODUCTION_DEPLOY_HOST }}
+      OVH_PRODUCTION_DEPLOY_USER: ${{ vars.OVH_PRODUCTION_DEPLOY_USER }}
+      OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS: ${{ vars.OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Validate the exact TCG-only confirmation and grace period
+        shell: bash
+        env:
+          TCG_SYNC_CONFIRMATION: ${{ inputs.tcg_sync_confirmation }}
+          INSPECT_TCG_SYNC: ${{ inputs.inspect_first_natural_tcg_sync }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$INSPECT_TCG_SYNC" == true && "$TCG_SYNC_CONFIRMATION" == 'VERIFY_TCG_SEALED_SYNC_NATURAL_RUN' ]] || {
+            echo 'The TCG-only inspection requires its explicit exact confirmation.' >&2
+            exit 78
+          }
+          not_before="$(date -u -d '2026-12-03 05:02:00 UTC' +%s)"
+          now="$(date -u +%s)"
+          ((now >= not_before)) || {
+            echo 'The first natural TCG run is not eligible for inspection until 15 minutes after its scheduled time.' >&2
+            exit 78
+          }
+
+      - name: Configure the pinned production SSH connection
+        shell: bash
+        env:
+          OVH_PRODUCTION_DEPLOY_SSH_KEY: ${{ secrets.OVH_PRODUCTION_DEPLOY_SSH_KEY }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$OVH_PRODUCTION_DEPLOY_HOST" == '51.255.40.19' || "$OVH_PRODUCTION_DEPLOY_HOST" == 'vps-5aa00f9a.vps.ovh.net' ]]
+          [[ "$OVH_PRODUCTION_DEPLOY_USER" == 'lunidex-deploy' ]]
+          : "${OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS:?Configure the verified production host key}"
+          : "${OVH_PRODUCTION_DEPLOY_SSH_KEY:?Configure the existing production SSH key}"
+          install -d -m 0700 "$HOME/.ssh"
+          printf '%s\n' "$OVH_PRODUCTION_DEPLOY_SSH_KEY" > "$HOME/.ssh/ovh_deploy"
+          printf '%s\n' "$OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 0600 "$HOME/.ssh/ovh_deploy" "$HOME/.ssh/known_hosts"
+          ssh-keygen -F "$OVH_PRODUCTION_DEPLOY_HOST" -f "$HOME/.ssh/known_hosts" >/dev/null
+
+      - name: Inspect only the natural TCG service summary and systemd state
+        id: tcg_report
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
+          ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
+          report="$(timeout 45s ssh "${ssh_args[@]}" "$target" 'python3 -' < scripts/deployment/verify-tcg-natural-run.py)"
+          allowed='RESULT REASON TIMER_ENABLED TIMER_ACTIVE TIMER_PERSISTENT TIMER_LAST_TRIGGER_UTC SERVICE_RESULT SERVICE_EXIT_STATUS SERVICE_START_UTC SERVICE_EXIT_UTC HTTP_STATUS DURATION_MS CATALOGUE_PRODUCTS PRICE_GUIDE_ENTRIES MATCHED_PRODUCTS'
+          while IFS='=' read -r name value; do
+            [[ "$name" == TCG_SYNC_* ]] || {
+              echo 'The VPS returned an invalid TCG audit summary.' >&2
+              exit 78
+            }
+            output_name="${name#TCG_SYNC_}"
+            [[ " $allowed " == *" $output_name "* && "$value" =~ ^[A-Za-z0-9_.:-]+$ ]] || {
+              echo 'The VPS returned an invalid TCG audit summary.' >&2
+              exit 78
+            }
+            printf '%s=%s\n' "$output_name" "$value" >> "$GITHUB_OUTPUT"
+            printf '%s=%s\n' "$output_name" "$value"
+          done <<< "$report"
+
+      - name: Require complete successful natural-run evidence
+        shell: bash
+        env:
+          AUDIT_RESULT: ${{ steps.tcg_report.outputs.RESULT }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$AUDIT_RESULT" == COMPLETE ]] || {
+            echo "TCG natural-run inspection is ${AUDIT_RESULT:-INCOMPLETE}; missing results are not success." >&2
+            exit 78
+          }
+
+      - name: Report the filtered TCG result
+        if: always()
+        shell: bash
+        env:
+          AUDIT_RESULT: ${{ steps.tcg_report.outputs.RESULT || 'INCOMPLETE' }}
+          AUDIT_REASON: ${{ steps.tcg_report.outputs.REASON || 'no_report' }}
+          TIMER_ENABLED: ${{ steps.tcg_report.outputs.TIMER_ENABLED || 'unknown' }}
+          TIMER_ACTIVE: ${{ steps.tcg_report.outputs.TIMER_ACTIVE || 'unknown' }}
+          TIMER_PERSISTENT: ${{ steps.tcg_report.outputs.TIMER_PERSISTENT || 'unknown' }}
+          TIMER_LAST_TRIGGER_UTC: ${{ steps.tcg_report.outputs.TIMER_LAST_TRIGGER_UTC || 'unavailable' }}
+          SERVICE_RESULT: ${{ steps.tcg_report.outputs.SERVICE_RESULT || 'unknown' }}
+          SERVICE_EXIT_STATUS: ${{ steps.tcg_report.outputs.SERVICE_EXIT_STATUS || 'unknown' }}
+          SERVICE_START_UTC: ${{ steps.tcg_report.outputs.SERVICE_START_UTC || 'unavailable' }}
+          SERVICE_EXIT_UTC: ${{ steps.tcg_report.outputs.SERVICE_EXIT_UTC || 'unavailable' }}
+          HTTP_STATUS: ${{ steps.tcg_report.outputs.HTTP_STATUS || 'unavailable' }}
+          DURATION_MS: ${{ steps.tcg_report.outputs.DURATION_MS || 'unavailable' }}
+          CATALOGUE_PRODUCTS: ${{ steps.tcg_report.outputs.CATALOGUE_PRODUCTS || 'unavailable' }}
+          PRICE_GUIDE_ENTRIES: ${{ steps.tcg_report.outputs.PRICE_GUIDE_ENTRIES || 'unavailable' }}
+          MATCHED_PRODUCTS: ${{ steps.tcg_report.outputs.MATCHED_PRODUCTS || 'unavailable' }}
+        run: |
+          {
+            echo '## First natural TCG sealed-sync check (read-only)'
+            echo
+            echo "- Verdict: **$AUDIT_RESULT** ($AUDIT_REASON)."
+            echo "- Timer: enabled=$TIMER_ENABLED active=$TIMER_ACTIVE Persistent=$TIMER_PERSISTENT last_trigger=$TIMER_LAST_TRIGGER_UTC."
+            echo "- Service result: $SERVICE_RESULT; exit status: $SERVICE_EXIT_STATUS."
+            echo "- Service start: $SERVICE_START_UTC; exit: $SERVICE_EXIT_UTC."
+            echo "- HTTP: $HTTP_STATUS; service duration: ${DURATION_MS} ms."
+            echo "- Catalogue products: $CATALOGUE_PRODUCTS; price-guide entries: $PRICE_GUIDE_ENTRIES; matched products: $MATCHED_PRODUCTS."
+            echo '- Only filtered systemd properties and numeric summary fields are shown. No raw journal message, HTTP body, token, or secret is reported.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary production SSH key
+        if: always()
+        shell: bash
+        run: rm -f "$HOME/.ssh/ovh_deploy"
+
   inspect:
     if: >-
       github.event_name == 'workflow_dispatch' &&

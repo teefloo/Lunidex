@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import HomeFaqSection from '@/components/layout/HomeFaqSection';
 import { isNeonConfiguredServer } from '@/lib/neon/server';
 import { getServerAuthUser } from '@/lib/neon/auth';
+import { withNeonTelemetryRouteFamily } from '@/lib/neon/cu-route-context';
 import { getServerLanguage, getServerTForLanguage } from '@/lib/server-i18n';
 import type { SupportedLanguage } from '@/lib/languages';
 import { localeHref } from '@/lib/seo';
@@ -37,7 +38,10 @@ export async function HomeArchiveExperience({
 }: HomeArchiveExperienceProps = {}) {
   const language = requestedLanguage ?? await getServerLanguage();
   const t = getServerTForLanguage(language);
-  const initialSignedIn = requestedInitialSignedIn ?? Boolean(await getServerAuthUser());
+  const initialSignedIn = requestedInitialSignedIn ?? Boolean(await withNeonTelemetryRouteFamily(
+    'home_page',
+    getServerAuthUser,
+  ));
   const collectionServiceAvailable = requestedServiceAvailable ?? Boolean(
     process.env.NEXT_PUBLIC_NEON_AUTH_URL
       && process.env.NEON_AUTH_BASE_URL

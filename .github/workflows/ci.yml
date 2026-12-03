@@ -4,7 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    branches: [master, codex/neon-cu-measurement-instrumentation]
 
 jobs:
   ci:
@@ -18,6 +18,15 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Test Caddy telemetry cleanup and access-log summaries
+        run: node --test scripts/neon/caddy-test-temp-cleanup.test.mjs scripts/neon/summarize-cu-access-logs.test.mjs
+
+      - name: Validate production Caddy telemetry with official Caddy 2.11.9
+        run: node scripts/neon/test-caddy-cu-access-log.mjs
+
+      - name: Test read-only Neon compute-state sampler without external calls
+        run: node --test scripts/neon/sample-compute-state.test.mjs scripts/neon/summarize-compute-state.test.mjs
 
       - run: npm run lint
 
@@ -33,6 +42,21 @@ jobs:
 
       - name: Verify OVH production deployment automation safeguards
         run: node --test scripts/deployment/production-deploy-safety.test.mjs
+
+      - name: Verify protected Caddy-only telemetry and exact 48-hour windows
+        run: >-
+          node --test
+          scripts/deployment/caddy-cu-telemetry-safety.test.mjs
+          scripts/deployment/render-caddy-cu-telemetry.test.mjs
+          scripts/deployment/set-neon-cu-telemetry-window.test.mjs
+
+      - name: Verify natural Cardmarket run inspection is read-only and fail-closed
+        run: >-
+          node --test scripts/deployment/audit-tcg-natural-run-safety.test.mjs
+          && python3 -m unittest scripts/deployment/test_verify_tcg_natural_run.py
+
+      - name: Parse production workflow YAML
+        run: node --test scripts/deployment/validate-workflow-yaml.test.mjs
 
       - name: Verify production cron authorization and rollback controls
         run: bash scripts/deployment/test-production-cron-controls.sh

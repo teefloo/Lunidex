@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -243,6 +243,76 @@ test('preflight performs no SSH or production file/container mutation', () => {
   assert.match(stepByName(steps, 'Configure the separate production SSH connection').if, /env\.DEPLOYMENT_MODE == 'deploy'/);
   assert.match(stepByName(steps, 'Report isolated preflight boundary').if, /env\.DEPLOYMENT_MODE == 'preflight'/);
   assert.match(stepByName(steps, 'Report isolated preflight boundary').run, /No SSH key was configured/);
+});
+
+test('server-only production settings stay on the deploy job and remain absent from logs', () => {
+  const workflow = yaml.load(read(workflowPath));
+  const prepare = stepByName(workflow.jobs.deploy.steps, 'Prepare the server-only production environment');
+  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'lunidex-production-env-test-'));
+  const sentinels = ['postgres://unit-test.invalid/unused', 'cookie-secret-sentinel'];
+  try {
+    const result = spawnSync('bash', ['-c', prepare.run], {
+      cwd: tempDir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        RUNNER_TEMP: tempDir,
+        NEON_DATABASE_URL: sentinels[0],
+        NEON_AUTH_BASE_URL: 'https://auth.example.invalid',
+        NEON_AUTH_JWKS_URL: 'https://auth.example.invalid/jwks',
+        NEON_AUTH_COOKIE_SECRET: sentinels[1],
+        LUNIDEX_CRON_SECRET: 'cron-secret-sentinel',
+        LUNIDEX_VAPID_PRIVATE_KEY: '',
+        LUNIDEX_VAPID_SUBJECT: '',
+        RESEND_API_KEY: '',
+        CONTACT_TO_EMAIL: '',
+        CONTACT_FROM_EMAIL: '',
+        HEAP_SAMPLING_DIAGNOSTIC: 'false',
+      },
+    });
+    const appEnvPath = path.join(tempDir, 'lunidex-production-app.env');
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(existsSync(appEnvPath));
+    const contents = read(appEnvPath);
+    assert.match(contents, /^NEON_DATABASE_URL=postgres:\/\/unit-test\.invalid\/unused$/m);
+    assert.match(contents, /^NEON_AUTH_BASE_URL=https:\/\/auth\.example\.invalid$/m);
+    assert.match(contents, /^NEON_AUTH_JWKS_URL=https:\/\/auth\.example\.invalid\/jwks$/m);
+    assert.match(contents, /^NEON_AUTH_COOKIE_SECRET=cookie-secret-sentinel$/m);
+    assert.doesNotMatch(contents, /LUNIDEX_CU_TELEMETRY_/);
+    assert.doesNotMatch(result.stdout + result.stderr, /unit-test\.invalid|secret-sentinel/);
+    assert.equal(statSync(appEnvPath).mode & 0o777, 0o600);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('temporary telemetry is disabled by default and generated at deploy time immediately before app replacement', () => {
+  const workflow = yaml.load(read(workflowPath));
+  const prepare = stepByName(workflow.jobs.deploy.steps, 'Prepare the server-only production environment');
+  const deployStep = stepByName(workflow.jobs.deploy.steps, 'Deploy the production image by immutable digest');
+  const caddyCompose = read(path.join(repositoryRoot, 'compose.yaml'));
+  const setWindow = read(path.join(repositoryRoot, 'scripts/deployment/set-neon-cu-telemetry-window.sh'));
+  const input = workflow.on.workflow_dispatch.inputs.telemetry_window_hours;
+  assert.equal(input.default, '0');
+  assert.deepEqual(input.options, ['0', '48']);
+  assert.match(workflow.jobs.deploy.env.TELEMETRY_WINDOW_HOURS, /workflow_run.*LUNIDEX_CU_TELEMETRY_AUTO_WINDOW_HOURS.*'0'/);
+  assert.doesNotMatch(prepare.run, /LUNIDEX_CU_TELEMETRY_(?:ENABLED|STARTED_AT|EXPIRES_AT)/);
+  assert.doesNotMatch(JSON.stringify(prepare.env), /LUNIDEX_CU_TELEMETRY_/);
+  assert.match(deployStep.env.TELEMETRY_WINDOW_HOURS, /env\.TELEMETRY_WINDOW_HOURS/);
+  assert.match(stepByName(workflow.jobs.deploy.steps, 'Guard the production branch and commit').run,
+    /TELEMETRY_WINDOW_HOURS.*'0'.*'48'/);
+  assert.match(deployStep.run, /bash \/opt\/lunidex-production\/scripts\/deployment\/deploy-production\.sh .*'\$TELEMETRY_WINDOW_HOURS'/);
+  const deployScript = read(deployPath);
+  const helperCall = deployScript.indexOf('set-neon-cu-telemetry-window.sh');
+  const appReplacement = deployScript.indexOf('docker compose -f compose.production.yaml up -d --no-deps app', helperCall);
+  assert.ok(helperCall >= 0 && helperCall < appReplacement);
+  assert.match(deployScript, /set-neon-cu-telemetry-window\.sh "\$telemetry_window_hours" app\.env/);
+  assert.match(workflow.jobs.deploy.steps.find((step) => step.name === 'Transfer isolated production files and environment').run,
+    /set-neon-cu-telemetry-window\.sh/);
+  assert.doesNotMatch(setWindow, /echo.*\$NEON_DATABASE_URL|printf.*\$NEON_DATABASE_URL/);
+  assert.match(caddyCompose, /LUNIDEX_CU_TELEMETRY_ENABLED: \$\{LUNIDEX_CU_TELEMETRY_ENABLED:-false\}/);
+  assert.match(caddyCompose, /LUNIDEX_CU_TELEMETRY_STARTED_AT: \$\{LUNIDEX_CU_TELEMETRY_STARTED_AT:-0\}/);
+  assert.match(caddyCompose, /LUNIDEX_CU_TELEMETRY_EXPIRES_AT: \$\{LUNIDEX_CU_TELEMETRY_EXPIRES_AT:-0\}/);
 });
 
 test('production dispatch requires master and explicit confirmation; image source must belong to master', () => {

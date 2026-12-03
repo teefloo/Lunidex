@@ -56,6 +56,9 @@ services:
     environment:
       LUNIDEX_DOMAIN: ${LUNIDEX_DOMAIN:?Set LUNIDEX_DOMAIN to the preproduction hostname}
       LUNIDEX_HOSTNAMES: ${LUNIDEX_HOSTNAMES:?Set LUNIDEX_HOSTNAMES to the Caddy site addresses}
+      LUNIDEX_CU_TELEMETRY_ENABLED: ${LUNIDEX_CU_TELEMETRY_ENABLED:-false}
+      LUNIDEX_CU_TELEMETRY_STARTED_AT: ${LUNIDEX_CU_TELEMETRY_STARTED_AT:-0}
+      LUNIDEX_CU_TELEMETRY_EXPIRES_AT: ${LUNIDEX_CU_TELEMETRY_EXPIRES_AT:-0}
     env_file:
       - ./cloudflare-ips.env
     ports:

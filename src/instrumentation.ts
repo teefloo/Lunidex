@@ -5,6 +5,12 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     await import('../sentry.server.config');
 
+    const { isNeonCuTelemetryConfigured } = await import('./lib/neon/cu-telemetry');
+    if (isNeonCuTelemetryConfigured()) {
+      const { installNeonCuRouteInstrumentation } = await import('./lib/neon/cu-telemetry-node');
+      installNeonCuRouteInstrumentation();
+    }
+
     if (process.env.NODE_ENV === 'production'
       && process.env.LUNIDEX_HEAP_SAMPLER_DIAGNOSTIC === 'enabled') {
       const { startHeapAllocationSampler } = await import('./lib/server/heap-allocation-sampler');
