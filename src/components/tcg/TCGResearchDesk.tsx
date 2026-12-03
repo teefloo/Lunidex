@@ -857,6 +857,7 @@ function CardResults({
           onClick={onCardClick}
           getCardHref={getCardHref}
           variant={isList ? 'list' : 'default'}
+          catalogView
           tcgLanguage={tcgLanguage}
         />
       ))}

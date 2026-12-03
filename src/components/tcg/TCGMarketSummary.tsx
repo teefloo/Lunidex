@@ -13,11 +13,12 @@ import type { SupportedLanguage } from '@/lib/languages';
 interface TCGMarketSummaryProps {
   card: TCGCard;
   compact?: boolean;
+  catalogView?: boolean;
   interfaceLanguage?: SupportedLanguage;
   evidenceOnly?: boolean;
 }
 
-export function TCGMarketSummary({ card, compact = false, interfaceLanguage, evidenceOnly = false }: TCGMarketSummaryProps) {
+export function TCGMarketSummary({ card, compact = false, catalogView = false, interfaceLanguage, evidenceOnly = false }: TCGMarketSummaryProps) {
   const { t } = useTranslation();
   const clientLanguage = useClientLanguage();
   const locale = interfaceLanguage ?? clientLanguage;
@@ -53,6 +54,22 @@ export function TCGMarketSummary({ card, compact = false, interfaceLanguage, evi
     } catch {
       formattedValue = value.amount.toFixed(2) + ' ' + value.currency;
     }
+  }
+
+  if (catalogView) {
+    const priceText = formattedValue ?? t('investments.price_unavailable');
+
+    return (
+      <p
+        aria-label={`${t('tcg.market_price')}: ${priceText}`}
+        className={cn(
+          'mt-auto min-w-0 pt-1 text-base font-black leading-tight tabular-nums',
+          formattedValue ? 'text-foreground' : 'text-muted-foreground',
+        )}
+      >
+        {priceText}
+      </p>
+    );
   }
 
   if (value?.updatedAt) {
