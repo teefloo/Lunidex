@@ -1,37 +1,59 @@
 import { renderSitemapIndex, sitemapIndexUrls } from '@/lib/sitemap';
-import { getNeonClient, isNeonConfiguredServer } from '@/lib/neon/server';
-import { SEALED_PRODUCT_CATEGORY_IDS } from '@primedex/core/types/sealed';
+import { getSealedProductSitemapAvailability } from '@/lib/sitemap-data';
+import { getSitemapXmlResolver } from '@/lib/sitemap-snapshot';
 
-export const revalidate = 21600;
+export const dynamic = 'force-dynamic';
 
-async function hasSealedProductSitemapData(): Promise<boolean> {
-  if (!isNeonConfiguredServer) return false;
+async function buildSitemapIndex(): Promise<{ xml: string; sourceFetchedAt: string }> {
+  const source = await getSealedProductSitemapAvailability();
+  const urls = sitemapIndexUrls().filter((url) => source.value || !url.includes('/sitemaps/sealed-products'));
+  return { xml: renderSitemapIndex(urls), sourceFetchedAt: source.sourceFetchedAt };
+}
 
-  try {
-    const sql = getNeonClient();
-    if (!sql) return false;
-
-    const rows = await sql.query(`
-      select cardmarket_product_id
-      from public.tcg_sealed_products
-      where active = true and category_id = any($1::int[])
-      order by cardmarket_product_id asc
-      limit 1
-    `, [[...SEALED_PRODUCT_CATEGORY_IDS]]) as unknown as Array<{ cardmarket_product_id: number | string }>;
-    return rows.length > 0;
-  } catch (error) {
-    console.warn('[sitemap-index] omitting sealed-product sitemaps because the data source is unavailable', error);
-    return false;
-  }
+function unavailableResponse(): Response {
+  return new Response('Sitemap temporarily unavailable', {
+    status: 503,
+    headers: {
+      'Cache-Control': 'no-store',
+      'Retry-After': '60',
+      'X-Lunidex-Sitemap': 'error',
+    },
+  });
 }
 
 export async function GET(): Promise<Response> {
-  const includeSealedProducts = await hasSealedProductSitemapData();
-  const urls = sitemapIndexUrls().filter((url) => includeSealedProducts || !url.includes('/sitemaps/sealed-products'));
-  return new Response(renderSitemapIndex(urls), {
-    headers: {
-      'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=0, s-maxage=21600, stale-while-revalidate=86400',
-    },
-  });
+  try {
+    const result = await getSitemapXmlResolver().resolve(
+      'index',
+      'neon-sealed-products',
+      buildSitemapIndex,
+    );
+
+    if (result.kind === 'empty') return unavailableResponse();
+
+    const headers = new Headers({ 'Content-Type': 'application/xml; charset=utf-8' });
+    headers.set('X-Lunidex-Sitemap', result.kind === 'stale' ? 'fallback' : result.kind);
+    if (result.kind === 'hit' || result.kind === 'generated') {
+      headers.set('Cache-Control', `public, max-age=0, s-maxage=${Math.floor(result.freshnessRemainingMs / 1000)}, must-revalidate`);
+      headers.set('X-Lunidex-Sitemap-Generated-At', result.generatedAt);
+    } else {
+      headers.set('Cache-Control', 'no-store');
+    }
+    if (result.kind === 'hit') {
+      console.info('[sitemap-index] served persistent snapshot hit');
+    } else if (result.kind === 'stale') {
+      headers.set('Retry-After', '60');
+      console.warn('[sitemap-index] serving the last valid snapshot during a source outage');
+    } else if (result.kind === 'generated') {
+      console.info('[sitemap-index] generated and persisted from fresh source data');
+    } else if (result.kind === 'generated-uncached') {
+      console.warn('[sitemap-index] generated from fresh source data but could not persist the snapshot');
+    }
+    return new Response(result.xml, { headers });
+  } catch (error) {
+    console.error('[sitemap-index] source, snapshot, or integrity check failed', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
+    return unavailableResponse();
+  }
 }
