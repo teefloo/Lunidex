@@ -181,10 +181,13 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
         memory_incomplete.append("memory capture UTC timestamp is missing")
 
     started_at = values.get("container_started_at", "")
+    t48_memory_comparable = started_at == REFERENCE["container_started_at"]
     if not started_at:
         memory_incomplete.append("container start time is missing")
-    elif started_at != REFERENCE["container_started_at"]:
-        memory_reasons.append("container start time differs from the T+1 reference")
+    elif not t48_memory_comparable:
+        memory_incomplete.append(
+            "container start time differs from the T+1 reference; memory measurements are not comparable"
+        )
 
     if _missing(values, "container_status"):
         memory_incomplete.append("container status is missing")
@@ -233,7 +236,7 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
     is_final = slot == "2026-11-23-13-06-utc"
     rss = _numeric(values, "node_rss_kib", integer=True)
     cgroup_anon = _numeric(values, "cgroup_anon_bytes", integer=True)
-    if is_final:
+    if is_final and t48_memory_comparable:
         # A 25% ceiling flags sustained process/anonymous-memory growth even without OOMs.
         if rss is not None and rss > int(REFERENCE["node_rss_kib"] * 1.25):
             memory_reasons.append("T+48 Node RSS exceeds 125% of the T+1 reference")
