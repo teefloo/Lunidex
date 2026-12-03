@@ -318,8 +318,14 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertIn("memory capture UTC timestamp is missing", report)
         self.assertNotIn("**Verdict: GO**", report)
 
-    def test_report_generation_succeeds_and_transmits_no_go_for_separate_gate(self):
-        values = healthy_audit(container_started_at="2026-12-02T00:00:00Z")
+    def test_start_time_mismatch_is_incomplete_for_separate_gate(self):
+        values = healthy_audit(
+            container_started_at="2026-12-02T00:00:00Z",
+            node_rss_kib="900000",
+            cgroup_anon_bytes="900000000",
+            cgroup_current_bytes="1800000000",
+            cgroup_inactive_file_bytes="500000000",
+        )
         with TemporaryDirectory() as temp_dir:
             summary_path = Path(temp_dir) / "summary.md"
             output_path = Path(temp_dir) / "output.txt"
@@ -335,9 +341,36 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
 
             report = summary_path.read_text()
             output = output_path.read_text()
-            self.assertIn("**Verdict: NO-GO**", report)
-            self.assertIn("container start time differs from the T+1 reference", report)
-            self.assertEqual(output.strip(), "audit_verdict=NO-GO")
+            self.assertIn("**Verdict: INCOMPLETE**", report)
+            self.assertIn("container start time differs from the T+1 reference; memory measurements are not comparable", report)
+            self.assertNotIn("exceeds 125% of the T+1 reference", report)
+            self.assertEqual(output.strip(), "audit_verdict=INCOMPLETE")
+
+    def test_absolute_memory_and_health_signals_remain_no_go_when_start_time_differs(self):
+        cases = (
+            (
+                {"container_oom_killed": "true"},
+                "Docker reports the production container was OOM-killed",
+            ),
+            ({"cgroup_oom": "1"}, "cgroup_oom is 1"),
+            (
+                {"cgroup_event_max": "1"},
+                "cgroup memory.events max pressure count is 1",
+            ),
+            ({"container_health": "unhealthy"}, "Docker health is not healthy"),
+        )
+        for overrides, expected_reason in cases:
+            with self.subTest(expected_reason=expected_reason):
+                report, status = build_report(
+                    healthy_audit(
+                        container_started_at="2026-12-02T00:00:00Z",
+                        **overrides,
+                    )
+                )
+
+                self.assertEqual(status, 1)
+                self.assertIn("**OVH memory verdict: NO-GO**", report)
+                self.assertIn(expected_reason, report)
 
     def test_report_rendering_io_error_remains_a_technical_failure(self):
         values = healthy_audit()
