@@ -472,12 +472,17 @@ test('both in-script and post-deploy health failures roll back without using Neo
   const postDeployRollback = stepByName(steps, 'Roll back after a post-deploy health failure');
   const health = stepByName(steps, 'Verify the production deployment health');
   const publicHealth = stepByName(steps, 'Verify public HTTPS smoke routes');
+  const sitemapWarmup = stepByName(steps, 'Prewarm and validate production sitemap snapshots');
+  const sitemapCacheReport = stepByName(steps, 'Report production sitemap volume and memory usage');
   const neon = stepByName(steps, 'Probe Neon Auth separately from application health');
   const neonReport = stepByName(steps, 'Report Neon availability independently of Node health');
+  const healthScript = read(appHealthPath);
 
   assert.match(deploy, /rollback_candidates\[@\]/);
   assert.match(deploy, /production_rollback_candidates/);
   assert.match(deploy, /wait_for_app[\s\\]*&& bash \/opt\/lunidex-production\/scripts\/deployment\/healthcheck-production\.sh/);
+  assert.match(healthScript, /volume\|lunidex-production-next-cache\|true/);
+  assert.match(healthScript, /64 \* 1024 \* 1024/);
   assert.match(rollback, /--last-stable/);
   assert.match(rollback, /previous_stable_ref/);
   assert.match(rollback, /production_last_stable_candidates/);
@@ -488,10 +493,19 @@ test('both in-script and post-deploy health failures roll back without using Neo
   assert.match(rollback, /healthcheck-production\.sh/);
   assert.equal(health.id, 'production_health');
   assert.equal(publicHealth.id, 'public_health');
+  assert.equal(sitemapWarmup.id, 'sitemap_warmup');
+  assert.ok(steps.indexOf(sitemapWarmup) > steps.indexOf(publicHealth));
+  assert.match(sitemapWarmup.if, /env\.DEPLOYMENT_MODE == 'deploy'/);
+  assert.match(sitemapWarmup.run, /warm-production-sitemaps\.mjs/);
+  assert.equal(sitemapCacheReport.id, 'sitemap_cache_report');
+  assert.ok(steps.indexOf(sitemapCacheReport) > steps.indexOf(sitemapWarmup));
+  assert.match(sitemapCacheReport.run, /report-production-sitemap-cache\.sh/);
   assert.match(postDeployRollback.if, /failure\(\)/);
   assert.match(postDeployRollback.if, /steps\.deploy_production\.outcome == 'success'/);
   assert.match(postDeployRollback.if, /steps\.production_health\.outcome == 'failure'/);
   assert.match(postDeployRollback.if, /steps\.public_health\.outcome == 'failure'/);
+  assert.match(postDeployRollback.if, /steps\.sitemap_warmup\.outcome == 'failure'/);
+  assert.match(postDeployRollback.if, /steps\.sitemap_cache_report\.outcome == 'failure'/);
   assert.match(postDeployRollback.run, /rollback-production\.sh --last-stable/);
   assert.doesNotMatch(postDeployRollback.if, /neon_auth_probe/);
   assert.equal(neon['continue-on-error'], true);

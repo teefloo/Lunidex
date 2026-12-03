@@ -58,7 +58,11 @@ describe('sitemap index', () => {
       'https://lunidex.app/sitemaps/static.xml',
       'https://lunidex.app/sitemaps/sealed-products.xml',
     ]);
-    await createSitemapSnapshotStore(snapshotDirectory).write('index', snapshot);
+    await createSitemapSnapshotStore(snapshotDirectory).write(
+      'index',
+      snapshot,
+      new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString(),
+    );
     mocks.query.mockRejectedValue(new Error('Neon unavailable'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -66,7 +70,7 @@ describe('sitemap index', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
-    expect(response.headers.get('X-Lunidex-Sitemap')).toBe('stale');
+    expect(response.headers.get('X-Lunidex-Sitemap')).toBe('fallback');
     expect(await response.text()).toBe(snapshot);
   });
 
@@ -77,6 +81,7 @@ describe('sitemap index', () => {
     const sitemap = await response.text();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('X-Lunidex-Sitemap')).toBe('generated');
     expect(sitemap).not.toContain('/sitemaps/sealed-products');
     expect(sitemap).toContain('/sitemaps/pokemon.xml');
   });
@@ -88,6 +93,7 @@ describe('sitemap index', () => {
     const sitemap = await response.text();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('X-Lunidex-Sitemap')).toBe('generated');
     expect(sitemap).toContain('/sitemaps/sealed-products.xml');
     expect(sitemap).toContain('/sitemaps/sealed-products-fr.xml');
   });

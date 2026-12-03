@@ -1,40 +1,26 @@
-import { unstable_cache } from 'next/cache';
-
 import {
   renderUrlset,
   SITEMAP_FILE_DESCRIPTORS,
-  SITEMAP_REVALIDATE_SECONDS,
 } from '@/lib/sitemap';
 import { getSitemapEntries } from '@/lib/sitemap-data';
-import { getSitemapSnapshotStore, getSitemapXmlResolver } from '@/lib/sitemap-snapshot';
+import {
+  DEFAULT_SITEMAP_FRESHNESS_MS,
+  getSitemapXmlResolver,
+  type SitemapXmlSource,
+} from '@/lib/sitemap-snapshot';
 
 export const dynamic = 'force-dynamic';
 
-const SITEMAP_CACHE_CONTROL = 'public, max-age=0, s-maxage=21600, stale-while-revalidate=86400';
-
-type CachedSitemap = { kind: 'xml'; xml: string } | { kind: 'empty' };
-
-async function buildSitemapDocument(id: string): Promise<CachedSitemap> {
+async function buildSitemapDocument(id: string): Promise<{ xml: string | null; sourceFetchedAt: string }> {
   const descriptor = SITEMAP_FILE_DESCRIPTORS.find((candidate) => candidate.id === id);
   if (!descriptor) throw new Error(`Unknown sitemap descriptor: ${id}`);
 
-  const entries = await getSitemapEntries(descriptor.family, descriptor.language, descriptor.chunk);
-  if (descriptor.family === 'sealed-products' && entries.length === 0) return { kind: 'empty' };
-
-  const xml = renderUrlset(entries);
-  try {
-    await getSitemapSnapshotStore().write(id, xml);
-  } catch (error) {
-    console.error(`[sitemap:${id}] unable to persist the last valid fragment snapshot`, error);
+  const source = await getSitemapEntries(descriptor.family, descriptor.language, descriptor.chunk);
+  if (descriptor.family === 'sealed-products' && source.entries.length === 0) {
+    return { xml: null, sourceFetchedAt: source.sourceFetchedAt };
   }
-  return { kind: 'xml', xml };
+  return { xml: renderUrlset(source.entries), sourceFetchedAt: source.sourceFetchedAt };
 }
-
-const getCachedSitemapDocument = unstable_cache(
-  buildSitemapDocument,
-  ['lunidex:sitemap:fragment-xml:v1'],
-  { revalidate: SITEMAP_REVALIDATE_SECONDS },
-);
 
 function unavailableResponse(): Response {
   return new Response('Sitemap temporarily unavailable', {
@@ -42,7 +28,15 @@ function unavailableResponse(): Response {
     headers: {
       'Cache-Control': 'no-store',
       'Retry-After': '60',
+      'X-Lunidex-Sitemap': 'error',
     },
+  });
+}
+
+function emptyResponse(): Response {
+  return new Response('Not found', {
+    status: 404,
+    headers: { 'Cache-Control': 'no-store', 'X-Lunidex-Sitemap': 'empty' },
   });
 }
 
@@ -56,28 +50,65 @@ export async function GET(
   if (!descriptor) return new Response('Not found', { status: 404 });
 
   try {
+    const resolver = getSitemapXmlResolver();
+    let preloadedSource: SitemapXmlSource | undefined;
+    let sourceError: unknown;
+    if (descriptor.family === 'sealed-products') {
+      try {
+        const source = await getSitemapEntries(descriptor.family, descriptor.language, descriptor.chunk);
+        preloadedSource = {
+          xml: source.entries.length === 0 ? null : renderUrlset(source.entries),
+          sourceFetchedAt: source.sourceFetchedAt,
+        };
+        if (preloadedSource.xml === null) {
+          const age = Date.now() - Date.parse(preloadedSource.sourceFetchedAt);
+          if (age < 0 || age > DEFAULT_SITEMAP_FRESHNESS_MS) {
+            await resolver.confirmEmpty(descriptor.id);
+            return unavailableResponse();
+          }
+          await resolver.confirmEmpty(descriptor.id);
+          console.info(`[sitemap:${name}] confirmed empty sealed-product catalogue`);
+          return emptyResponse();
+        }
+      } catch (error) {
+        sourceError = error;
+      }
+    }
+
     const result = await getSitemapXmlResolver().resolve(
       descriptor.id,
       descriptor.family === 'sealed-products' ? 'neon-sealed-products' : descriptor.family,
       async () => {
-        const document = await getCachedSitemapDocument(descriptor.id);
-        return document.kind === 'empty' ? null : document.xml;
+        if (sourceError) throw sourceError;
+        return preloadedSource ?? buildSitemapDocument(descriptor.id);
       },
     );
 
-    if (result.kind === 'empty') return new Response('Not found', { status: 404 });
+    if (result.kind === 'empty') return emptyResponse();
 
-    const headers = new Headers({
-      'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': result.kind === 'stale' ? 'no-store' : SITEMAP_CACHE_CONTROL,
-    });
-    if (result.kind === 'stale') {
+    const headers = new Headers({ 'Content-Type': 'application/xml; charset=utf-8' });
+    headers.set('X-Lunidex-Sitemap', result.kind === 'stale' ? 'fallback' : result.kind);
+    if (result.kind === 'hit' || result.kind === 'generated') {
+      headers.set('Cache-Control', `public, max-age=0, s-maxage=${Math.floor(result.freshnessRemainingMs / 1000)}, must-revalidate`);
+      headers.set('X-Lunidex-Sitemap-Generated-At', result.generatedAt);
+    } else {
+      headers.set('Cache-Control', 'no-store');
+    }
+    if (result.kind === 'hit') {
+      console.info(`[sitemap:${name}] served persistent snapshot hit`);
+    } else if (result.kind === 'stale') {
       headers.set('Retry-After', '60');
-      headers.set('X-Lunidex-Sitemap', 'stale');
+      console.warn(`[sitemap:${name}] serving the last valid snapshot during a source outage`);
+    } else if (result.kind === 'generated') {
+      console.info(`[sitemap:${name}] generated and persisted from fresh source data`);
+    } else if (result.kind === 'generated-uncached') {
+      console.warn(`[sitemap:${name}] generated from fresh source data but could not persist the snapshot`);
     }
     return new Response(result.xml, { headers });
   } catch (error) {
-    console.error(`[sitemap:${name}] failed integrity or data checks`, error);
+    console.error(`[sitemap:${name}] source, snapshot, or integrity check failed`, {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
     return unavailableResponse();
   }
 }

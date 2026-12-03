@@ -7,10 +7,6 @@ const mocks = vi.hoisted(() => ({
   getSitemapEntries: vi.fn(),
 }));
 
-vi.mock('next/cache', () => ({
-  unstable_cache: (callback: unknown) => callback,
-}));
-
 vi.mock('@/lib/sitemap-data', () => ({
   getSitemapEntries: mocks.getSitemapEntries,
 }));
@@ -44,14 +40,15 @@ describe('sitemap fragments', () => {
   });
 
   it('serves complete rendered fragments from the cacheable generator', async () => {
-    mocks.getSitemapEntries.mockResolvedValue([pageEntry]);
+    mocks.getSitemapEntries.mockResolvedValue({ entries: [pageEntry], sourceFetchedAt: new Date().toISOString() });
 
     const response = await GET(new Request('https://lunidex.app/sitemaps/tcg-cards.xml'), {
       params: Promise.resolve({ name: 'tcg-cards.xml' }),
     });
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('Cache-Control')).toContain('s-maxage=21600');
+    expect(response.headers.get('Cache-Control')).toContain('s-maxage=');
+    expect(response.headers.get('X-Lunidex-Sitemap')).toBe('generated');
     const body = await response.text();
     expect(body).toBe(renderUrlset([pageEntry]));
     await expect(createSitemapSnapshotStore(snapshotDirectory).read('tcg-cards')).resolves.toMatchObject({ xml: body });
@@ -72,7 +69,11 @@ describe('sitemap fragments', () => {
 
   it('serves a saved complete fragment as no-store stale content during an outage', async () => {
     const staleXml = renderUrlset([pageEntry]);
-    await createSitemapSnapshotStore(snapshotDirectory).write('tcg-cards', staleXml);
+    await createSitemapSnapshotStore(snapshotDirectory).write(
+      'tcg-cards',
+      staleXml,
+      new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString(),
+    );
     mocks.getSitemapEntries.mockRejectedValue(new Error('TCGdex timeout'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -82,14 +83,18 @@ describe('sitemap fragments', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
-    expect(response.headers.get('X-Lunidex-Sitemap')).toBe('stale');
+    expect(response.headers.get('X-Lunidex-Sitemap')).toBe('fallback');
     expect(await response.text()).toBe(staleXml);
   });
 
   it('returns 404 and removes an old fragment when Neon confirms an empty catalog', async () => {
     const staleXml = renderUrlset([pageEntry]);
-    await createSitemapSnapshotStore(snapshotDirectory).write('sealed-products', staleXml);
-    mocks.getSitemapEntries.mockResolvedValue([]);
+    await createSitemapSnapshotStore(snapshotDirectory).write(
+      'sealed-products',
+      staleXml,
+      new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString(),
+    );
+    mocks.getSitemapEntries.mockResolvedValue({ entries: [], sourceFetchedAt: new Date().toISOString() });
 
     const response = await GET(new Request('https://lunidex.app/sitemaps/sealed-products.xml'), {
       params: Promise.resolve({ name: 'sealed-products.xml' }),
@@ -97,6 +102,28 @@ describe('sitemap fragments', () => {
 
     expect(response.status).toBe(404);
     await expect(createSitemapSnapshotStore(snapshotDirectory).read('sealed-products')).resolves.toBeNull();
+    await expect(createSitemapSnapshotStore(snapshotDirectory).hasEmptyMarker('sealed-products')).resolves.toBe(true);
+  });
+
+  it('does not use a stale cached empty result to revive an old sealed fragment', async () => {
+    const staleXml = renderUrlset([pageEntry]);
+    await createSitemapSnapshotStore(snapshotDirectory).write(
+      'sealed-products',
+      staleXml,
+      new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString(),
+    );
+    mocks.getSitemapEntries.mockResolvedValue({
+      entries: [],
+      sourceFetchedAt: new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString(),
+    });
+
+    const response = await GET(new Request('https://lunidex.app/sitemaps/sealed-products.xml'), {
+      params: Promise.resolve({ name: 'sealed-products.xml' }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('X-Lunidex-Sitemap')).toBe('error');
+    expect(await response.text()).not.toContain('base1-1');
   });
 
   it('returns 404 for names that are not published in the sitemap index', async () => {

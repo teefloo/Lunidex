@@ -26,7 +26,7 @@ describe('sealed product sitemap data', () => {
   it('treats a successful empty catalogue as genuinely empty', async () => {
     mocks.query.mockResolvedValue([]);
 
-    await expect(getSitemapEntries('sealed-products')).resolves.toEqual([]);
+    await expect(getSitemapEntries('sealed-products')).resolves.toMatchObject({ entries: [], sourceFetchedAt: expect.any(String) });
   });
 
   it('propagates Neon failures instead of treating them as an empty catalogue', async () => {

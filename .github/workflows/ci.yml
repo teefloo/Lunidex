@@ -33,6 +33,8 @@ jobs:
 
       - run: node --test scripts/deployment/production-memory-gate.test.mjs
 
+      - run: node --test scripts/deployment/warm-production-sitemaps.test.mjs
+
       - name: Verify OVH production deployment automation safeguards
         run: node --test scripts/deployment/production-deploy-safety.test.mjs
 
@@ -64,6 +66,9 @@ jobs:
 
       - name: Smoke-test TCG card Soft 404 behavior
         run: node scripts/test-tcg-card-page-response.mjs
+
+      - name: Smoke-test persistent sitemap cache and outage behavior
+        run: node scripts/test-sitemap-cache-standalone.mjs
 
       - run: node scripts/ci/smoke-standalone.mjs
 
