@@ -172,6 +172,8 @@ try {
   assert(/roll_keep_for\s+48h\b/.test(productionCaddyfile), 'Caddy telemetry rolled files must expire after 48 hours.');
   assert(productionCaddyfile.includes('output file /data/lunidex-cu-access.json'),
     'Caddy must write active telemetry to the bounded local file sink.');
+  assert(/request\s+delete/.test(productionCaddyfile),
+    'Caddy must remove the complete request object before writing an access record.');
   const productionCompose = readFileSync(join(root, 'compose.yaml'), 'utf8');
   assert(/LUNIDEX_CU_TELEMETRY_ENABLED:\s*\$\{LUNIDEX_CU_TELEMETRY_ENABLED:-false\}/.test(productionCompose),
     'Compose must keep telemetry disabled by default.');
@@ -386,7 +388,7 @@ try {
   assert(!probeValues.some((value) => serialized.includes(value)), 'Caddy access log retained a probe path, IP, header, token, or body value.');
 
   const forbiddenKeys = new Set([
-    'uri', 'remote_ip', 'remote_port', 'client_ip', 'headers', 'tls', 'body', 'body_base64',
+    'request', 'uri', 'remote_ip', 'remote_port', 'client_ip', 'headers', 'tls', 'body', 'body_base64',
     'resp_headers', 'user_id', 'size', 'bytes_read',
   ]);
   function containsForbiddenKey(value) {

@@ -13,6 +13,7 @@
 }
 
 lunidex.app, www.lunidex.app {
+	# BEGIN LUNIDEX CU TELEMETRY
 	@cuTelemetryInactive expression `{env.LUNIDEX_CU_TELEMETRY_ENABLED} != "true" || int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) > int({time.now.unix}) || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) <= int({time.now.unix}) || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) - int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) < 86400 || int({env.LUNIDEX_CU_TELEMETRY_EXPIRES_AT}) - int({env.LUNIDEX_CU_TELEMETRY_STARTED_AT}) > 172800`
 	map {http.request.uri.path} {lunidex_route_family} {
 		/ home_page
@@ -85,17 +86,7 @@ lunidex.app, www.lunidex.app {
 		}
 		format filter {
 			fields {
-				request>remote_ip delete
-				request>remote_port delete
-				request>client_ip delete
-				request>proto delete
-				request>method delete
-				request>host delete
-				request>uri delete
-				request>headers delete
-				request>tls delete
-				request>body delete
-				request>body_base64 delete
+				request delete
 				bytes_read delete
 				user_id delete
 				size delete
@@ -108,6 +99,7 @@ lunidex.app, www.lunidex.app {
 	log_append route_family {lunidex_route_family}
 	log_append http_method {lunidex_method}
 	log_append traffic_class {lunidex_traffic_class}
+	# END LUNIDEX CU TELEMETRY
 	encode zstd gzip
 	reverse_proxy lunidex-production-app:3000 {
 		header_up X-Forwarded-For {http.request.client_ip}

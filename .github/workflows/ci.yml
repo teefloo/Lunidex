@@ -43,6 +43,21 @@ jobs:
       - name: Verify OVH production deployment automation safeguards
         run: node --test scripts/deployment/production-deploy-safety.test.mjs
 
+      - name: Verify protected Caddy-only telemetry and exact 48-hour windows
+        run: >-
+          node --test
+          scripts/deployment/caddy-cu-telemetry-safety.test.mjs
+          scripts/deployment/render-caddy-cu-telemetry.test.mjs
+          scripts/deployment/set-neon-cu-telemetry-window.test.mjs
+
+      - name: Verify natural Cardmarket run inspection is read-only and fail-closed
+        run: >-
+          node --test scripts/deployment/audit-tcg-natural-run-safety.test.mjs
+          && python3 -m unittest scripts/deployment/test_verify_tcg_natural_run.py
+
+      - name: Parse production workflow YAML
+        run: node --test scripts/deployment/validate-workflow-yaml.test.mjs
+
       - name: Verify production cron authorization and rollback controls
         run: bash scripts/deployment/test-production-cron-controls.sh
 

@@ -29,6 +29,14 @@ on:
         required: true
         default: false
         type: boolean
+      telemetry_window_hours:
+        description: Enable temporary Neon/Caddy telemetry for 48 hours after app startup; leave disabled unless an observation window is approved
+        required: true
+        default: '0'
+        type: choice
+        options:
+          - '0'
+          - '48'
       activate_tcg_sealed_sync:
         description: Activate only the tcg-sealed-sync production timer without building or restarting the app
         required: true
@@ -79,6 +87,7 @@ jobs:
       CANDIDATE_IMAGE_DIGEST: ${{ inputs.candidate_image_digest }}
       DEPLOYMENT_MODE: ${{ github.event_name == 'workflow_run' && 'deploy' || inputs.deployment_mode }}
       HEAP_SAMPLING_DIAGNOSTIC: ${{ inputs.heap_sampling_diagnostic }}
+      TELEMETRY_WINDOW_HOURS: ${{ github.event_name == 'workflow_run' && (vars.LUNIDEX_CU_TELEMETRY_AUTO_WINDOW_HOURS || '0') || (inputs.telemetry_window_hours || '0') }}
       HEAP_SAMPLING_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       AUTO_DEPLOY_ENABLED: ${{ vars.AUTO_DEPLOY_ENABLED || 'false' }}
       NEXT_PUBLIC_NEON_AUTH_URL: ${{ vars.NEXT_PUBLIC_NEON_AUTH_URL }}
@@ -142,6 +151,14 @@ jobs:
           }
           if [[ "$HEAP_SAMPLING_DIAGNOSTIC" == 'true' && "$DEPLOYMENT_MODE" != 'deploy' ]]; then
             echo 'Heap sampling can only be enabled for the confirmed production deploy mode.' >&2
+            exit 78
+          fi
+          [[ "$TELEMETRY_WINDOW_HOURS" == '0' || "$TELEMETRY_WINDOW_HOURS" == '48' ]] || {
+            echo 'Temporary telemetry is restricted to off or one 48-hour deployment window.' >&2
+            exit 78
+          }
+          if [[ "$DEPLOYMENT_MODE" != 'deploy' && "$TELEMETRY_WINDOW_HOURS" != '0' ]]; then
+            echo 'A GitHub-only preflight cannot start a production telemetry window.' >&2
             exit 78
           fi
           [[ "$HEAP_SAMPLING_RUN_ID" =~ ^[0-9]+-[0-9]+$ ]] || {
@@ -364,9 +381,6 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           CONTACT_TO_EMAIL: ${{ vars.CONTACT_TO_EMAIL }}
           CONTACT_FROM_EMAIL: ${{ vars.CONTACT_FROM_EMAIL }}
-          LUNIDEX_CU_TELEMETRY_ENABLED: ${{ vars.LUNIDEX_CU_TELEMETRY_ENABLED }}
-          LUNIDEX_CU_TELEMETRY_STARTED_AT: ${{ vars.LUNIDEX_CU_TELEMETRY_STARTED_AT }}
-          LUNIDEX_CU_TELEMETRY_EXPIRES_AT: ${{ vars.LUNIDEX_CU_TELEMETRY_EXPIRES_AT }}
         run: |
           set -Eeuo pipefail
           app_env="$RUNNER_TEMP/lunidex-production-app.env"
@@ -398,32 +412,6 @@ jobs:
           append_env RESEND_API_KEY "$RESEND_API_KEY" no
           append_env CONTACT_TO_EMAIL "$CONTACT_TO_EMAIL" no
           append_env CONTACT_FROM_EMAIL "$CONTACT_FROM_EMAIL" no
-          if [[ "$LUNIDEX_CU_TELEMETRY_ENABLED" == 'true' ]]; then
-            [[ "$LUNIDEX_CU_TELEMETRY_STARTED_AT" =~ ^[0-9]{10}$ && "$LUNIDEX_CU_TELEMETRY_EXPIRES_AT" =~ ^[0-9]{10}$ ]] || {
-              echo 'Neon telemetry requires valid 10-digit UTC start and expiry timestamps.' >&2
-              exit 78
-            }
-            telemetry_window_seconds=$((LUNIDEX_CU_TELEMETRY_EXPIRES_AT - LUNIDEX_CU_TELEMETRY_STARTED_AT))
-            telemetry_now=$(date -u +%s)
-            [[ "$LUNIDEX_CU_TELEMETRY_STARTED_AT" -le "$telemetry_now" \
-              && "$LUNIDEX_CU_TELEMETRY_EXPIRES_AT" -gt "$telemetry_now" \
-              && "$telemetry_window_seconds" -ge 86400 \
-              && "$telemetry_window_seconds" -le 172800 ]] || {
-              echo 'Neon telemetry window must be current and bounded to 24–48 hours.' >&2
-              exit 78
-            }
-            append_env LUNIDEX_CU_TELEMETRY_ENABLED true yes
-            append_env LUNIDEX_CU_TELEMETRY_STARTED_AT "$LUNIDEX_CU_TELEMETRY_STARTED_AT" yes
-            append_env LUNIDEX_CU_TELEMETRY_EXPIRES_AT "$LUNIDEX_CU_TELEMETRY_EXPIRES_AT" yes
-          elif [[ "$LUNIDEX_CU_TELEMETRY_ENABLED" == '' || "$LUNIDEX_CU_TELEMETRY_ENABLED" == 'false' ]]; then
-            [[ -z "$LUNIDEX_CU_TELEMETRY_STARTED_AT" && -z "$LUNIDEX_CU_TELEMETRY_EXPIRES_AT" ]] || {
-              echo 'Neon telemetry timestamps require LUNIDEX_CU_TELEMETRY_ENABLED=true.' >&2
-              exit 78
-            }
-          else
-            echo 'LUNIDEX_CU_TELEMETRY_ENABLED must be true or false.' >&2
-            exit 78
-          fi
           if [[ "$HEAP_SAMPLING_DIAGNOSTIC" == 'true' ]]; then
             diagnostic_expires_at=$(( $(date -u +%s) + 15 * 60 ))
             append_env LUNIDEX_HEAP_SAMPLER_DIAGNOSTIC enabled yes
@@ -508,7 +496,7 @@ jobs:
           ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
           ssh "${ssh_args[@]}" "$target" 'set -Eeuo pipefail; root=/opt/lunidex-production; install -d -m 0755 "$root/scripts/deployment" "$root/deploy/production" "$root/deploy/systemd-production"; if [[ ! -f "$root/.env" ]]; then umask 077; printf "%s\n" "APP_IMAGE_REF=ghcr.io/teefloo/lunidex@sha256:9ca8f66d0b5f79a984358d12fe1c382319df7364388ec2d5df78fe3c5afc318a" > "$root/.env"; fi; chmod 0600 "$root/.env"'
           scp "${ssh_args[@]}" compose.production.yaml "$target:/opt/lunidex-production/"
-          scp "${ssh_args[@]}" scripts/deployment/deploy-production.sh scripts/deployment/rollback-production.sh scripts/deployment/rollback-candidates.sh scripts/deployment/healthcheck-production.sh scripts/deployment/check-neon-production.sh scripts/deployment/preflight-production.sh scripts/deployment/rehearse-rollback-production.sh scripts/deployment/production-memory-gate.sh scripts/deployment/enable-production-crons.sh scripts/deployment/disable-production-crons.sh scripts/deployment/run-production-cron.sh scripts/deployment/production-cron-lib.sh "$target:/opt/lunidex-production/scripts/deployment/"
+          scp "${ssh_args[@]}" scripts/deployment/deploy-production.sh scripts/deployment/rollback-production.sh scripts/deployment/rollback-candidates.sh scripts/deployment/healthcheck-production.sh scripts/deployment/check-neon-production.sh scripts/deployment/preflight-production.sh scripts/deployment/rehearse-rollback-production.sh scripts/deployment/production-memory-gate.sh scripts/deployment/set-neon-cu-telemetry-window.sh scripts/deployment/enable-production-crons.sh scripts/deployment/disable-production-crons.sh scripts/deployment/run-production-cron.sh scripts/deployment/production-cron-lib.sh "$target:/opt/lunidex-production/scripts/deployment/"
           scp "${ssh_args[@]}" scripts/deployment/activate-production-route.sh "$target:/opt/lunidex-production/scripts/deployment/"
           scp "${ssh_args[@]}" deploy/production/* "$target:/opt/lunidex-production/deploy/production/"
           scp "${ssh_args[@]}" deploy/systemd-production/* "$target:/opt/lunidex-production/deploy/systemd-production/"
@@ -557,6 +545,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_REF: ${{ steps.reused_candidate_image.outputs.image_ref || steps.candidate_image.outputs.image_ref }}
+          TELEMETRY_WINDOW_HOURS: ${{ env.TELEMETRY_WINDOW_HOURS }}
         run: |
           set -Eeuo pipefail
           if [[ "$GITHUB_EVENT_NAME" == 'workflow_run' ]]; then
@@ -564,8 +553,31 @@ jobs:
           fi
           target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
           ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
-          remote_command="set -Eeuo pipefail; umask 077; export DOCKER_CONFIG=\$(mktemp -d /tmp/lunidex-production-docker.XXXXXX); trap 'rm -rf \"\$DOCKER_CONFIG\"' EXIT; docker login ghcr.io --username teefloo --password-stdin; bash /opt/lunidex-production/scripts/deployment/deploy-production.sh '$IMAGE_REF' '$PRODUCTION_COMMIT' deploy"
-          printf '%s' "$GITHUB_TOKEN" | ssh "${ssh_args[@]}" "$target" "$remote_command"
+          remote_command="set -Eeuo pipefail; umask 077; export DOCKER_CONFIG=\$(mktemp -d /tmp/lunidex-production-docker.XXXXXX); trap 'rm -rf \"\$DOCKER_CONFIG\"' EXIT; docker login ghcr.io --username teefloo --password-stdin; bash /opt/lunidex-production/scripts/deployment/deploy-production.sh '$IMAGE_REF' '$PRODUCTION_COMMIT' deploy '$TELEMETRY_WINDOW_HOURS'"
+          remote_output="$(printf '%s' "$GITHUB_TOKEN" | ssh "${ssh_args[@]}" "$target" "$remote_command")"
+          image_line="$(grep -E '^Production image ghcr\.io/teefloo/lunidex@sha256:[0-9a-f]{64} is healthy\. Neon/Auth availability is reported separately\.$' <<< "$remote_output" || true)"
+          [[ -n "$image_line" ]] || { echo 'The remote deploy did not return its sanitized success marker.' >&2; exit 78; }
+          printf '%s\n' "$image_line"
+          if [[ "$TELEMETRY_WINDOW_HOURS" == '48' ]]; then
+            telemetry_line="$(grep -E '^LUNIDEX_CU_TELEMETRY_WINDOW started_at=[0-9]{10} expires_at=[0-9]{10} duration_seconds=172800$' <<< "$remote_output" || true)"
+            [[ -n "$telemetry_line" ]] || { echo 'The remote deploy did not return its sanitized telemetry window.' >&2; exit 78; }
+            started_at="$(sed -E 's/.*started_at=([0-9]{10}).*/\1/' <<< "$telemetry_line")"
+            expires_at="$(sed -E 's/.*expires_at=([0-9]{10}).*/\1/' <<< "$telemetry_line")"
+            printf 'telemetry_started_at=%s\ntelemetry_expires_at=%s\n' "$started_at" "$expires_at" >> "$GITHUB_OUTPUT"
+            {
+              echo '## Temporary Neon telemetry window'
+              echo
+              echo "- Start: `$started_at` UTC, generated on the VPS immediately before app replacement."
+              echo "- Expiry: `$expires_at` UTC (exactly 48 hours after start)."
+              echo '- Reuse these exact timestamps in the protected Caddy telemetry workflow; it rejects a stale or mismatched window.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            grep -Fxq 'LUNIDEX_CU_TELEMETRY_WINDOW enabled=false' <<< "$remote_output" || {
+              echo 'The remote deploy did not confirm that telemetry remains disabled.' >&2
+              exit 78
+            }
+            echo 'Production application telemetry remained disabled.'
+          fi
 
       - name: Verify the production deployment health
         id: production_health

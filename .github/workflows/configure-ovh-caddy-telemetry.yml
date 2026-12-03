@@ -1,0 +1,202 @@
+name: Configure OVH Caddy telemetry
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Enable bounded telemetry or restore the Caddy-only backup
+        required: true
+        type: choice
+        options:
+          - enable
+          - rollback
+      started_at:
+        description: Exact started_at emitted by the production app deployment (enable only)
+        required: false
+        default: ''
+        type: string
+      expires_at:
+        description: Exact expires_at emitted by the production app deployment (enable only)
+        required: false
+        default: ''
+        type: string
+      backup_run_id:
+        description: Caddy workflow run ID that created the independent backup (rollback only)
+        required: false
+        default: ''
+        type: string
+      confirmation:
+        description: Type ENABLE_CADDY_CU_TELEMETRY or ROLLBACK_CADDY_CU_TELEMETRY for the selected action
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lunidex-ovh-production
+  cancel-in-progress: false
+
+jobs:
+  configure-caddy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ovh-production
+    permissions:
+      contents: read
+    env:
+      OVH_PRODUCTION_DEPLOY_HOST: ${{ vars.OVH_PRODUCTION_DEPLOY_HOST }}
+      OVH_PRODUCTION_DEPLOY_USER: ${{ vars.OVH_PRODUCTION_DEPLOY_USER }}
+      OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS: ${{ vars.OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS }}
+      ACTION_MODE: ${{ inputs.action }}
+      STARTED_AT: ${{ inputs.started_at }}
+      EXPIRES_AT: ${{ inputs.expires_at }}
+      BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      THIS_RUN_ID: ${{ github.run_id }}
+      REPOSITORY_OWNER: ${{ github.repository_owner }}
+      ACTOR: ${{ github.actor }}
+    steps:
+      - name: Validate owner, branch, exact confirmation, and operation inputs
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_REF" == 'refs/heads/master' && "$ACTOR" == "$REPOSITORY_OWNER" ]] || {
+            echo 'Caddy telemetry changes are restricted to the repository owner on master.' >&2
+            exit 78
+          }
+          case "$ACTION_MODE" in
+            enable)
+              [[ "$CONFIRMATION" == 'ENABLE_CADDY_CU_TELEMETRY' ]] || {
+                echo 'The exact Caddy telemetry enable confirmation is required.' >&2
+                exit 78
+              }
+              [[ "$STARTED_AT" =~ ^[0-9]{10}$ && "$EXPIRES_AT" =~ ^[0-9]{10}$ ]] || {
+                echo 'Copy the exact 10-digit started_at and expires_at emitted by the application deployment.' >&2
+                exit 78
+              }
+              [[ -z "$BACKUP_RUN_ID" ]] || { echo 'Do not supply a backup ID for enable.' >&2; exit 78; }
+              ;;
+            rollback)
+              [[ "$CONFIRMATION" == 'ROLLBACK_CADDY_CU_TELEMETRY' ]] || {
+                echo 'The exact Caddy telemetry rollback confirmation is required.' >&2
+                exit 78
+              }
+              [[ "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'A numeric backup run ID is required for rollback.' >&2; exit 78; }
+              [[ -z "$STARTED_AT" && -z "$EXPIRES_AT" ]] || { echo 'Do not supply timestamps for rollback.' >&2; exit 78; }
+              ;;
+            *) echo 'Unsupported Caddy telemetry action.' >&2; exit 64 ;;
+          esac
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/heads/master
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Configure the existing production SSH connection
+        shell: bash
+        env:
+          OVH_PRODUCTION_DEPLOY_SSH_KEY: ${{ secrets.OVH_PRODUCTION_DEPLOY_SSH_KEY }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$OVH_PRODUCTION_DEPLOY_HOST" == '51.255.40.19' || "$OVH_PRODUCTION_DEPLOY_HOST" == 'vps-5aa00f9a.vps.ovh.net' ]]
+          [[ "$OVH_PRODUCTION_DEPLOY_USER" == 'lunidex-deploy' ]]
+          : "${OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS:?Configure the verified production host key}"
+          : "${OVH_PRODUCTION_DEPLOY_SSH_KEY:?Configure the existing production SSH key}"
+          install -d -m 0700 "$HOME/.ssh"
+          printf '%s\n' "$OVH_PRODUCTION_DEPLOY_SSH_KEY" > "$HOME/.ssh/ovh_deploy"
+          printf '%s\n' "$OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 0600 "$HOME/.ssh/ovh_deploy" "$HOME/.ssh/known_hosts"
+          ssh-keygen -F "$OVH_PRODUCTION_DEPLOY_HOST" -f "$HOME/.ssh/known_hosts" >/dev/null
+
+      - name: Allocate private VPS temporary paths
+        id: remote_paths
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
+          ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          paths="$(ssh "${ssh_args[@]}" "$target" 'set -Eeuo pipefail; printf "candidate=%s\\n" "$(mktemp /tmp/lunidex-caddy-candidate.XXXXXX)"; printf "script=%s\\n" "$(mktemp /tmp/lunidex-caddy-apply.XXXXXX)"; printf "validator=%s\\n" "$(mktemp /tmp/lunidex-caddy-privacy.XXXXXX)"')"
+          candidate="$(awk -F= '$1=="candidate"{print $2}' <<< "$paths")"
+          script="$(awk -F= '$1=="script"{print $2}' <<< "$paths")"
+          validator="$(awk -F= '$1=="validator"{print $2}' <<< "$paths")"
+          [[ "$candidate" =~ ^/tmp/lunidex-caddy-candidate\.[A-Za-z0-9]{6}$ && "$script" =~ ^/tmp/lunidex-caddy-apply\.[A-Za-z0-9]{6}$ && "$validator" =~ ^/tmp/lunidex-caddy-privacy\.[A-Za-z0-9]{6}$ ]]
+          printf 'candidate=%s\nscript=%s\nvalidator=%s\n' "$candidate" "$script" "$validator" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare and apply the Caddy-only telemetry change
+        id: apply
+        shell: bash
+        env:
+          OVH_PRODUCTION_DEPLOY_SSH_KEY: ${{ secrets.OVH_PRODUCTION_DEPLOY_SSH_KEY }}
+          REMOTE_CANDIDATE: ${{ steps.remote_paths.outputs.candidate }}
+          REMOTE_SCRIPT: ${{ steps.remote_paths.outputs.script }}
+          REMOTE_VALIDATOR: ${{ steps.remote_paths.outputs.validator }}
+        run: |
+          set -Eeuo pipefail
+          target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
+          ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=4)
+          active="$RUNNER_TEMP/active-Caddyfile"
+          backup="$RUNNER_TEMP/Caddyfile-backup"
+          remote_backup=""
+          baseline_sha=""
+          candidate_sha=""
+          backup_sha=""
+          if [[ "$ACTION_MODE" == enable ]]; then
+            scp "${ssh_args[@]}" "$target:/opt/lunidex/Caddyfile" "$active"
+            baseline_sha="$(sha256sum "$active" | awk '{print $1}')"
+            node scripts/deployment/render-caddy-cu-telemetry.mjs render \
+              "$active" deploy/production/Caddyfile.production "$STARTED_AT" "$EXPIRES_AT" "$RUNNER_TEMP/candidate-Caddyfile"
+            candidate_sha="$(sha256sum "$RUNNER_TEMP/candidate-Caddyfile" | awk '{print $1}')"
+            scp "${ssh_args[@]}" "$RUNNER_TEMP/candidate-Caddyfile" "$target:$REMOTE_CANDIDATE"
+            remote_backup_id="$THIS_RUN_ID"
+          else
+            remote_backup="/opt/lunidex-production/Caddyfile.cu-telemetry-backup.$BACKUP_RUN_ID"
+            scp "${ssh_args[@]}" "$target:/opt/lunidex/Caddyfile" "$active"
+            scp "${ssh_args[@]}" "$target:$remote_backup" "$backup"
+            node scripts/deployment/render-caddy-cu-telemetry.mjs verify-rollback "$active" "$backup"
+            baseline_sha="$(sha256sum "$active" | awk '{print $1}')"
+            backup_sha="$(sha256sum "$backup" | awk '{print $1}')"
+            remote_backup_id="$BACKUP_RUN_ID"
+          fi
+          scp "${ssh_args[@]}" scripts/deployment/apply-caddy-cu-telemetry.sh "$target:$REMOTE_SCRIPT"
+          scp "${ssh_args[@]}" scripts/deployment/validate-caddy-cu-access.py "$target:$REMOTE_VALIDATOR"
+          ssh "${ssh_args[@]}" "$target" "chmod 0600 '$REMOTE_CANDIDATE' '$REMOTE_SCRIPT' '$REMOTE_VALIDATOR'; bash '$REMOTE_SCRIPT' '$ACTION_MODE' '$STARTED_AT' '$EXPIRES_AT' '$baseline_sha' '$REMOTE_CANDIDATE' '$remote_backup_id' '$candidate_sha' '$backup_sha' '$REMOTE_VALIDATOR'"
+          if [[ "$ACTION_MODE" == enable ]]; then
+            {
+              echo "backup_run_id=$THIS_RUN_ID" >> "$GITHUB_OUTPUT"
+              echo '## Caddy telemetry activation completed'
+              echo
+              echo "- Shared app window: `$STARTED_AT` to `$EXPIRES_AT` UTC (exactly 48 hours)."
+              echo "- Independent backup run ID: `$THIS_RUN_ID`."
+              echo '- Applied only `/opt/lunidex/Caddyfile` and gracefully reloaded the existing `lunidex-caddy` process.'
+              echo '- No Compose service was started, stopped, or restarted; production and preproduction app containers were checked unchanged.'
+              echo '- Caddy writes only privacy-filtered records to the already-mounted `/data` volume; the log rotates at 5 MiB, every 30 minutes, with at most 96 rolled files and 48-hour retention.'
+              echo '- No Neon, DNS, certificate, cron, secret, or application configuration was changed by this workflow.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo '## Caddy telemetry rollback completed'
+              echo
+              echo "- Restored the pre-telemetry Caddyfile backup from run `$BACKUP_RUN_ID`."
+              echo '- The existing Caddy process was gracefully reloaded; the independent backup and telemetry log were retained.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Remove temporary SSH key and remote working files
+        if: always()
+        shell: bash
+        env:
+          OVH_PRODUCTION_DEPLOY_SSH_KEY: ${{ secrets.OVH_PRODUCTION_DEPLOY_SSH_KEY }}
+          REMOTE_CANDIDATE: ${{ steps.remote_paths.outputs.candidate }}
+          REMOTE_SCRIPT: ${{ steps.remote_paths.outputs.script }}
+          REMOTE_VALIDATOR: ${{ steps.remote_paths.outputs.validator }}
+        run: |
+          set +e
+          target="$OVH_PRODUCTION_DEPLOY_USER@$OVH_PRODUCTION_DEPLOY_HOST"
+          ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
+          [[ -n "$REMOTE_SCRIPT" ]] && ssh "${ssh_args[@]}" "$target" "rm -f -- '$REMOTE_SCRIPT' '$REMOTE_CANDIDATE' '$REMOTE_VALIDATOR'" >/dev/null 2>&1
+          rm -f "$HOME/.ssh/ovh_deploy" "$RUNNER_TEMP/active-Caddyfile" "$RUNNER_TEMP/Caddyfile-backup" "$RUNNER_TEMP/candidate-Caddyfile"

@@ -2,10 +2,10 @@
 
 ## État actuel
 
-- Production reste sur `d0f5e1af2cf95dd43eb046069c0d37f0a2add93e`. L'audit T+48 le plus récent rapportait 0 redémarrage et 0 OOM, avec RSS Node stable sur les dernières 25 heures. Il a aussi compté `memory.events:max=1315` : cela signale une pression à la limite cgroup, même sans OOM. Les limites Docker ne sont pas augmentées.
-- HTTPS public fonctionne. Neon Auth renvoie toujours HTTP 402 `GENERIC_QUOTA_EXCEEDED`; les fonctions de compte restent indisponibles tant que Neon n'a pas rétabli le service. Cet état ne prouve pas un crash de Node.
-- Les tâches cron applicatives restent désactivées. Aucun déploiement, changement DNS, accès Neon ou préflight OVH n'est exécuté par cette PR.
-- **Verdict de mise en production : NO-GO fonctionnel tant que Neon Auth répond 402.** L'image actuelle demeure en place. Une sonde Auth anonyme confirme seulement l'accessibilité du endpoint, pas une session authentifiée.
+- Le relevé mémoire T+48 historique sur `d0f5e1af2cf95dd43eb046069c0d37f0a2add93e` rapportait 0 redémarrage et 0 OOM, avec RSS Node stable sur les dernières 25 heures, mais `memory.events:max=1315`. Ce relevé est historique et ne décrit pas l'image active actuelle; il signale qu'une hausse du compteur `max` peut refléter une pression cgroup sans OOM. Les limites Docker ne sont pas augmentées.
+- Neon a été restauré après les anciens HTTP 402 `GENERIC_QUOTA_EXCEEDED`; l'utilisateur a confirmé une connexion à son compte Neon. Cette PR ne sonde pas de nouveau les pages ou l'Auth en production et n'affirme pas une validation complète post-restauration.
+- Le timer de production `tcg-sealed-sync` est activé pour 04:47 UTC avec `Persistent=false`; la première exécution naturelle du 3 décembre 2026 n'est pas encore validée. `metrics-retention` et les timers de préproduction restent désactivés. Cette PR ne lance aucun cron et n'effectue aucun déploiement ou changement DNS.
+- Cette PR ne change pas la version active. Vérifier séparément la version déployée et l'Auth avant d'activer l'instrumentation; une sonde anonyme confirme seulement l'accessibilité du endpoint, pas une session authentifiée.
 
 ## Images immuables vérifiées
 
@@ -54,10 +54,16 @@ Après restauration de Neon Auth et revue/approbation de la PR :
 
 1. Relire le SHA exact de `master` et les contrôles CI verts.
 2. Vérifier qu'un snapshot Neon exploitable existe selon la procédure de sauvegarde approuvée. Le déploiement ne doit pas exécuter de migration ni écrire dans Neon.
-3. Dans Actions → `Deploy OVH production`, sélectionner ce SHA exact, saisir `DEPLOY_OVH_PRODUCTION`, et choisir `deploy`. N'utiliser `preflight` que pour la validation GitHub isolée; elle ne teste pas le VPS.
+3. Dans Actions → `Deploy OVH production`, sélectionner ce SHA exact, saisir `DEPLOY_OVH_PRODUCTION`, et choisir `deploy`. Laisser `telemetry_window_hours=0`, sauf si une fenêtre d'observation de 48 heures a été explicitement planifiée; la génération de cette fenêtre se fait au VPS juste avant le remplacement. N'utiliser `preflight` que pour la validation GitHub isolée; elle ne teste pas le VPS.
 4. Relire dans le résumé Actions le SHA source, le digest candidate, la plateforme amd64 et le digest d0f5. Refuser le déploiement si la candidate ne passe pas l'image smoke test ou si Neon Auth renvoie encore 402.
 5. Laisser le job remplacer l'app sur place sans lancer deux processus Node lourds en parallèle. Le remplacement peut créer une courte interruption. Ne pas démarrer la préproduction ou les cron applicatifs pendant cette fenêtre.
 6. Vérifier séparément le conteneur/`/api/healthz`, les pages HTTPS essentielles, les codes HTTP/API, Neon Auth et les ressources mémoire. Un 402 Neon est un incident fonctionnel distinct; il ne doit pas être présenté comme un OOM ou une panne du processus.
+
+## Instrumentation temporaire Caddy et application
+
+L'instrumentation reste désactivée par défaut. Pour une fenêtre approuvée, un déploiement manuel peut recevoir `telemetry_window_hours=48`; l'autodéploiement `workflow_run` lit la variable Actions du dépôt `LUNIDEX_CU_TELEMETRY_AUTO_WINDOW_HOURS`, qui vaut `0` par défaut. Après la validation de la première synchronisation Cardmarket naturelle, l'owner peut régler cette variable non secrète à `48` juste avant le seul run master attendu, puis la retirer immédiatement après le déploiement; tout autre déploiement tant qu'elle vaut `48` ouvre une nouvelle fenêtre. Le run génère les deux timestamps dans son résumé. N'activer Caddy qu'après, avec ces timestamps exacts et la confirmation `ENABLE_CADDY_CU_TELEMETRY`. Ce workflow est restreint au propriétaire du dépôt et à l'environnement `ovh-production`; cet environnement n'impose actuellement aucun reviewer requis.
+
+Le workflow valide le Compose actif sans en imprimer la configuration, n'exécute que `caddy validate` puis `caddy reload` dans le conteneur existant, et ne lance jamais `up`, `start` ou `restart`. Il exige un accès d'écriture déjà accordé à `lunidex-deploy` sur `/opt/lunidex/Caddyfile` et `/opt/lunidex-production`; s'il manque, il s'arrête sans sudo ni changement de permissions. Il prend aussi le verrou partagé `.deploy.lock`, commun aux déploiements production et préproduction. Il crée une sauvegarde indépendante mode `0600`; l'action `rollback` du même workflow restaure uniquement ce Caddyfile. Voir [`neon-cu-telemetry.md`](../operations/neon-cu-telemetry.md) pour le stockage borné, les champs autorisés, les étapes de rollback et le protocole de mesure.
 
 Rollback autorisé uniquement en cas de régression applicative ou d'échec de santé :
 

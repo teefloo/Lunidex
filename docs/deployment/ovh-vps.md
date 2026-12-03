@@ -123,10 +123,11 @@ systemctl is-enabled 'lunidex-production-cron@tcg-sealed-sync.timer'
 systemctl is-active 'lunidex-production-cron@tcg-sealed-sync.timer'
 systemctl list-timers --all 'lunidex-production-cron@*' --no-pager
 systemctl show 'lunidex-production-cron@tcg-sealed-sync.timer' -p Persistent -p NextElapseUSecRealtime
-journalctl -u 'lunidex-production-cron@tcg-sealed-sync.service' --since today --no-pager
 ```
 
-La première exécution naturelle est prévue le 3 décembre 2026 à `04:47 UTC` et reste à valider; ne démarre pas le service manuellement. L'installation initiale et l'activation utilisent le wrapper `lunidex-enable-production-tcg-sealed-sync` root-owned et son autorisation sudo limitée, décrits dans [`enable-production-tcg-sealed-sync.md`](../operations/enable-production-tcg-sealed-sync.md). Ne réutilise pas les scripts génériques historiques `enable-production-crons.sh` ou `disable-production-crons.sh` et ne modifie pas les unités ou sudoers hors de cette procédure.
+La première exécution naturelle est prévue le 3 décembre 2026 à `04:47 UTC` et reste à valider; ne démarre pas le service manuellement. Après 05:02 UTC, utilise l'option dédiée `inspect_first_natural_tcg_sync` du workflow `Audit OVH VPS resources` et sa confirmation exacte `VERIFY_TCG_SEALED_SYNC_NATURAL_RUN`. Le job lit uniquement les propriétés systemd et le journal depuis l'échéance, et ne rend que le statut HTTP, la durée et les compteurs numériques; les données absentes produisent `INCOMPLETE`/un échec, jamais une réussite. Il est owner-only, limité à la branche de mesure ou `master`, et utilise l'environnement `ovh-production`. Si GitHub n'affiche pas l'input lors d'un dispatch de la branche de mesure, ne démarre pas le service manuellement; le contrôle doit attendre que le workflow soit disponible sur la branche par défaut ou qu'une voie read-only soit fournie.
+
+L'installation initiale et l'activation utilisent le wrapper `lunidex-enable-production-tcg-sealed-sync` root-owned et son autorisation sudo limitée, décrits dans [`enable-production-tcg-sealed-sync.md`](../operations/enable-production-tcg-sealed-sync.md). Ne réutilise pas les scripts génériques historiques `enable-production-crons.sh` ou `disable-production-crons.sh` et ne modifie pas les unités ou sudoers hors de cette procédure.
 
 Contrôle en lecture seule de l'état attendu : seul le timer de synchronisation Scellé doit être activé; `metrics-retention` et les timers de préproduction doivent rester désactivés. `Persistent=false` signifie qu'une échéance manquée ne sera pas rattrapée au redémarrage.
 
@@ -142,7 +143,6 @@ systemctl is-enabled 'lunidex-cron@metrics-retention.timer' 2>/dev/null || true
 systemctl is-active 'lunidex-cron@metrics-retention.timer' 2>/dev/null || true
 systemctl list-timers --all 'lunidex-production-cron@*' 'lunidex-cron@*' --no-pager
 systemctl show 'lunidex-production-cron@tcg-sealed-sync.timer' -p Persistent
-journalctl -u 'lunidex-production-cron@tcg-sealed-sync.service' --since '2026-12-03 04:47:00 UTC' --no-pager
 ```
 
 Avant la première échéance, l'absence d'une entrée journald signifie seulement que la synchronisation n'a pas encore eu lieu, pas qu'elle a réussi. Après l'exécution naturelle, inspecte journald pour confirmer statut, durée et compteurs de produits. Ne déclenche jamais le service manuellement en production.

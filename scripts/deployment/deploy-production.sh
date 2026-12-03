@@ -5,6 +5,7 @@ readonly rollback_image_ref='ghcr.io/teefloo/lunidex@sha256:9ca8f66d0b5f79a98435
 new_image_ref="${1:-}"
 expected_commit="${2:-}"
 mode="${3:-deploy}"
+telemetry_window_hours="${4:-0}"
 
 if [[ ! "$new_image_ref" =~ ^ghcr\.io/teefloo/lunidex@sha256:[0-9a-f]{64}$ ]]; then
   echo 'Deployment requires a digest-pinned ghcr.io/teefloo/lunidex image reference.' >&2
@@ -16,6 +17,10 @@ if [[ ! "$expected_commit" =~ ^[0-9a-f]{40}$ ]]; then
 fi
 if [[ "$mode" != 'deploy' ]]; then
   echo 'Production preflight is GitHub-only and cannot run on this VPS.' >&2
+  exit 64
+fi
+if [[ "$telemetry_window_hours" != '0' && "$telemetry_window_hours" != '48' ]]; then
+  echo 'Temporary telemetry is restricted to off or one 48-hour deployment window.' >&2
   exit 64
 fi
 
@@ -153,6 +158,7 @@ fi
 trap on_error ERR
 write_image_ref "$new_image_ref"
 docker compose -f compose.production.yaml pull app
+bash /opt/lunidex-production/scripts/deployment/set-neon-cu-telemetry-window.sh "$telemetry_window_hours" app.env
 docker compose -f compose.production.yaml up -d --no-deps app
 wait_for_app
 bash /opt/lunidex-production/scripts/deployment/healthcheck-production.sh
