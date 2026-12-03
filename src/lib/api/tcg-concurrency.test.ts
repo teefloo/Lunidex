@@ -136,6 +136,57 @@ describe('TCG cancellation and shared requests', () => {
       .resolves.toMatchObject({ name: 'Charizard' });
     expect(mocks.get).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps a valid full detail response available for public card pages', async () => {
+    mocks.get.mockResolvedValue({ data: {
+      id: 'base1-4',
+      localId: '4',
+      name: 'Charizard',
+      image: 'https://assets.tcgdex.net/en/base/base1/4',
+      attacks: [{ name: 'Fire Spin', cost: ['Fire'], damage: '100' }],
+    } });
+    const { getTCGCard } = await import('./tcg');
+
+    await expect(getTCGCard('base1-4', 'en', undefined, { allowSetSummaryFallback: false }))
+      .resolves.toMatchObject({ id: 'base1-4', name: 'Charizard', attacks: [{ name: 'Fire Spin' }] });
+    expect(mocks.get).toHaveBeenCalledWith('/en/cards/base1-4');
+  });
+
+  it('preserves the interactive set-summary fallback but refuses it for public card pages', async () => {
+    const detailFailure = Object.assign(new Error('TCGdex unavailable'), { response: { status: 503 } });
+    const summary = {
+      id: 'base1-4',
+      localId: '4',
+      name: 'Charizard',
+      image: 'https://assets.tcgdex.net/en/base/base1/4',
+    };
+    mocks.get.mockImplementation((path: string) => {
+      if (path === '/en/cards/base1-4') return Promise.reject(detailFailure);
+      if (path === '/en/sets/base1') return Promise.resolve({ data: {
+        id: 'base1',
+        name: 'Base Set',
+        cards: [summary],
+      } });
+      return Promise.reject(new Error(`Unexpected TCGdex request: ${path}`));
+    });
+    const { getTCGCard } = await import('./tcg');
+
+    await expect(getTCGCard('base1-4', 'en')).resolves.toMatchObject({ id: 'base1-4', name: 'Charizard' });
+    await expect(getTCGCard('base1-4', 'en', undefined, { allowSetSummaryFallback: false }))
+      .rejects.toBe(detailFailure);
+    expect(mocks.get.mock.calls.map(([path]) => path)).toEqual([
+      '/en/cards/base1-4',
+      '/en/sets/base1',
+      '/en/cards/base1-4',
+    ]);
+  });
+
+  it('keeps a confirmed missing card as null in detail-only mode', async () => {
+    mocks.get.mockRejectedValue(Object.assign(new Error('Missing card'), { response: { status: 404 } }));
+    const { getTCGCard } = await import('./tcg');
+
+    await expect(getTCGCard('base1-999', 'en', undefined, { allowSetSummaryFallback: false })).resolves.toBeNull();
+  });
   it('explicit refresh reports an upstream failure instead of returning stale pricing', async () => {
     const failure = Object.assign(new Error('Upstream unavailable'), { response: { status: 503 } });
     mocks.getCachedData.mockResolvedValue({ id: 'base1-4', localId: '4', name: 'Stale Charizard' });

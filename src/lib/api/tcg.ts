@@ -223,8 +223,13 @@ function dedupeTcgRequest<T>(
   return pending;
 }
 
-function getTcgCardCacheKey(cardId: string, lang: string, localizedOnly = false): string {
-  const languageKey = `tcg-card-v14-${cardId}-${resolveTcgLang(lang)}`;
+function getTcgCardCacheKey(
+  cardId: string,
+  lang: string,
+  localizedOnly = false,
+  allowSetSummaryFallback = true,
+): string {
+  const languageKey = `tcg-card-v14-${cardId}-${resolveTcgLang(lang)}${allowSetSummaryFallback ? '' : '-detail-only'}`;
   return localizedOnly ? `${languageKey}-localized-only` : languageKey;
 }
 
@@ -787,6 +792,8 @@ export interface GetTCGCardOptions {
   requirePricing?: boolean;
   /** Revalidate with TCGdex, bypassing caches and stale/summary fallbacks. */
   forceRefresh?: boolean;
+  /** Do not use the set-list summary as a substitute for public detail pages. */
+  allowSetSummaryFallback?: boolean;
 }
 
 async function getTCGCardUncached(
@@ -806,7 +813,12 @@ async function getTCGCardUncached(
   // A regular card lookup may persist English fallback data under a localized
   // key. Strict localized callers need an isolated key so they never mistake
   // that fallback for a card actually published in the selected language.
-  const cacheKey = getTcgCardCacheKey(cardId, tcgLang, !allowEnglishFallback);
+  const cacheKey = getTcgCardCacheKey(
+    cardId,
+    tcgLang,
+    !allowEnglishFallback,
+    options.allowSetSummaryFallback !== false,
+  );
   const failureCacheKey = getTcgCardFailureCacheKey(cacheKey, options);
   const memoryCached = options.forceRefresh ? undefined : tcgCardMemoryCache.get(cacheKey);
   if (memoryCached && (!options.requirePricing || hasMarketPrice(memoryCached))) {
@@ -909,7 +921,7 @@ async function getTCGCardUncached(
     // cannot turn it into a real detail and was amplifying scanner traffic with
     // one extra request per invalid card. Keep the localized summary fallback,
     // because a localized catalog can legitimately omit a translated card.
-    if (setId && (!confirmedNotFound || tcgLang !== 'en')) {
+    if (options.allowSetSummaryFallback !== false && setId && (!confirmedNotFound || tcgLang !== 'en')) {
       try {
         const summaryCards = await getCardsBySet(setId, tcgLang, signal);
         const summaryCard = summaryCards.find((candidate) => candidate.id.toLowerCase() === cardId.toLowerCase());
@@ -955,6 +967,7 @@ export const getTCGCard = async (
     cacheKey,
     options.allowEnglishFallback === false ? 'localized-only' : 'english-fallback',
     options.requirePricing ? 'pricing-required' : 'standard',
+    options.allowSetSummaryFallback === false ? 'detail-only' : 'summary-fallback',
     options.forceRefresh ? 'refresh' : 'cached',
   ].join(':');
 

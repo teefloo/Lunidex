@@ -61,4 +61,12 @@ describe('public card canonical routing', () => {
     await expect(CardPage(props('missing-set-999'))).rejects.toThrow('HTTP 404');
     await expect(generateMetadata(props('missing-set-999'))).rejects.toThrow('HTTP 404');
   });
+
+  it('keeps temporary detail failures as errors instead of turning them into missing cards', async () => {
+    const temporaryFailure = new Error('TCGdex temporarily unavailable');
+    mocks.card.mockRejectedValue(temporaryFailure);
+
+    await expect(CardPage(props('swsh5-44'))).rejects.toBe(temporaryFailure);
+    await expect(generateMetadata(props('swsh5-44'))).rejects.toBe(temporaryFailure);
+  });
 });
