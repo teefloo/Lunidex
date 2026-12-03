@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const mocks = vi.hoisted(() => ({ card: vi.fn(), detailRoute: vi.fn((props: unknown) => { void props; return null; }) }));
-vi.mock('@/lib/api/server-cache', () => ({ getTCGCardCached: mocks.card }));
+vi.mock('@/lib/api/server-cache', () => ({ getTCGCardPageDetailCached: mocks.card }));
 vi.mock('@/lib/server-i18n', () => ({ getServerLanguage: async () => 'fr', getServerT: async () => (key: string) => key }));
 vi.mock('@/components/layout/Header', () => ({ default: () => null }));
 vi.mock('@/components/layout/Breadcrumbs', () => ({ Breadcrumbs: () => null }));
@@ -53,5 +53,12 @@ describe('public card canonical routing', () => {
       tcgLanguage: 'ja',
       returnHref: '/fr/tcg?set=PMCG1',
     });
+  });
+
+  it('uses the true missing-card path when the validated detail lookup returns null', async () => {
+    mocks.card.mockResolvedValue(null);
+
+    await expect(CardPage(props('missing-set-999'))).rejects.toThrow('HTTP 404');
+    await expect(generateMetadata(props('missing-set-999'))).rejects.toThrow('HTTP 404');
   });
 });

@@ -502,6 +502,10 @@ async function probeResourceUncached(probe: ResourceProbe): Promise<boolean | nu
     if (primaryIsCompact) return confirmTcgSetHasCards(probe.url, probe.headers);
     return true;
   }
+  // A transient card-detail probe says nothing about whether an English
+  // edition exists. Do not turn a single 429/5xx/network timeout into a
+  // second TCGdex request; the page fetch can use validated detail cache data.
+  if (probe.kind === 'tcg-card' && primaryResult.available === null) return null;
   if (!probe.fallbackUrl) return primaryResult.available;
 
   const fallbackResult = await probeResourceUrl(probe.fallbackUrl, probe.headers);

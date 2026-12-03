@@ -7,6 +7,7 @@ import {
   getAllSets,
   getCardsBySet,
   getTCGCard,
+  getTCGCardForPage,
   getTCGIllustratorCards,
   getTCGIllustrators,
   getSetById,
@@ -166,6 +167,13 @@ const getTCGCardPersistent = unstable_cache(
   { revalidate: 3600 },
 );
 
+const getTCGCardPageDetailPersistent = unstable_cache(
+  (cardId: string, language: string) => getTCGCardForPage(cardId, language),
+  // This namespace contains only validated direct card-detail responses.
+  ['lunidex:tcg-card-page-detail:v1'],
+  { revalidate: 3600 },
+);
+
 const getTCGIllustratorIndexPersistent = unstable_cache(
   (language: string) => getTCGIllustrators(language),
   ['lunidex:tcg-illustrator-index:v1'],
@@ -272,6 +280,7 @@ export const getInitialAbilitiesCached = cache(getInitialAbilitiesPersistent);
 export const getInitialItemsCached = cache(getInitialItemsPersistent);
 export const getInitialTcgCatalogCached = cache(getInitialTcgCatalogPersistent);
 export const getTCGCardCached = cache(getTCGCardPersistent);
+export const getTCGCardPageDetailCached = cache(getTCGCardPageDetailPersistent);
 export const getTCGIllustratorsCached = cache(getTCGIllustratorIndexPersistent);
 export const getTCGIllustratorCardsCached = cache(getTCGIllustratorCardsPersistent);
 export const getTCGCardLocalizedCached = cache(getTCGCardLocalizedPersistent);
