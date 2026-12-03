@@ -3,3 +3,4 @@ d54082c1ef9967e6de539af96049b147ab8fb7dc74ccef397ecf36344b880070  scripts/deploy
 f5cfd7135cd81759ef0b0e710aa5d963c925ff6ec282e8b28d4c82bec5e41c8a  deploy/systemd-production/lunidex-production-cron@.service
 973968ba9f8c3a1b92c6cf66f636305e58cc85fe5acace3c87721cdf1a3c8c4c  deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.timer
 6a0b7fb4ca53211d67e3412e6e75905fe6cfaedae4338c374eb58023d5208f85  deploy/systemd-production/lunidex-production-cron@metrics-retention.timer
+acba606ecc3c7a174077e7a87b4c2feebbe849b3eb578c5854f03127d9c4f789  deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf

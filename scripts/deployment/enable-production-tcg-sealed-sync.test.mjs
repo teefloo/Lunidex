@@ -19,6 +19,7 @@ const cronLibPath = path.join(repositoryRoot, 'scripts/deployment/production-cro
 const timerPath = path.join(repositoryRoot, 'deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.timer');
 const metricsTimerPath = path.join(repositoryRoot, 'deploy/systemd-production/lunidex-production-cron@metrics-retention.timer');
 const servicePath = path.join(repositoryRoot, 'deploy/systemd-production/lunidex-production-cron@.service');
+const serviceDropInPath = path.join(repositoryRoot, 'deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf');
 const workflowPath = path.join(repositoryRoot, '.github/workflows/deploy-ovh-production.yml');
 const documentationPath = path.join(repositoryRoot, 'docs/operations/enable-production-tcg-sealed-sync.md');
 const bootstrapManifestPath = path.join(repositoryRoot, 'scripts/deployment/tcg-cron-bootstrap.sha256');
@@ -390,6 +391,9 @@ test('installed timer is UTC 04:47 with Persistent=false and setup preserves env
   assert.match(read(timerPath), /Persistent=false/);
   assert.match(read(servicePath), /User=lunidex-deploy/);
   assert.match(read(servicePath), /NoNewPrivileges=true/);
+  assert.match(read(servicePath), /^ProtectSystem=strict$/m);
+  assert.match(read(servicePath), /^ProtectHome=(?:yes|true)$/m);
+  assert.equal(read(serviceDropInPath), '[Service]\nEnvironment=DOCKER_CONFIG=/run/lunidex-cron\n');
   assert.match(read(metricsTimerPath), /Persistent=false/);
   assert.match(read(documentationPath), /ovh-production/);
   assert.match(read(documentationPath), /NOPASSWD: \/usr\/local\/sbin\/lunidex-enable-production-tcg-sealed-sync ENABLE_TCG_SEALED_SYNC/);
@@ -401,6 +405,16 @@ test('installed timer is UTC 04:47 with Persistent=false and setup preserves env
   assert.match(dispatchDocs, /`deployment_mode=preflight`/);
   assert.match(dispatchDocs, /`heap_sampling_diagnostic=false`/);
   assert.match(dispatchDocs, /seul `enable_production_crons` peut s'exécuter/);
+});
+
+test('production deployment recursively stages the sealed-sync systemd drop-in without starting timers', () => {
+  const workflow = yaml.load(read(workflowPath));
+  const deploySteps = workflow.jobs.deploy.steps;
+  const transfer = deploySteps.find((step) => step.name === 'Transfer isolated production files and environment');
+
+  assert.ok(transfer);
+  assert.match(transfer.run, /scp -r [^\n]*deploy\/systemd-production\/\*[^\n]*\/opt\/lunidex-production\/deploy\/systemd-production\//);
+  assert.doesNotMatch(transfer.run, /systemctl\s+(?:enable|start|restart)\s+.*tcg-sealed-sync/);
 });
 
 test('root bootstrap assets match the committed SHA256 manifest and private checkout instructions', () => {
@@ -415,6 +429,11 @@ test('root bootstrap assets match the committed SHA256 manifest and private chec
   assert.match(documentation, /git@github\.com:teefloo\/Lunidex\.git/);
   assert.match(documentation, /git checkout MERGE_SHA/);
   assert.match(documentation, /sha256sum --check/);
+  assert.match(read(bootstrapManifestPath), /deploy\/systemd-production\/lunidex-production-cron@tcg-sealed-sync\.service\.d\/10-docker-config\.conf/);
+  assert.match(documentation, /10-docker-config\.conf/);
+  assert.match(documentation, /DOCKER_CONFIG=\/run\/lunidex-cron/);
+  assert.match(documentation, /ProtectSystem=strict/);
+  assert.match(documentation, /ProtectHome=(?:yes|true)/);
   assert.match(documentation, new RegExp(manifestHash));
   assert.match(documentation, /authenticated GitHub access|accès au dépôt privé GitHub/);
   assert.doesNotMatch(documentation, /raw\.githubusercontent\.com/);
