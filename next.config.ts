@@ -222,6 +222,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['192.168.2.203:3000', 'localhost:3000', 'localhost:4747', '127.0.0.1:4747'],
   experimental: {
     optimizePackageImports: ['framer-motion', '@tanstack/react-query', 'lucide-react', 'recharts', 'sonner', 'cmdk', 'i18next', 'react-i18next'],
+    // Next 16 requires the `critters` module at runtime; package.json aliases it to the maintained Beasties fork.
     optimizeCss: true,
   },
   // The generated Pokémon OG route reads this fallback at runtime. Static

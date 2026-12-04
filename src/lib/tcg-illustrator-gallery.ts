@@ -4,6 +4,7 @@ import {
   getTCGIllustratorsCached,
 } from '@/lib/api/server-cache';
 import { TCG_CARD_LANGUAGES, type TCGCardLanguage } from '@/lib/tcg-language';
+import { reportFallback } from '@/lib/sentry-observability';
 import type { TCGCard } from '@/types/tcg';
 import {
   getTCGIllustratorAliases,
@@ -23,13 +24,6 @@ export interface TCGIllustratorGallery {
   pageCount: number;
   hasUnavailableDetails: boolean;
   isUnavailable: boolean;
-}
-
-export class TCGIllustratorAttributionMismatchError extends Error {
-  constructor(cardId: string, expectedArtist: string, actualArtist: string) {
-    super(`Card ${cardId} has illustrator attribution "${actualArtist}", expected "${expectedArtist}"`);
-    this.name = 'TCGIllustratorAttributionMismatchError';
-  }
 }
 
 export async function loadTCGIllustratorGallery(
@@ -81,15 +75,17 @@ export async function loadTCGIllustratorGallery(
   } catch {
     return unavailableGallery(artist, identity, language, page);
   }
-  const allCards = mergeTCGIllustratorCards(lists).map((summary) => {
+  let hasUnavailableDetails = false;
+  const allCards = mergeTCGIllustratorCards(lists).flatMap((summary) => {
     if (summary.illustrator
       && normalizeTCGIllustratorIdentity(summary.illustrator) !== identity) {
-      throw new TCGIllustratorAttributionMismatchError(summary.id, artist, summary.illustrator);
+      hasUnavailableDetails = true;
+      reportAttributionMismatch('summary-credit');
+      return [];
     }
-    return { ...summary, illustrator: summary.illustrator ?? artist };
+    return [{ ...summary, illustrator: summary.illustrator ?? artist }];
   });
   const paged = paginateTCGIllustratorCards(allCards, page);
-  let hasUnavailableDetails = false;
   const cards = await mapWithConcurrency(paged.cards, 8, async (summary) => {
     let detail: TCGCard | null;
     try {
@@ -106,7 +102,9 @@ export async function loadTCGIllustratorGallery(
 
     if (isTCGIllustratorCredit(detail.illustrator)
       && normalizeTCGIllustratorIdentity(detail.illustrator) !== identity) {
-      throw new TCGIllustratorAttributionMismatchError(summary.id, artist, detail.illustrator);
+      hasUnavailableDetails = true;
+      reportAttributionMismatch('detail-credit');
+      return summary;
     }
 
     return {
@@ -126,6 +124,14 @@ export async function loadTCGIllustratorGallery(
     hasUnavailableDetails,
     isUnavailable: false,
   };
+}
+
+function reportAttributionMismatch(source: 'summary-credit' | 'detail-credit'): void {
+  reportFallback('inconsistent-result', {
+    feature: 'tcg-illustrators',
+    service: 'tcgdex',
+    operation: `illustrator-${source}-mismatch`,
+  });
 }
 
 function unavailableGallery(

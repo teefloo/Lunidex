@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TCGCard } from '@/types/tcg';
 
-const mocks = vi.hoisted(() => ({ indexes: vi.fn(), summaries: vi.fn(), card: vi.fn() }));
+const mocks = vi.hoisted(() => ({ indexes: vi.fn(), summaries: vi.fn(), card: vi.fn(), reportFallback: vi.fn() }));
 
 vi.mock('@/lib/api/server-cache', () => ({
   getTCGIllustratorsCached: mocks.indexes,
   getTCGIllustratorCardsCached: mocks.summaries,
   getTCGCardLocalizedCached: mocks.card,
 }));
+vi.mock('@/lib/sentry-observability', () => ({ reportFallback: mocks.reportFallback }));
 
 import { loadTCGIllustratorGallery } from './tcg-illustrator-gallery';
 
@@ -69,14 +70,39 @@ describe('TCG illustrator gallery loader', () => {
     });
   });
 
-  it('returns null for an unknown credit and rejects contradictory card attribution', async () => {
+  it('returns null for an unknown credit and excludes summaries with contradictory attribution', async () => {
     mocks.indexes.mockResolvedValue([]);
     await expect(loadTCGIllustratorGallery('unknown artist', 'en', 1)).resolves.toBeNull();
 
     mocks.indexes.mockImplementation(async (lang: string) => lang === 'en' ? ['Shinji Kanda'] : []);
-    mocks.summaries.mockResolvedValue([card('swsh11-186')]);
+    mocks.summaries.mockResolvedValue([card('swsh11-186', 'Mitsuhiro Arita')]);
+
+    const gallery = await loadTCGIllustratorGallery('shinji kanda', 'en', 1);
+
+    expect(gallery).toMatchObject({ cards: [], total: 0, hasUnavailableDetails: true, isUnavailable: false });
+    expect(mocks.card).not.toHaveBeenCalled();
+    expect(mocks.reportFallback).toHaveBeenCalledWith('inconsistent-result', expect.objectContaining({
+      feature: 'tcg-illustrators',
+      service: 'tcgdex',
+      operation: 'illustrator-summary-credit-mismatch',
+    }));
+  });
+
+  it('keeps the safe summary and reports contradictory detail attribution', async () => {
+    mocks.indexes.mockImplementation(async (lang: string) => lang === 'en' ? ['Shinji Kanda'] : []);
+    const summary = card('swsh11-186');
+    mocks.summaries.mockResolvedValue([summary]);
     mocks.card.mockResolvedValue(card('swsh11-186', 'Mitsuhiro Arita'));
-    await expect(loadTCGIllustratorGallery('shinji kanda', 'en', 1)).rejects.toThrow(/attribution/i);
+
+    const gallery = await loadTCGIllustratorGallery('shinji kanda', 'en', 1);
+
+    expect(gallery?.cards).toEqual([card('swsh11-186', 'Shinji Kanda')]);
+    expect(gallery?.hasUnavailableDetails).toBe(true);
+    expect(mocks.reportFallback).toHaveBeenCalledWith('inconsistent-result', expect.objectContaining({
+      feature: 'tcg-illustrators',
+      service: 'tcgdex',
+      operation: 'illustrator-detail-credit-mismatch',
+    }));
   });
 
   it('treats an explicit unknown detail credit as missing and keeps the index attribution', async () => {

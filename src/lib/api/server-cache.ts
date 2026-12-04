@@ -37,6 +37,7 @@ import {
   getTypeRelations,
 } from './rest';
 import { getLatestTCGCollectionSet } from '@/lib/tcg-collection-overview';
+import { LocalizedTcgCardNotFoundError } from './tcg-errors';
 
 const INITIAL_CATALOG_LIMIT = 48;
 
@@ -191,7 +192,7 @@ const getTCGCardLocalizedPersistent = unstable_cache(
     const card = await getTCGCard(cardId, language, undefined, { allowEnglishFallback: false });
     // Do not persist a missing detail for an hour: the gallery keeps the
     // illustrator-index summary and lets the visitor retry when TCGdex recovers.
-    if (!card) throw new Error(`Localized TCG card details are unavailable for ${cardId}`);
+    if (!card) throw new LocalizedTcgCardNotFoundError(cardId, language);
     return card;
   },
   ['lunidex:tcg-card-localized:v1'],

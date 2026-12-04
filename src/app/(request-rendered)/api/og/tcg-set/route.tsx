@@ -26,6 +26,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const total = set?.cardCount?.total ?? set?.totalCards ?? 0;
   const releaseDate = sanitizeOgText(set?.releaseDate ?? null, '', 32);
   const imageUrl = await loadFirstTrustedOgImageDataUrl(set ? getTCGSetImageCandidates(set) : []);
+  const imageSrc = imageUrl ? new URL(imageUrl, SITE_URL).toString() : '';
   const title = t('tcg.set_meta_title', { name, releaseDate: releaseDate || '?' });
   const label = t('tcg.set_landing_checklist', { defaultValue: 'Pokémon TCG set checklist' });
   const host = new URL(SITE_URL).host;
@@ -72,7 +73,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
           >
             {imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
-              <img src={imageUrl} alt={name} width={280} height={280} style={{ objectFit: 'contain' }} />
+              <img src={imageSrc} alt={name} width={280} height={280} style={{ objectFit: 'contain' }} />
             ) : (
               <div style={{ display: 'flex', fontFamily: 'Pixelify Sans', fontSize: '120px', color: OG_THEME.textDim }}>*</div>
             )}
