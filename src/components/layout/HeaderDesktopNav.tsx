@@ -8,6 +8,7 @@ import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useTranslation } from '@/lib/i18n';
 import { normalizeNavigationPath, PRIMARY_NAVIGATION, resolveActivePrimaryNavigation, resolveNavigationDestination } from '@/lib/navigation-registry';
 import { SecondaryNavigationLinks } from './SecondaryNavigationLinks';
+import { NavigationLinkPendingIndicator } from './NavigationLinkPendingIndicator';
 
 export function HeaderDesktopNav() {
   const { t } = useTranslation();
@@ -53,12 +54,13 @@ export function HeaderDesktopNav() {
             <Link
               key={item.id}
               href={localeHref(item.path)}
-              prefetch={false}
+              prefetch={item.id === 'pokedex' ? false : undefined}
               aria-current={isExactPage ? 'page' : isCurrentLocation ? 'location' : undefined}
               data-active={isActive ? 'true' : undefined}
-              className="site-header-nav-link"
+              className="site-header-nav-link relative"
             >
-              {label(item.labelKey, item.fallback)}
+              <span>{label(item.labelKey, item.fallback)}</span>
+              <NavigationLinkPendingIndicator />
             </Link>
           );
         })}

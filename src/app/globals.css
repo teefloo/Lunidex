@@ -10273,3 +10273,34 @@ html.dark .pokedex-redesign .pokedex-redesign-main {
     transform: none;
   }
 }
+
+.navigation-link-pending {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 9999px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.navigation-link-pending[data-pending='true'] {
+  opacity: 1;
+  animation: navigation-link-pending-spin 700ms linear 120ms infinite;
+}
+
+@keyframes navigation-link-pending-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navigation-link-pending[data-pending='true'] {
+    animation: none;
+    border-color: currentColor;
+  }
+}
