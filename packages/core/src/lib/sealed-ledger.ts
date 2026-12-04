@@ -82,7 +82,21 @@ function ensureDraftShape(input: unknown): SealedTransactionDraft {
     throw new SealedDomainError('Transaction payload is invalid.');
   }
 
-  const value = input as Partial<SealedTransactionDraft> & { exchangeGive?: unknown };
+  const value = input as Partial<SealedTransactionDraft> & { exchangeGive?: unknown; exchangeGives?: unknown };
+  const normalizeSelections = (raw: unknown, field: string) => {
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw)) throw new SealedDomainError(`${field} are invalid.`);
+    return raw.map((selection) => {
+      if (!selection || typeof selection !== 'object' || Array.isArray(selection)) {
+        return { lotId: '', quantity: Number.NaN };
+      }
+      const row = selection as { lotId?: unknown; quantity?: unknown };
+      return {
+        lotId: typeof row.lotId === 'string' ? row.lotId : '',
+        quantity: typeof row.quantity === 'number' ? row.quantity : Number.NaN,
+      };
+    });
+  };
   const rawExchangeGive = value.exchangeGive;
   const exchangeGive = rawExchangeGive && typeof rawExchangeGive === 'object' && !Array.isArray(rawExchangeGive)
     ? (() => {
@@ -94,11 +108,40 @@ function ensureDraftShape(input: unknown): SealedTransactionDraft {
       };
     })()
     : undefined;
+  if (value.exchangeGives !== undefined && !Array.isArray(value.exchangeGives)) {
+    throw new SealedDomainError('Exchange give legs are invalid.');
+  }
+  const transactionSelections = normalizeSelections(value.selections, 'Lot selections');
+  if (Array.isArray(value.exchangeGives) && transactionSelections.length > 0) {
+    throw new SealedDomainError('Exchange lot selections must be specified on each exchange give leg.');
+  }
+  const exchangeGives = Array.isArray(value.exchangeGives)
+    ? value.exchangeGives.map((rawGive) => {
+      if (!rawGive || typeof rawGive !== 'object' || Array.isArray(rawGive)) {
+        throw new SealedDomainError('Exchange give leg is invalid.');
+      }
+      const give = rawGive as Partial<SealedExchangeLeg>;
+      return {
+        cardmarketProductId: give.cardmarketProductId as number,
+        language: give.language as SealedProductLanguage,
+        quantity: give.quantity as number,
+        selections: normalizeSelections(give.selections, 'Exchange lot selections'),
+      };
+    })
+    : exchangeGive
+      ? [{ ...exchangeGive, selections: transactionSelections }]
+      : undefined;
+  const legacyAlias = exchangeGive ?? exchangeGives?.[0];
   const draft: SealedTransactionDraft = {
     kind: value.kind as SealedTransactionDraft['kind'],
     cardmarketProductId: value.cardmarketProductId as number,
     language: value.language as SealedProductLanguage,
-    exchangeGive,
+    exchangeGive: legacyAlias ? {
+      cardmarketProductId: legacyAlias.cardmarketProductId,
+      language: legacyAlias.language,
+      quantity: legacyAlias.quantity,
+    } : undefined,
+    exchangeGives,
     date: value.date as string,
     quantity: value.quantity as number,
     unitPriceCents: value.unitPriceCents as number,
@@ -112,10 +155,7 @@ function ensureDraftShape(input: unknown): SealedTransactionDraft {
     notes: value.notes as string,
     storage: value.storage as string,
     allocationMethod: value.allocationMethod as SealedAllocationMethod,
-    selections: Array.isArray(value.selections) ? value.selections.map((selection) => ({
-      lotId: typeof selection?.lotId === 'string' ? selection.lotId : '',
-      quantity: typeof selection?.quantity === 'number' ? selection.quantity : Number.NaN,
-    })) : [],
+    selections: transactionSelections,
   };
 
   return draft;
@@ -171,6 +211,8 @@ export function validateSealedTransactionDraft(
       transaction.paymentFeesCents !== 0
       || transaction.otherCostsCents !== 0
       || transaction.selections.length > 0
+      || transaction.exchangeGive
+      || transaction.exchangeGives !== undefined
     ) {
       throw new SealedDomainError('Payment fees, other costs and allocations are only valid for sales.');
     }
@@ -178,14 +220,15 @@ export function validateSealedTransactionDraft(
       throw new SealedDomainError('Purchase discount cannot exceed the purchase total.');
     }
   } else if (transaction.kind === 'sell') {
-    if (transaction.exchangeGive) {
+    if (transaction.exchangeGive || transaction.exchangeGives !== undefined) {
       throw new SealedDomainError('Exchange give leg is only valid for exchanges.');
     }
     if (transaction.discountCents !== 0) {
       throw new SealedDomainError('A sale discount must be included in the unit price.');
     }
   } else {
-    if (!transaction.exchangeGive) {
+    const exchangeGives = transaction.exchangeGives;
+    if (!exchangeGives?.length || exchangeGives.length > 100) {
       throw new SealedDomainError('Exchange give leg is required.');
     }
     if (
@@ -198,14 +241,35 @@ export function validateSealedTransactionDraft(
     ) {
       throw new SealedDomainError('Exchange money fields must be zero.');
     }
-    assertProductId(transaction.exchangeGive.cardmarketProductId, 'Exchange give product id');
-    if (!isSealedProductLanguage(transaction.exchangeGive.language)) {
-      throw new SealedDomainError('Exchange give language is invalid.');
+    const sourcePositions = new Set<string>();
+    for (const [index, give] of exchangeGives.entries()) {
+      assertProductId(give.cardmarketProductId, 'Exchange give product id');
+      if (!isSealedProductLanguage(give.language)) {
+        throw new SealedDomainError('Exchange give language is invalid.');
+      }
+      assertInteger(give.quantity, 'Exchange give quantity', 1, MAX_QUANTITY);
+      if (!Array.isArray(give.selections) || give.selections.length > 1_000) {
+        throw new SealedDomainError('Exchange lot selections are invalid.');
+      }
+      for (const selection of give.selections) {
+        assertText(selection.lotId, 'lotId', 128);
+        assertInteger(selection.quantity, 'selection quantity', 1, MAX_QUANTITY);
+      }
+      const sourcePosition = positionKeyFor(give.cardmarketProductId, give.language);
+      if (sourcePositions.has(sourcePosition)) {
+        throw new SealedDomainError('Exchange give legs must use unique product and language pairs.');
+      }
+      sourcePositions.add(sourcePosition);
+      if (index === 0 && transaction.exchangeGive
+        && (transaction.exchangeGive.cardmarketProductId !== give.cardmarketProductId
+          || transaction.exchangeGive.language !== give.language
+          || transaction.exchangeGive.quantity !== give.quantity)) {
+        throw new SealedDomainError('Legacy exchange give must match the first exchange give leg.');
+      }
     }
-    assertInteger(transaction.exchangeGive.quantity, 'Exchange give quantity', 1, MAX_QUANTITY);
   }
 
-  if (transaction.kind !== 'exchange' && transaction.exchangeGive) {
+  if (transaction.kind !== 'exchange' && (transaction.exchangeGive || transaction.exchangeGives !== undefined)) {
     throw new SealedDomainError('Exchange give leg is only valid for exchanges.');
   }
 
@@ -343,6 +407,7 @@ function allocateOutgoingLots(
   lots: Map<string, SealedLot>,
   lotsByPosition: Map<string, string[]>,
   fifoIndexes: Map<string, number>,
+  requestedSelections: SealedTransaction['selections'] = transaction.selections,
 ): SealedAllocation[] {
   if (positionQuantity < quantity) {
     throw new SealedDomainError(`Insufficient stock on ${transaction.date}.`);
@@ -350,7 +415,7 @@ function allocateOutgoingLots(
 
   const key = positionKeyFor(productId, language);
   const queue = lotsByPosition.get(key) ?? [];
-  let selections = transaction.selections;
+  let selections = requestedSelections;
   if (transaction.allocationMethod !== 'manual') {
     selections = [];
     let cursor = fifoIndexes.get(key) ?? 0;
@@ -501,26 +566,32 @@ export function replaySealedLedger(
       continue;
     }
 
-    const exchangeGive = validated.exchangeGive;
-    if (!exchangeGive) throw new SealedDomainError('Exchange give leg is required.');
-    const sourceKey = positionKeyFor(exchangeGive.cardmarketProductId, exchangeGive.language);
-    const sourcePosition = positions.get(sourceKey)
-      ?? positionTemplate(exchangeGive.cardmarketProductId, exchangeGive.language, validated.date);
-    positions.set(sourceKey, sourcePosition);
-    const allocations = allocateOutgoingLots(
-      validated,
-      exchangeGive.cardmarketProductId,
-      exchangeGive.language,
-      exchangeGive.quantity,
-      sourcePosition.quantity,
-      lots,
-      lotsByPosition,
-      fifoIndexes,
-    );
-    const costCents = allocations.reduce((sum, allocation) => sum + allocation.costCents, 0);
-    sourcePosition.quantity -= exchangeGive.quantity;
-    sourcePosition.costCents -= costCents;
-    sourcePosition.exchangeOut += exchangeGive.quantity;
+    const exchangeGives = validated.exchangeGives;
+    if (!exchangeGives?.length) throw new SealedDomainError('Exchange give leg is required.');
+    const gives = exchangeGives.map((give) => {
+      const sourceKey = positionKeyFor(give.cardmarketProductId, give.language);
+      const sourcePosition = positions.get(sourceKey)
+        ?? positionTemplate(give.cardmarketProductId, give.language, validated.date);
+      positions.set(sourceKey, sourcePosition);
+      const allocations = allocateOutgoingLots(
+        validated,
+        give.cardmarketProductId,
+        give.language,
+        give.quantity,
+        sourcePosition.quantity,
+        lots,
+        lotsByPosition,
+        fifoIndexes,
+        give.selections ?? [],
+      );
+      const costCents = allocations.reduce((sum, allocation) => sum + allocation.costCents, 0);
+      sourcePosition.quantity -= give.quantity;
+      sourcePosition.costCents -= costCents;
+      sourcePosition.exchangeOut += give.quantity;
+      return { ...give, costCents, allocations };
+    });
+    const allocations = gives.flatMap((give) => give.allocations ?? []);
+    const costCents = gives.reduce((sum, give) => sum + (give.costCents ?? 0), 0);
 
     const receivedKey = positionKey(validated);
     const receivedPosition = positions.get(receivedKey)
@@ -540,7 +611,7 @@ export function replaySealedLedger(
     receivedPosition.quantity += validated.quantity;
     receivedPosition.costCents += costCents;
     receivedPosition.exchangeIn += validated.quantity;
-    exchanges.push({ transaction: validated, costCents, allocations });
+    exchanges.push({ transaction: validated, costCents, allocations, gives });
   }
 
   return {

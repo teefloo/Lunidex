@@ -189,7 +189,11 @@ export function updateSealedTransaction(
     kind: transaction.kind,
     cardmarketProductId: transaction.cardmarketProductId,
     language: transaction.language,
-    ...(transaction.exchangeGive ? { exchangeGive: transaction.exchangeGive } : {}),
+    ...(transaction.exchangeGives
+      ? { exchangeGives: transaction.exchangeGives.map(({ cardmarketProductId, language, quantity, selections }) => ({
+        cardmarketProductId, language, quantity, selections: selections ?? [],
+      })) }
+      : transaction.exchangeGive ? { exchangeGive: transaction.exchangeGive } : {}),
     date: transaction.date,
     quantity: transaction.quantity,
     unitPriceCents: transaction.unitPriceCents,
@@ -203,7 +207,7 @@ export function updateSealedTransaction(
     notes: transaction.notes,
     storage: transaction.storage,
     allocationMethod: transaction.allocationMethod,
-    selections: transaction.selections,
+    selections: transaction.exchangeGives ? [] : transaction.selections,
   };
   return requestJson(`/api/tcg/sealed/transactions/${id}`, jsonInit('PATCH', { ...draft, revision, ...(expectedRevision === undefined ? {} : { expectedRevision }) }));
 }

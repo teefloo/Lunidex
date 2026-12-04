@@ -145,11 +145,28 @@ const sealedTransactionDraftProperties = {
   discountCents: { type: 'integer', minimum: 0 },
   paymentFeesCents: { type: 'integer', minimum: 0 },
   otherCostsCents: { type: 'integer', minimum: 0 },
+  selections: { type: 'array', description: 'Manual lot selections. For legacy exchangeGive transactions, selections are transaction-level; use per-leg selections with exchangeGives.', items: { type: 'object', required: ['lotId', 'quantity'], properties: {
+    lotId: { type: 'string', minLength: 1, maxLength: 128 },
+    quantity: { type: 'integer', minimum: 1 },
+  } } },
   exchangeGive: { type: 'object', properties: {
     cardmarketProductId: { type: 'integer', minimum: 1 },
-    language: { type: 'string' },
+    language: { type: 'string', enum: ['unknown', 'en', 'fr', 'es', 'de', 'it', 'ja'] },
     quantity: { type: 'integer', minimum: 1 },
-  } },
+  }, description: 'Legacy single outgoing product. New callers should use exchangeGives.' },
+  exchangeGives: {
+    type: 'array', minItems: 1, maxItems: 100,
+    description: 'Outgoing product legs for one exchange. Each leg can include its own manual acquisition-lot selections.',
+    items: { type: 'object', required: ['cardmarketProductId', 'language', 'quantity'], properties: {
+      cardmarketProductId: { type: 'integer', minimum: 1 },
+      language: { type: 'string', enum: ['unknown', 'en', 'fr', 'es', 'de', 'it', 'ja'] },
+      quantity: { type: 'integer', minimum: 1 },
+      selections: { type: 'array', items: { type: 'object', required: ['lotId', 'quantity'], properties: {
+        lotId: { type: 'string', minLength: 1, maxLength: 128 },
+        quantity: { type: 'integer', minimum: 1 },
+      } } },
+    } },
+  },
   allocationMethod: { type: 'string', enum: ['fifo', 'manual'] },
 };
 

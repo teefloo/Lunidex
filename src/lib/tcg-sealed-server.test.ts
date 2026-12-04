@@ -353,6 +353,7 @@ describe('sealed exchange server boundary', () => {
       quantity: 1,
       date: '2026-09-10',
       exchangeGive: { cardmarketProductId: 100, language: 'fr', quantity: 1 },
+      exchangeGives: [{ cardmarketProductId: 100, language: 'fr', quantity: 1, selections: [] }],
     })).toMatchObject({
       kind: 'exchange',
       language: 'unknown',
@@ -363,6 +364,26 @@ describe('sealed exchange server boundary', () => {
       paymentFeesCents: 0,
       otherCostsCents: 0,
       exchangeGive: { cardmarketProductId: 100, language: 'fr', quantity: 1 },
+    });
+  });
+
+  it('normalizes multi-product legs without requiring the legacy single-leg field', () => {
+    expect(normalizeSealedDraft({
+      kind: 'exchange',
+      cardmarketProductId: 818574,
+      language: 'fr',
+      quantity: 1,
+      date: '2026-12-04',
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1, selections: [] },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2, selections: [] },
+      ],
+    })).toMatchObject({
+      exchangeGive: { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1, selections: [] },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2, selections: [] },
+      ],
     });
   });
 
@@ -414,7 +435,45 @@ describe('sealed exchange export', () => {
     expect(csv).toContain('"exchange_give_product_id"');
     expect(csv).toContain('"exchange_give_language"');
     expect(csv).toContain('"exchange_give_quantity"');
+    expect(csv).toContain('"exchange_gives"');
     expect(csv).toContain('"100","fr","1"');
+    expect(csv).toContain('""cardmarketProductId"":100');
+  });
+
+  it('exports every outgoing leg with its exact lot allocations and basis', () => {
+    const exported = {
+      transactions: [{
+        id: '6ba7b810-9dad-41d1-80b4-00c04fd430c8',
+        kind: 'exchange',
+        cardmarketProductId: 300,
+        date: '2026-12-04',
+        language: 'fr',
+        quantity: 1,
+        unitPriceCents: 0,
+        feesCents: 0,
+        shippingCents: 0,
+        discountCents: 0,
+        paymentFeesCents: 0,
+        otherCostsCents: 0,
+        allocationMethod: 'fifo',
+        voided: false,
+        notes: '',
+        exchangeGives: [
+          { cardmarketProductId: 100, language: 'fr', quantity: 1, costCents: 5999, allocations: [{ lotId: 'lot-a', quantity: 1, costCents: 5999, holdingDays: 12 }] },
+          { cardmarketProductId: 200, language: 'fr', quantity: 2, costCents: 3998, allocations: [{ lotId: 'lot-b', quantity: 2, costCents: 3998, holdingDays: 20 }] },
+        ],
+        exchangeGive: { cardmarketProductId: 100, language: 'fr', quantity: 1 },
+      }],
+    } as Parameters<typeof sealedExportCsv>[0];
+
+    const csv = sealedExportCsv(exported);
+
+    expect(csv).toContain('""cardmarketProductId"":100');
+    expect(csv).toContain('""cardmarketProductId"":200');
+    expect(csv).toContain('""lotId"":""lot-a""');
+    expect(csv).toContain('""lotId"":""lot-b""');
+    expect(csv).toContain('""costCents"":5999');
+    expect(csv).toContain('""costCents"":3998');
   });
 });
 
@@ -445,9 +504,18 @@ describe('sealed API idempotency', () => {
   it('rejects reuse of an idempotency key with a different request hash', async () => {
     const sql = (async () => [{
       request_hash: 'a'.repeat(64),
-      response: { transaction: detailTransaction({ id: 'original-transaction' }), revision: 8, allocations: [] },
+      response: { transaction: detailTransaction({ id: 'original-transaction', kind: 'exchange', exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
+      ] }), revision: 8, allocations: [] },
     }]) as unknown as NeonSql;
-    await expect(mutateSealedTransaction(sql, '00000000-0000-4000-8000-000000000001', {}, {
+    await expect(mutateSealedTransaction(sql, '00000000-0000-4000-8000-000000000001', {
+      kind: 'exchange', cardmarketProductId: 818574, language: 'fr', date: '2026-12-04', quantity: 1,
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
+      ],
+    }, {
       mode: 'create',
       expectedRevision: 7,
       idempotency: { keyHash: 'b'.repeat(64), requestHash: 'c'.repeat(64) },
@@ -472,15 +540,98 @@ describe('sealed API ownership scoping', () => {
     const transactionId = '00000000-0000-4000-8000-000000000002';
 
     await expect(getSealedTransaction(sql as unknown as NeonSql, accountId, transactionId)).resolves.toBeNull();
-    await getSealedTransactionPage(sql as unknown as NeonSql, accountId, { limit: 25, productId: 123, kind: 'buy' });
+    await getSealedTransactionPage(sql as unknown as NeonSql, accountId, { limit: 25, productId: 123, language: 'en', kind: 'buy' });
 
-    expect(taggedCalls[0]).toEqual([accountId, transactionId]);
-    expect(queryCalls[0].query).toContain('where user_id = $1::uuid');
-    expect(queryCalls[0].params).toEqual([accountId, 123, 'buy', 26]);
+    expect(taggedCalls).toHaveLength(0);
+    expect(queryCalls[0].query).toContain('where t.user_id = $1::uuid');
+    expect(queryCalls[0].params).toEqual([accountId, transactionId]);
+    expect(queryCalls[1].query).toContain('jsonb_array_elements');
+    expect(queryCalls[1].query).toContain("give->>'cardmarketProductId' = $2::text");
+    expect(queryCalls[1].query).toContain("give->>'language' = $3");
+    expect(queryCalls[1].params).toEqual([accountId, 123, 'en', 'buy', 26]);
+  });
+});
+
+describe('sealed exchange journal reads', () => {
+  it('returns all outgoing legs with their persisted lot allocations and costs', async () => {
+    const exchange = detailTransaction({
+      id: 'multi-exchange-read',
+      kind: 'exchange',
+      cardmarketProductId: 818574,
+      language: 'fr',
+      unitPriceCents: 0,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+      paymentFeesCents: 0,
+      otherCostsCents: 0,
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1, selections: [] },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2, selections: [] },
+      ],
+    } as Partial<SealedTransaction>);
+    const row = transactionRow({
+      ...exchange,
+      exchangeGive: { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+      exchangeGives: [
+        {
+          cardmarketProductId: 895551, language: 'fr', quantity: 1, costCents: 5_999,
+          allocations: [{ lotId: firstLotId, quantity: 1, costCents: 5_999, holdingDays: 2 }],
+        },
+        {
+          cardmarketProductId: 895560, language: 'fr', quantity: 2, costCents: 3_998,
+          allocations: [{ lotId: 'fixture-binder-lot', quantity: 2, costCents: 3_998, holdingDays: 2 }],
+        },
+      ],
+    });
+    const sql = (async () => []) as unknown as TestSql;
+    sql.query = async (query) => query.includes('from public.tcg_sealed_transactions t') ? [row] : [];
+
+    const loaded = await getSealedTransaction(sql as unknown as NeonSql, mutationUserId, exchange.id);
+
+    expect(loaded?.exchangeGives).toMatchObject([
+      { cardmarketProductId: 895551, language: 'fr', quantity: 1, costCents: 5_999, allocations: [{ lotId: firstLotId, costCents: 5_999 }] },
+      { cardmarketProductId: 895560, language: 'fr', quantity: 2, costCents: 3_998, allocations: [{ lotId: 'fixture-binder-lot', costCents: 3_998 }] },
+    ]);
+    expect(loaded?.exchangeGive?.cardmarketProductId).toBe(895551);
+  });
+
+  it('maps legacy manual exchange selections onto its canonical first give leg', async () => {
+    const legacyExchange = detailTransaction({
+      id: 'legacy-manual-exchange-read',
+      kind: 'exchange',
+      cardmarketProductId: 200,
+      language: 'fr',
+      date: '2026-09-10',
+      unitPriceCents: 0,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+      paymentFeesCents: 0,
+      otherCostsCents: 0,
+      allocationMethod: 'manual',
+      selections: [{ lotId: firstLotId, quantity: 1 }],
+      exchangeGive: { cardmarketProductId: 100, language: 'fr', quantity: 1 },
+    });
+    const row = transactionRow(legacyExchange);
+    row.exchange_allocations = [{ exchangeGiveIndex: 0, lotId: firstLotId, quantity: 1, costCents: 1_000, holdingDays: 10 }];
+    const sql = (async () => []) as unknown as TestSql;
+    sql.query = async (query) => query.includes('from public.tcg_sealed_transactions t') ? [row] : [];
+
+    const loaded = await getSealedTransaction(sql as unknown as NeonSql, mutationUserId, legacyExchange.id);
+
+    expect(loaded?.selections).toEqual([]);
+    expect(loaded?.exchangeGives).toMatchObject([{
+      cardmarketProductId: 100,
+      selections: [{ lotId: firstLotId, quantity: 1 }],
+      costCents: 1_000,
+      allocations: [{ lotId: firstLotId, quantity: 1, costCents: 1_000 }],
+    }]);
   });
 });
 
 function transactionRow(transaction: SealedTransaction): Record<string, unknown> {
+  const gives = transaction.exchangeGives ?? (transaction.exchangeGive ? [transaction.exchangeGive] : []);
   return {
     id: transaction.id,
     revision: transaction.revision,
@@ -489,6 +640,13 @@ function transactionRow(transaction: SealedTransaction): Record<string, unknown>
     exchange_give_product_id: transaction.exchangeGive?.cardmarketProductId ?? null,
     exchange_give_language: transaction.exchangeGive?.language ?? null,
     exchange_give_quantity: transaction.exchangeGive?.quantity ?? null,
+    exchange_gives: transaction.exchangeGives?.map(({ cardmarketProductId, language, quantity, selections }) => ({
+      cardmarketProductId, language, quantity, selections: selections ?? [],
+    })) ?? null,
+    exchange_allocations: gives.flatMap((give, exchangeGiveIndex) => (give.allocations ?? []).map((allocation) => ({
+      exchangeGiveIndex,
+      ...allocation,
+    }))),
     language: transaction.language,
     date: transaction.date,
     quantity: transaction.quantity,
@@ -536,6 +694,9 @@ function makeMutationSql(options: {
     return [];
   }) as unknown as TestSql;
   sql.query = async (query, params) => {
+    if (query.includes('from public.tcg_sealed_transactions t')) {
+      return (options.transactions ?? []).map(transactionRow);
+    }
     if (query.includes('from public.tcg_sealed_products')) {
       const ids = params[1] as number[];
       return ids.map((id) => ({
@@ -625,6 +786,82 @@ describe('sealed API transactional mutations', () => {
     expect(result.allocations).toEqual([expect.objectContaining({ lotId: firstLotId, quantity: 1, costCents: 1_000 })]);
   });
 
+  it('records a multi-product exchange and each outgoing lot allocation in one revision', async () => {
+    const etbLot = detailTransaction({
+      id: firstLotId, kind: 'buy', cardmarketProductId: 895551, language: 'fr', date: '2026-09-20', quantity: 1, unitPriceCents: 5_999,
+    });
+    const binderLot = detailTransaction({
+      id: '00000000-0000-4000-8000-000000000022', kind: 'buy', cardmarketProductId: 895560, language: 'fr', date: '2026-09-21', quantity: 2, unitPriceCents: 1_999,
+    });
+    const db = makeMutationSql({ revision: 1, transactions: [etbLot, binderLot] });
+    const exchangeGives = [
+      { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+      { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
+    ];
+
+    const result = await mutateSealedTransaction(db.sql, mutationUserId, {
+      kind: 'exchange', cardmarketProductId: 818574, language: 'fr', date: '2026-12-04', quantity: 1,
+      exchangeGives,
+    }, { mode: 'create', expectedRevision: 1 });
+
+    if (!result.transaction) throw new Error('Expected the exchange response to include its transaction.');
+    expect(result.revision).toBe(2);
+    expect(result.transaction.exchangeGives).toMatchObject([
+      { cardmarketProductId: 895551, costCents: 5_999, allocations: [{ lotId: firstLotId, quantity: 1 }] },
+      { cardmarketProductId: 895560, costCents: 3_998, allocations: [{ lotId: binderLot.id, quantity: 2 }] },
+    ]);
+    expect(result.allocations).toMatchObject([
+      { saleId: result.transaction.id, exchangeGiveIndex: 0, lotId: firstLotId, costCents: 5_999 },
+      { saleId: result.transaction.id, exchangeGiveIndex: 1, lotId: binderLot.id, costCents: 3_998 },
+    ]);
+    expect(db.mutationStatements.some((query) => query.statement.includes('exchange_gives = excluded.exchange_gives'))).toBe(true);
+    expect(db.mutationStatements.some((query) => query.statement.includes('exchange_give_index'))).toBe(true);
+  });
+
+  it('rejects a multi-product exchange with a later stock shortage before issuing writes', async () => {
+    const etbLot = detailTransaction({
+      id: firstLotId, kind: 'buy', cardmarketProductId: 895551, language: 'fr', date: '2026-09-20', quantity: 1, unitPriceCents: 5_999,
+    });
+    const binderLot = detailTransaction({
+      id: '00000000-0000-4000-8000-000000000022', kind: 'buy', cardmarketProductId: 895560, language: 'fr', date: '2026-09-21', quantity: 1, unitPriceCents: 1_999,
+    });
+    const db = makeMutationSql({ revision: 1, transactions: [etbLot, binderLot] });
+
+    await expect(mutateSealedTransaction(db.sql, mutationUserId, {
+      kind: 'exchange', cardmarketProductId: 818574, language: 'fr', date: '2026-12-04', quantity: 1,
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
+      ],
+    }, { mode: 'create', expectedRevision: 1 })).rejects.toBeInstanceOf(SealedServerError);
+
+    expect(db.mutationStatements).toHaveLength(0);
+    expect(db.mutationStatements.some((query) => query.statement.includes('insert into public.tcg_sealed_allocations'))).toBe(false);
+    expect(db.mutationStatements.some((query) => query.statement.includes('insert into public.tcg_sealed_audit'))).toBe(false);
+  });
+
+  it('rejects a stale revision for the whole multi-product exchange', async () => {
+    const etbLot = detailTransaction({
+      id: firstLotId, kind: 'buy', cardmarketProductId: 895551, language: 'fr', date: '2026-09-20', quantity: 1, unitPriceCents: 5_999,
+    });
+    const binderLot = detailTransaction({
+      id: '00000000-0000-4000-8000-000000000022', kind: 'buy', cardmarketProductId: 895560, language: 'fr', date: '2026-09-21', quantity: 2, unitPriceCents: 1_999,
+    });
+    const db = makeMutationSql({ revision: 2, transactions: [etbLot, binderLot], guardConflict: true });
+
+    await expect(mutateSealedTransaction(db.sql, mutationUserId, {
+      kind: 'exchange', cardmarketProductId: 818574, language: 'fr', date: '2026-12-04', quantity: 1,
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
+      ],
+    }, { mode: 'create', expectedRevision: 1 })).rejects.toBeInstanceOf(SealedConflictError);
+
+    expect(db.mutationStatements.some((query) => query.statement.includes('update public.tcg_sealed_user_revisions'))).toBe(true);
+    expect(db.mutationStatements.filter((query) => query.statement.includes('insert into public.tcg_sealed_allocations')).length).toBe(2);
+    expect(db.mutationStatements.filter((query) => query.statement.includes('insert into public.tcg_sealed_allocations')).every((query) => query.statement.includes('exists ('))).toBe(true);
+  });
+
   it('voids an owned transaction and rejects a stale portfolio revision', async () => {
     const purchase = detailTransaction({
       id: firstLotId, kind: 'buy', cardmarketProductId: 100, language: 'en', date: '2026-09-20', quantity: 1, unitPriceCents: 1_000,
@@ -656,5 +893,35 @@ describe('sealed API transactional mutations', () => {
       idempotency: { keyHash: 'b'.repeat(64), requestHash: 'c'.repeat(64) },
     });
     expect(result).toMatchObject({ transaction, revision: 1, replayed: true });
+  });
+
+  it('replays all outgoing legs from a concurrent idempotent exchange after a serialization conflict', async () => {
+    const etbLot = detailTransaction({ id: firstLotId, kind: 'buy', cardmarketProductId: 895551, language: 'fr', date: '2026-09-20', quantity: 1, unitPriceCents: 5_999 });
+    const binderLot = detailTransaction({ id: '00000000-0000-4000-8000-000000000022', kind: 'buy', cardmarketProductId: 895560, language: 'fr', date: '2026-09-21', quantity: 2, unitPriceCents: 1_999 });
+    const transaction = detailTransaction({
+      id: '00000000-0000-4000-8000-000000000023', kind: 'exchange', cardmarketProductId: 818574, language: 'fr',
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1, costCents: 5_999 },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2, costCents: 3_998 },
+      ],
+    });
+    const db = makeMutationSql({
+      revision: 0,
+      transactions: [etbLot, binderLot],
+      serializationFailure: true,
+      cachedResponse: { transaction, revision: 1, allocations: [{ saleId: transaction.id, exchangeGiveIndex: 0 }, { saleId: transaction.id, exchangeGiveIndex: 1 }] },
+    });
+    const result = await mutateSealedTransaction(db.sql, mutationUserId, {
+      kind: 'exchange', cardmarketProductId: 818574, language: 'fr', date: '2026-12-04', quantity: 1,
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
+      ],
+    }, { mode: 'create', expectedRevision: 0, idempotency: { keyHash: 'b'.repeat(64), requestHash: 'c'.repeat(64) } });
+
+    expect(result).toMatchObject({ replayed: true, revision: 1, transaction: { exchangeGives: [
+      { cardmarketProductId: 895551, costCents: 5_999 },
+      { cardmarketProductId: 895560, costCents: 3_998 },
+    ] }, allocations: [{ exchangeGiveIndex: 0 }, { exchangeGiveIndex: 1 }] });
   });
 });

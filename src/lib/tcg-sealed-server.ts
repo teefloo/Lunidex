@@ -15,6 +15,8 @@ import { getSealedCardmarketUrl, getSealedImageCandidates, parseSealedCatalogueS
 import { isSealedDate, selectSealedValuation } from '@primedex/core/lib/sealed-ledger';
 import { SEALED_PRODUCT_CATEGORY_IDS } from '@primedex/core/types/sealed';
 import type {
+  SealedAllocation,
+  SealedExchangeLeg,
   SealedPriceMetrics,
   SealedPriceSnapshot,
   SealedPortfolioPoint,
@@ -42,6 +44,24 @@ const SEALED_CATEGORY_SQL = [...SEALED_PRODUCT_CATEGORY_IDS];
 const MAX_CATALOGUE_PAGE_SIZE = 48;
 const MAX_CATALOGUE_PAGE = 10_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SEALED_TRANSACTION_SELECT = `
+  t.id::text as id, t.revision, t.kind, t.cardmarket_product_id, t.language, t.date::text as date,
+  t.exchange_give_product_id, t.exchange_give_language, t.exchange_give_quantity, t.exchange_gives,
+  t.quantity, t.unit_price_cents, t.fees_cents, t.shipping_cents, t.discount_cents,
+  t.payment_fees_cents, t.other_costs_cents, t.platform, t.counterparty, t.notes,
+  t.storage, t.allocation_method, t.selections,
+  (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'exchangeGiveIndex', a.exchange_give_index,
+      'lotId', a.lot_id::text,
+      'quantity', a.quantity,
+      'costCents', a.cost_cents,
+      'holdingDays', a.holding_days
+    ) order by a.exchange_give_index, a.lot_id), '[]'::jsonb)
+    from public.tcg_sealed_allocations a
+    where a.user_id = t.user_id and a.sale_id = t.id and a.exchange_give_index is not null
+  ) as exchange_allocations,
+  t.voided, t.created_at::text as created_at, t.updated_at::text as updated_at`;
 const PUBLIC_MARKET_ORDER_BY: Record<PublicMarketSort, string> = {
   'name-asc': 'p.name asc, p.cardmarket_product_id asc',
   'name-desc': 'p.name desc, p.cardmarket_product_id desc',
@@ -82,6 +102,8 @@ interface SealedTransactionRow {
   exchange_give_product_id: number | string | null;
   exchange_give_language: string | null;
   exchange_give_quantity: number | string | null;
+  exchange_gives?: unknown;
+  exchange_allocations?: unknown;
   language: string;
   date: string | Date;
   quantity: number | string;
@@ -198,6 +220,40 @@ function parseSelections(value: unknown): SealedTransaction['selections'] {
   });
 }
 
+interface ExchangeAllocationRow {
+  exchangeGiveIndex: number;
+  allocation: SealedAllocation;
+}
+
+function parseExchangeAllocations(value: unknown): ExchangeAllocationRow[] {
+  const candidate = typeof value === 'string'
+    ? (() => {
+      try { return JSON.parse(value) as unknown; } catch { return null; }
+    })()
+    : value;
+  if (!Array.isArray(candidate)) return [];
+  return candidate.flatMap((entry) => {
+    const row = jsonObject(entry);
+    const index = Number(row.exchangeGiveIndex);
+    const quantity = Number(row.quantity);
+    const costCents = Number(row.costCents);
+    const holdingDays = Number(row.holdingDays);
+    if (!Number.isSafeInteger(index) || index < 0
+      || typeof row.lotId !== 'string'
+      || !Number.isSafeInteger(quantity) || quantity <= 0
+      || !Number.isSafeInteger(costCents) || costCents < 0
+      || !Number.isFinite(holdingDays) || holdingDays < 0) return [];
+    return [{
+      exchangeGiveIndex: index,
+      allocation: { lotId: row.lotId, quantity, costCents, holdingDays },
+    }];
+  });
+}
+
+function outgoingGives(transaction: Pick<SealedTransaction, 'exchangeGive' | 'exchangeGives'>): SealedExchangeLeg[] {
+  return transaction.exchangeGives ?? (transaction.exchangeGive ? [transaction.exchangeGive] : []);
+}
+
 function mapTransaction(row: SealedTransactionRow): SealedTransaction {
   const hasExchangeGive = row.exchange_give_product_id !== null
     || row.exchange_give_language !== null
@@ -205,17 +261,46 @@ function mapTransaction(row: SealedTransactionRow): SealedTransaction {
   const exchangeGive = hasExchangeGive
     ? {
       cardmarketProductId: row.exchange_give_product_id === null ? 0 : requiredNumber(row.exchange_give_product_id),
-      language: row.exchange_give_language ?? '',
+      language: (row.exchange_give_language ?? '') as SealedProductLanguage,
       quantity: row.exchange_give_quantity === null ? 0 : requiredNumber(row.exchange_give_quantity),
     }
     : undefined;
+  const rawGives = typeof row.exchange_gives === 'string'
+    ? (() => { try { return JSON.parse(row.exchange_gives) as unknown; } catch { return null; } })()
+    : row.exchange_gives;
+  const legacySelections = parseSelections(row.selections);
+  const baseGives: SealedExchangeLeg[] = Array.isArray(rawGives)
+    ? rawGives.map((entry) => {
+      const give = jsonObject(entry);
+      return {
+        cardmarketProductId: Number(give.cardmarketProductId),
+        language: String(give.language) as SealedProductLanguage,
+        quantity: Number(give.quantity),
+        selections: parseSelections(give.selections),
+      };
+    })
+    : exchangeGive
+      ? [{ ...exchangeGive, selections: legacySelections }]
+      : [];
+  const exchangeAllocations = parseExchangeAllocations(row.exchange_allocations);
+  const gives = baseGives.map((give, index) => {
+    const allocations = exchangeAllocations
+      .filter((entry) => entry.exchangeGiveIndex === index)
+      .map((entry) => entry.allocation);
+    return {
+      ...give,
+      allocations,
+      costCents: allocations.reduce((total, allocation) => total + allocation.costCents, 0),
+    };
+  });
   const transaction = {
     id: row.id,
     revision: requiredNumber(row.revision),
     kind: row.kind,
     cardmarketProductId: requiredNumber(row.cardmarket_product_id),
     language: row.language,
-    exchangeGive,
+    exchangeGive: gives[0] ?? exchangeGive,
+    exchangeGives: gives.length ? gives : undefined,
     date: dayValue(row.date),
     quantity: requiredNumber(row.quantity),
     unitPriceCents: requiredNumber(row.unit_price_cents),
@@ -229,12 +314,23 @@ function mapTransaction(row: SealedTransactionRow): SealedTransaction {
     notes: row.notes,
     storage: row.storage,
     allocationMethod: row.allocation_method,
-    selections: parseSelections(row.selections),
+    selections: row.kind === 'exchange' ? [] : legacySelections,
     createdAt: textValue(row.created_at),
     updatedAt: textValue(row.updated_at),
     voided: row.voided,
   } as unknown;
-  return validateSealedTransaction(transaction);
+  const validated = validateSealedTransaction(transaction);
+  if (!validated.exchangeGives) return validated;
+  const resolvedGives = validated.exchangeGives.map((give, index) => ({
+    ...give,
+    allocations: gives[index]?.allocations ?? [],
+    costCents: gives[index]?.costCents ?? 0,
+  }));
+  return {
+    ...validated,
+    exchangeGive: resolvedGives[0] ?? validated.exchangeGive,
+    exchangeGives: resolvedGives,
+  };
 }
 
 function mapProduct(row: SealedProductRow): SealedProduct {
@@ -301,6 +397,7 @@ export function normalizeSealedDraft(input: unknown): SealedTransactionDraft {
       cardmarketProductId: value.cardmarketProductId,
       language: value.language ?? 'unknown',
       exchangeGive: value.exchangeGive,
+      exchangeGives: value.exchangeGives,
       date: value.date,
       quantity: value.quantity,
       unitPriceCents: value.unitPriceCents ?? (value.kind === 'exchange' ? 0 : undefined),
@@ -327,31 +424,20 @@ export async function getSealedTransactions(
   userId: string,
   productId?: number,
 ): Promise<SealedTransaction[]> {
-  const rows = productId === undefined
-      ? await sql`
-        select id::text, revision, kind, cardmarket_product_id, language, date::text,
-          exchange_give_product_id, exchange_give_language, exchange_give_quantity,
-          quantity, unit_price_cents, fees_cents, shipping_cents, discount_cents,
-          payment_fees_cents, other_costs_cents, platform, counterparty, notes,
-          storage, allocation_method, selections, voided, created_at::text, updated_at::text
-        from public.tcg_sealed_transactions
-        where user_id = ${userId}::uuid
-        order by date asc, created_at asc, id asc
-      ` as SealedTransactionRow[]
-    : await sql`
-        select id::text, revision, kind, cardmarket_product_id, language, date::text,
-          exchange_give_product_id, exchange_give_language, exchange_give_quantity,
-          quantity, unit_price_cents, fees_cents, shipping_cents, discount_cents,
-          payment_fees_cents, other_costs_cents, platform, counterparty, notes,
-          storage, allocation_method, selections, voided, created_at::text, updated_at::text
-        from public.tcg_sealed_transactions
-        where user_id = ${userId}::uuid
-          and (
-            cardmarket_product_id = ${productId}
-            or exchange_give_product_id = ${productId}
-          )
-        order by date asc, created_at asc, id asc
-      ` as SealedTransactionRow[];
+  const params: unknown[] = [userId];
+  let query = `select ${SEALED_TRANSACTION_SELECT}
+    from public.tcg_sealed_transactions t
+    where t.user_id = $1::uuid`;
+  if (productId !== undefined) {
+    params.push(productId, JSON.stringify([{ cardmarketProductId: productId }]));
+    query += ` and (
+      t.cardmarket_product_id = $2
+      or t.exchange_give_product_id = $2
+      or t.exchange_gives @> $3::jsonb
+    )`;
+  }
+  query += ' order by t.date asc, t.created_at asc, t.id asc';
+  const rows = await sql.query(query, params) as unknown as SealedTransactionRow[];
   return rows.map(mapTransaction);
 }
 
@@ -371,39 +457,51 @@ export async function getSealedTransactionPage(
   options: SealedTransactionPageOptions,
 ): Promise<{ transactions: SealedTransaction[]; hasMore: boolean }> {
   const params: unknown[] = [userId];
-  const clauses = ['user_id = $1::uuid'];
+  const clauses = ['t.user_id = $1::uuid'];
   if (options.voided !== undefined) {
     params.push(options.voided);
-    clauses.push(`voided = $${params.length}`);
+    clauses.push(`t.voided = $${params.length}`);
   } else if (!options.includeVoided) {
-    clauses.push('voided = false');
+    clauses.push('t.voided = false');
   }
-  if (options.productId !== undefined) {
+  if (options.productId !== undefined && options.language !== undefined) {
+    params.push(options.productId, options.language);
+    const productParam = params.length - 1;
+    const languageParam = params.length;
+    clauses.push(`(
+      (t.cardmarket_product_id = $${productParam} and t.language = $${languageParam})
+      or (t.exchange_give_product_id = $${productParam} and t.exchange_give_language = $${languageParam})
+      or exists (
+        select 1 from jsonb_array_elements(coalesce(t.exchange_gives, '[]'::jsonb)) as give
+        where give->>'cardmarketProductId' = $${productParam}::text
+          and give->>'language' = $${languageParam}
+      )
+    )`);
+  } else if (options.productId !== undefined) {
     params.push(options.productId);
-    clauses.push(`(cardmarket_product_id = $${params.length} or exchange_give_product_id = $${params.length})`);
-  }
-  if (options.language !== undefined) {
+    const productParam = params.length;
+    params.push(JSON.stringify([{ cardmarketProductId: options.productId }]));
+    clauses.push(`(t.cardmarket_product_id = $${productParam} or t.exchange_give_product_id = $${productParam} or t.exchange_gives @> $${params.length}::jsonb)`);
+  } else if (options.language !== undefined) {
     params.push(options.language);
-    clauses.push(`(language = $${params.length} or exchange_give_language = $${params.length})`);
+    const languageParam = params.length;
+    params.push(JSON.stringify([{ language: options.language }]));
+    clauses.push(`(t.language = $${languageParam} or t.exchange_give_language = $${languageParam} or t.exchange_gives @> $${params.length}::jsonb)`);
   }
   if (options.kind !== undefined) {
     params.push(options.kind);
-    clauses.push(`kind = $${params.length}`);
+    clauses.push(`t.kind = $${params.length}`);
   }
   if (options.cursor) {
     params.push(options.cursor.date, options.cursor.createdAt, options.cursor.id);
-    clauses.push(`(date, created_at, id) < ($${params.length - 2}::date, $${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+    clauses.push(`(t.date, t.created_at, t.id) < ($${params.length - 2}::date, $${params.length - 1}::timestamptz, $${params.length}::uuid)`);
   }
   params.push(options.limit + 1);
   const rows = await sql.query(`
-    select id::text, revision, kind, cardmarket_product_id, language, date::text,
-      exchange_give_product_id, exchange_give_language, exchange_give_quantity,
-      quantity, unit_price_cents, fees_cents, shipping_cents, discount_cents,
-      payment_fees_cents, other_costs_cents, platform, counterparty, notes,
-      storage, allocation_method, selections, voided, created_at::text, updated_at::text
-    from public.tcg_sealed_transactions
+    select ${SEALED_TRANSACTION_SELECT}
+    from public.tcg_sealed_transactions t
     where ${clauses.join(' and ')}
-    order by date desc, created_at desc, id desc
+    order by t.date desc, t.created_at desc, t.id desc
     limit $${params.length}
   `, params) as unknown as SealedTransactionRow[];
   const hasMore = rows.length > options.limit;
@@ -415,16 +513,12 @@ export async function getSealedTransaction(
   userId: string,
   id: string,
 ): Promise<SealedTransaction | null> {
-  const rows = await sql`
-    select id::text, revision, kind, cardmarket_product_id, language, date::text,
-      exchange_give_product_id, exchange_give_language, exchange_give_quantity,
-      quantity, unit_price_cents, fees_cents, shipping_cents, discount_cents,
-      payment_fees_cents, other_costs_cents, platform, counterparty, notes,
-      storage, allocation_method, selections, voided, created_at::text, updated_at::text
-    from public.tcg_sealed_transactions
-    where user_id = ${userId}::uuid and id = ${id}::uuid
+  const rows = await sql.query(`
+    select ${SEALED_TRANSACTION_SELECT}
+    from public.tcg_sealed_transactions t
+    where t.user_id = $1::uuid and t.id = $2::uuid
     limit 1
-  ` as SealedTransactionRow[];
+  `, [userId, id]) as unknown as SealedTransactionRow[];
   return rows[0] ? mapTransaction(rows[0]) : null;
 }
 
@@ -509,7 +603,7 @@ export async function getSealedCurrentPortfolio(sql: NeonSql, userId: string, as
   const transactions = await getSealedTransactions(sql, userId);
   const ids = [...new Set(transactions.flatMap((transaction) => [
     transaction.cardmarketProductId,
-    ...(transaction.exchangeGive ? [transaction.exchangeGive.cardmarketProductId] : []),
+    ...outgoingGives(transaction).map((give) => give.cardmarketProductId),
   ]))];
   const days = [0, 1, 2, 3, 7, 30].map((offset) => {
     const date = new Date(`${asOf}T00:00:00.000Z`);
@@ -772,7 +866,7 @@ async function loadSealedPortfolio(sql: NeonSql, userId: string) {
   const transactions = await getSealedTransactions(sql, userId);
   const ids = [...new Set(transactions.flatMap((transaction) => [
     transaction.cardmarketProductId,
-    ...(transaction.exchangeGive ? [transaction.exchangeGive.cardmarketProductId] : []),
+    ...outgoingGives(transaction).map((give) => give.cardmarketProductId),
   ]))];
   const [products, prices] = await Promise.all([
     getSealedProducts(sql, userId, ids),
@@ -947,7 +1041,7 @@ export function summarizeSealedProductDetail(
   const sales = fullSummary.sales.filter((sale) => sale.transaction.cardmarketProductId === productId);
   const exchanges = fullSummary.exchanges.filter((exchange) => (
     exchange.transaction.cardmarketProductId === productId
-    || exchange.transaction.exchangeGive?.cardmarketProductId === productId
+    || outgoingGives(exchange.transaction).some((give) => give.cardmarketProductId === productId)
   ));
   const sum = <K extends keyof typeof positions[number]>(key: K): number => (
     positions.reduce((total, position) => total + Number(position[key]), 0)
@@ -998,13 +1092,13 @@ export async function getSealedProductDetail(sql: NeonSql, userId: string, id: n
   const allTransactions = await getSealedTransactions(sql, userId);
   const transactions = allTransactions.filter((transaction) => (
     transaction.cardmarketProductId === id
-    || transaction.exchangeGive?.cardmarketProductId === id
+    || outgoingGives(transaction).some((give) => give.cardmarketProductId === id)
   ));
   const productIds = [...new Set([
     id,
     ...allTransactions.flatMap((transaction) => [
       transaction.cardmarketProductId,
-      ...(transaction.exchangeGive ? [transaction.exchangeGive.cardmarketProductId] : []),
+      ...outgoingGives(transaction).map((give) => give.cardmarketProductId),
     ]),
   ])];
   const [allProducts, prices] = await Promise.all([
@@ -1017,7 +1111,7 @@ export async function getSealedProductDetail(sql: NeonSql, userId: string, id: n
     id,
     ...transactions.flatMap((transaction) => [
       transaction.cardmarketProductId,
-      ...(transaction.exchangeGive ? [transaction.exchangeGive.cardmarketProductId] : []),
+      ...outgoingGives(transaction).map((give) => give.cardmarketProductId),
     ]),
   ]);
   const products = allProducts.filter((candidate) => relatedProductIds.has(candidate.cardmarketProductId));
@@ -1141,7 +1235,7 @@ export async function mutateSealedTransaction(
   const draft = options.mode === 'void' ? old! : normalizeSealedDraft(input);
   const productIds = [...new Set([
     draft.cardmarketProductId,
-    ...(draft.exchangeGive ? [draft.exchangeGive.cardmarketProductId] : []),
+    ...outgoingGives(draft).map((give) => give.cardmarketProductId),
   ])];
   const products = await getSealedProducts(sql, userId, productIds);
   if (products.length !== productIds.length) {
@@ -1171,26 +1265,47 @@ export async function mutateSealedTransaction(
   const allocations = [
     ...ledger.sales.flatMap((sale) => sale.allocations.map((allocation) => ({
       saleId: sale.transaction.id,
+      exchangeGiveIndex: null as number | null,
       lotId: allocation.lotId,
       quantity: allocation.quantity,
       costCents: allocation.costCents,
       holdingDays: allocation.holdingDays,
     }))),
-    ...ledger.exchanges.flatMap((exchange) => exchange.allocations.map((allocation) => ({
-      saleId: exchange.transaction.id,
-      lotId: allocation.lotId,
-      quantity: allocation.quantity,
-      costCents: allocation.costCents,
-      holdingDays: allocation.holdingDays,
-    }))),
+    ...ledger.exchanges.flatMap((exchange) => exchange.gives.flatMap((give, exchangeGiveIndex) => (
+      (give.allocations ?? []).map((allocation) => ({
+        saleId: exchange.transaction.id,
+        exchangeGiveIndex,
+        lotId: allocation.lotId,
+        quantity: allocation.quantity,
+        costCents: allocation.costCents,
+        holdingDays: allocation.holdingDays,
+      }))
+    ))),
   ];
   const serializedSelections = JSON.stringify(next.selections);
-  const exchangeGiveProductId = next.exchangeGive?.cardmarketProductId ?? null;
-  const exchangeGiveLanguage = next.exchangeGive?.language ?? null;
-  const exchangeGiveQuantity = next.exchangeGive?.quantity ?? null;
+  const firstGive = outgoingGives(next)[0];
+  const exchangeGiveProductId = firstGive?.cardmarketProductId ?? null;
+  const exchangeGiveLanguage = firstGive?.language ?? null;
+  const exchangeGiveQuantity = firstGive?.quantity ?? null;
+  const serializedExchangeGives = next.exchangeGives
+    ? JSON.stringify(next.exchangeGives.map((give) => ({
+      cardmarketProductId: give.cardmarketProductId,
+      language: give.language,
+      quantity: give.quantity,
+      selections: give.selections ?? [],
+    })))
+    : null;
+  const exchangeResult = ledger.exchanges.find((exchange) => exchange.transaction.id === next.id);
+  const responseTransaction: SealedTransaction = exchangeResult
+    ? {
+      ...next,
+      exchangeGive: exchangeResult.gives[0] ?? next.exchangeGive,
+      exchangeGives: exchangeResult.gives,
+    }
+    : next;
   const serializedBefore = old ? JSON.stringify(old) : null;
-  const serializedAfter = JSON.stringify(next);
-  const idempotentResponse = JSON.stringify({ transaction: next, revision: newRevision, allocations });
+  const serializedAfter = JSON.stringify(responseTransaction);
+  const idempotentResponse = JSON.stringify({ transaction: responseTransaction, revision: newRevision, allocations });
   let transactionResults: unknown[][];
   try {
     transactionResults = await sql.transaction((tx) => {
@@ -1245,14 +1360,14 @@ export async function mutateSealedTransaction(
       tx`
         insert into public.tcg_sealed_transactions (
           id, user_id, cardmarket_product_id, exchange_give_product_id, exchange_give_language,
-          exchange_give_quantity, date, revision, kind, language,
+          exchange_give_quantity, exchange_gives, date, revision, kind, language,
           quantity, unit_price_cents, fees_cents, shipping_cents, discount_cents,
           payment_fees_cents, other_costs_cents, platform, counterparty, notes,
           storage, allocation_method, selections, voided, created_at, updated_at
         )
         select
           ${next.id}::uuid, ${userId}::uuid, ${next.cardmarketProductId},
-          ${exchangeGiveProductId}, ${exchangeGiveLanguage}, ${exchangeGiveQuantity},
+          ${exchangeGiveProductId}, ${exchangeGiveLanguage}, ${exchangeGiveQuantity}, ${serializedExchangeGives}::jsonb,
           ${next.date}::date, ${next.revision}, ${next.kind}, ${next.language}, ${next.quantity},
           ${next.unitPriceCents}, ${next.feesCents}, ${next.shippingCents}, ${next.discountCents},
           ${next.paymentFeesCents}, ${next.otherCostsCents}, ${next.platform}, ${next.counterparty},
@@ -1267,6 +1382,7 @@ export async function mutateSealedTransaction(
           exchange_give_product_id = excluded.exchange_give_product_id,
           exchange_give_language = excluded.exchange_give_language,
           exchange_give_quantity = excluded.exchange_give_quantity,
+          exchange_gives = excluded.exchange_gives,
           date = excluded.date,
           revision = excluded.revision,
           kind = excluded.kind,
@@ -1298,10 +1414,10 @@ export async function mutateSealedTransaction(
       `,
       ...allocations.map((allocation) => tx`
         insert into public.tcg_sealed_allocations
-          (user_id, sale_id, lot_id, quantity, cost_cents, holding_days)
+          (user_id, sale_id, lot_id, quantity, cost_cents, holding_days, exchange_give_index)
         select
           ${userId}::uuid, ${allocation.saleId}::uuid, ${allocation.lotId}::uuid,
-          ${allocation.quantity}, ${allocation.costCents}, ${allocation.holdingDays}
+          ${allocation.quantity}, ${allocation.costCents}, ${allocation.holdingDays}, ${allocation.exchangeGiveIndex}
         where exists (
           select 1 from public.tcg_sealed_user_revisions
           where user_id = ${userId}::uuid and revision = ${newRevision} and last_mutation_id = ${mutationId}::uuid
@@ -1385,7 +1501,7 @@ export async function mutateSealedTransaction(
     }
     throw new SealedConflictError();
   }
-  return { transaction: next, revision: newRevision, allocations, replayed: false };
+  return { transaction: responseTransaction, revision: newRevision, allocations, replayed: false };
 }
 
 export async function setSealedAlias(sql: NeonSql, userId: string, productId: number, alias: string | null) {
@@ -1460,9 +1576,19 @@ function jsonProduct(product: SealedProduct) {
 }
 
 export function sealedExportCsv(exported: Awaited<ReturnType<typeof exportSealedPortfolio>>): string {
-  const header = ['id', 'kind', 'product_id', 'date', 'language', 'quantity', 'unit_price_eur', 'fees_eur', 'shipping_eur', 'discount_eur', 'payment_fees_eur', 'other_costs_eur', 'allocation_method', 'voided', 'notes', 'exchange_give_product_id', 'exchange_give_language', 'exchange_give_quantity'];
+  const header = ['id', 'kind', 'product_id', 'date', 'language', 'quantity', 'unit_price_eur', 'fees_eur', 'shipping_eur', 'discount_eur', 'payment_fees_eur', 'other_costs_eur', 'allocation_method', 'voided', 'notes', 'exchange_give_product_id', 'exchange_give_language', 'exchange_give_quantity', 'exchange_gives'];
   const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  const rows = exported.transactions.map((transaction) => [
+  const rows = exported.transactions.map((transaction) => {
+    const gives = transaction.exchangeGives ?? (transaction.exchangeGive ? [transaction.exchangeGive] : []);
+    const serializedGives = JSON.stringify(gives.map((give) => ({
+      cardmarketProductId: give.cardmarketProductId,
+      language: give.language,
+      quantity: give.quantity,
+      selections: give.selections ?? [],
+      allocations: give.allocations ?? [],
+      costCents: give.costCents ?? give.allocations?.reduce((total, allocation) => total + allocation.costCents, 0) ?? null,
+    })));
+    return [
     transaction.id,
     transaction.kind,
     transaction.cardmarketProductId,
@@ -1481,7 +1607,9 @@ export function sealedExportCsv(exported: Awaited<ReturnType<typeof exportSealed
     transaction.exchangeGive?.cardmarketProductId ?? '',
     transaction.exchangeGive?.language ?? '',
     transaction.exchangeGive?.quantity ?? '',
-  ].map(quote).join(','));
+    serializedGives,
+  ].map(quote).join(',');
+  });
   return [header.map(quote).join(','), ...rows].join('\n');
 }
 
