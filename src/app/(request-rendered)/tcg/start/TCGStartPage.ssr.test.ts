@@ -60,7 +60,10 @@ vi.mock('@/lib/product-measurement', () => ({
 vi.mock('@/lib/neon/AuthProvider', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/hooks/useSyncAccessStatus', () => ({ useSyncAccessStatus: () => 'unauthenticated' }));
 vi.mock('@/lib/tcg-images', () => ({ getTCGSetImageCandidates: () => [] }));
-vi.mock('@/lib/tcg-language', () => ({ resolveRequestedTCGCardLanguage: () => null }));
+vi.mock('@/lib/tcg-language', () => ({
+  resolveRequestedTCGCardLanguage: () => null,
+  suggestTCGCardLanguage: () => 'fr',
+}));
 vi.mock('@/lib/tcg-set-label', () => ({ buildTCGSetDisplayNames: () => new Map() }));
 
 import { TCGStartPage } from './TCGStartPage';
