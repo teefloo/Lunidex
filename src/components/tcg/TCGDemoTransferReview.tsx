@@ -1,8 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/lib/neon/AuthProvider';
 import { useTranslation } from '@/lib/i18n';
+import { fetchAppApi } from '@/lib/app-api';
 import { usePrimeDexStore } from '@/store/primedex';
 import { decodeTCGCollectionKey, getTCGCollectionCardIds } from '@/lib/tcg-collections';
 import { clearPendingTCGDemoTransfer, type TCGDemoTransferSnapshot } from '@/lib/tcg-demo-transfer';
@@ -19,6 +20,8 @@ interface TCGDemoTransferReviewProps {
   currentCollectionKey: string;
 }
 
+const REMOTE_TRANSFER_CONFIRMATION_TIMEOUT_MS = 5_000;
+
 export function TCGDemoTransferReview({
   snapshot,
   setName,
@@ -33,14 +36,20 @@ export function TCGDemoTransferReview({
   const [reviewOpen, setReviewOpen] = useState(true);
   const [saving, setSaving] = useState(false);
   const [retryPending, setRetryPending] = useState(false);
+  const [checkingRemote, setCheckingRemote] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const verificationAttemptRef = useRef<string | null>(null);
+  const activeVerificationKeyRef = useRef<string | null>(null);
+  const verificationMountedRef = useRef(false);
+  const translationRef = useRef(t);
   const userIdRef = useRef(user?.id ?? null);
   const collectionKeyRef = useRef(currentCollectionKey);
   useLayoutEffect(() => {
     userIdRef.current = user?.id ?? null;
     collectionKeyRef.current = currentCollectionKey;
-  }, [currentCollectionKey, user?.id]);
+    translationRef.current = t;
+  }, [currentCollectionKey, t, user?.id]);
 
   const collection = decodeTCGCollectionKey(snapshot.collectionKey);
   const currentOwnedIds = useMemo(
@@ -54,6 +63,143 @@ export function TCGDemoTransferReview({
   const newCardIds = snapshot.cardIds.filter((cardId) => !currentOwnedIds.has(cardId));
   const alreadyOwnedCount = snapshot.cardIds.length - newCardIds.length;
   const previewCardIds = newCardIds.slice(0, 5);
+
+  const verifyRemoteTransfer = useCallback(async (accountId: string): Promise<boolean> => {
+    if (
+      userIdRef.current !== accountId
+      || collectionKeyRef.current !== snapshot.collectionKey
+    ) return false;
+
+    const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const request = async (): Promise<boolean> => {
+      const response = await fetchAppApi('/api/user-state', {
+        cache: 'no-store',
+        signal: controller.signal,
+      }, {
+        feature: 'sync',
+        operation: 'confirm-tcg-demo-transfer',
+      });
+      if (!response.ok) return false;
+
+      const payload: unknown = await response.json();
+      if (
+        userIdRef.current !== accountId
+        || collectionKeyRef.current !== snapshot.collectionKey
+        || typeof payload !== 'object'
+        || payload === null
+        || Array.isArray(payload)
+      ) return false;
+
+      const candidate = payload as { accountId?: unknown; data?: unknown; updatedAt?: unknown };
+      if (
+        candidate.accountId !== accountId
+        || typeof candidate.data !== 'object'
+        || candidate.data === null
+        || Array.isArray(candidate.data)
+        || !(candidate.updatedAt === null || typeof candidate.updatedAt === 'string')
+      ) return false;
+
+      const remoteData = candidate.data as { tcgCollectionCards?: unknown };
+      if (!Array.isArray(remoteData.tcgCollectionCards)
+        || !remoteData.tcgCollectionCards.every((entry): entry is string => typeof entry === 'string')) return false;
+
+      const remotelyOwnedIds = new Set(
+        getTCGCollectionCardIds(snapshot.collectionKey, remoteData.tcgCollectionCards),
+      );
+      return snapshot.cardIds.every((cardId) => remotelyOwnedIds.has(cardId))
+        && userIdRef.current === accountId
+        && collectionKeyRef.current === snapshot.collectionKey;
+    };
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timeoutId = setTimeout(() => {
+        controller.abort();
+        const timeoutError = new Error('Remote demo transfer confirmation timed out.');
+        timeoutError.name = 'TimeoutError';
+        reject(timeoutError);
+      }, REMOTE_TRANSFER_CONFIRMATION_TIMEOUT_MS);
+    });
+
+    try {
+      return await Promise.race([request(), timeout]);
+    } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+    }
+  }, [snapshot]);
+
+  useEffect(() => {
+    verificationMountedRef.current = true;
+    const accountId = user?.id;
+    const attemptKey = accountId
+      ? `${accountId}:${snapshot.collectionKey}:${snapshot.revision}`
+      : null;
+    const shouldVerify = Boolean(accountId)
+      && syncStatus === 'ready'
+      && currentCollectionKey === snapshot.collectionKey
+      && allCardsMatchSet
+      && newCardIds.length === 0
+      && !saved;
+
+    if (!shouldVerify || !accountId || !attemptKey) {
+      activeVerificationKeyRef.current = null;
+      verificationAttemptRef.current = null;
+      return () => { verificationMountedRef.current = false; };
+    }
+
+    if (verificationAttemptRef.current === attemptKey) {
+      return () => { verificationMountedRef.current = false; };
+    }
+
+    verificationAttemptRef.current = attemptKey;
+    activeVerificationKeyRef.current = attemptKey;
+    setCheckingRemote(true);
+    setRetryPending(false);
+    setError(null);
+
+    void verifyRemoteTransfer(accountId).then((confirmed) => {
+      if (
+        !verificationMountedRef.current
+        || activeVerificationKeyRef.current !== attemptKey
+        || userIdRef.current !== accountId
+        || collectionKeyRef.current !== snapshot.collectionKey
+      ) return;
+      if (confirmed && clearPendingTCGDemoTransfer(snapshot)) {
+        setRetryPending(false);
+        setSaved(true);
+      } else {
+        setRetryPending(true);
+        setError(translationRef.current('tcg.demo.transfer_save_error'));
+      }
+    }).catch(() => {
+      if (
+        !verificationMountedRef.current
+        || activeVerificationKeyRef.current !== attemptKey
+        || userIdRef.current !== accountId
+        || collectionKeyRef.current !== snapshot.collectionKey
+      ) return;
+      setRetryPending(true);
+      setError(translationRef.current('tcg.demo.transfer_save_error'));
+    }).finally(() => {
+      if (verificationMountedRef.current && activeVerificationKeyRef.current === attemptKey) {
+        setCheckingRemote(false);
+      }
+    });
+
+    return () => { verificationMountedRef.current = false; };
+  }, [
+    allCardsMatchSet,
+    collectionCards,
+    currentCollectionKey,
+    newCardIds.length,
+    saved,
+    snapshot,
+    snapshot.cardIds,
+    snapshot.collectionKey,
+    snapshot.revision,
+    syncStatus,
+    user?.id,
+    verifyRemoteTransfer,
+  ]);
 
   const confirmAndClear = async (expected: ReturnType<typeof pickSyncState>, accountId: string): Promise<void> => {
     const result = await waitForSyncChange(expected, pickSyncState);
@@ -118,6 +264,15 @@ export function TCGDemoTransferReview({
       || saving
     ) return;
 
+    if (newCardIds.length === 0) {
+      verificationAttemptRef.current = null;
+      setRetryPending(false);
+      setError(null);
+      setCheckingRemote(true);
+      retrySyncAccess();
+      return;
+    }
+
     setSaving(true);
     setError(null);
     try {
@@ -132,12 +287,20 @@ export function TCGDemoTransferReview({
     }
   };
 
+  const remoteVerificationActive = checkingRemote
+    && newCardIds.length === 0
+    && allCardsMatchSet
+    && currentCollectionKey === snapshot.collectionKey
+    && syncStatus === 'ready'
+    && !retryPending
+    && !saved;
+
   if (!user || syncStatus !== 'ready') return null;
 
   return (
     <section
       aria-labelledby="tcg-demo-transfer-title"
-      aria-busy={saving}
+      aria-busy={saving || remoteVerificationActive}
       className="mb-6 rounded-sm border border-primary/25 bg-accent/35 p-4 sm:p-5"
     >
       {saved ? (
@@ -217,7 +380,11 @@ export function TCGDemoTransferReview({
                     </div>
                   )}
 
-                  {newCardIds.length === 0 && retryPending ? (
+                  {newCardIds.length === 0 && (remoteVerificationActive || (!retryPending && allCardsMatchSet)) ? (
+                    <p role="status" className="mt-3 text-sm font-semibold leading-6 text-foreground/80">
+                      {t('tcg.demo.transfer_verifying')}
+                    </p>
+                  ) : newCardIds.length === 0 && retryPending ? (
                     <p role="status" className="mt-3 text-sm font-semibold leading-6 text-foreground/80">
                       {t('tcg.demo.transfer_retry_pending')}
                     </p>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, createElement, type AnchorHTMLAttributes } from 'react';
+import { act, createElement, StrictMode, type AnchorHTMLAttributes } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TCGSetAlbumData } from '@/types/tcg';
@@ -26,9 +26,11 @@ const mocks = vi.hoisted(() => ({
   setDetailLoading: false,
   consent: { productMeasurement: 'granted' },
   search: '',
+  fetchAppApi: vi.fn(),
 }));
 
 vi.mock('@/lib/neon/AuthProvider', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/lib/app-api', () => ({ fetchAppApi: mocks.fetchAppApi }));
 vi.mock('@/hooks/useMounted', () => ({ useMounted: () => true }));
 vi.mock('@/hooks/useLocaleHref', () => ({ useClientLanguage: () => 'en', useLocaleHref: () => (path: string) => `/en${path}` }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }), usePathname: () => '/en/tcg/start', useSearchParams: () => new URLSearchParams(mocks.search) }));
@@ -85,9 +87,8 @@ import { TCGCollectionPage } from '@/app/(request-rendered)/tcg/collection/TCGCo
 import { usePrimeDexStore } from '@/store/primedex';
 import { onSyncAccessRequired, onSyncAccessRetry, setSyncAccessStatus } from '@/store/sync-access';
 import { encodeTCGCollectionKey, getTCGCollectionCardIds, getTCGCollectionCardIdentity, getTCGCollectionCardQuantity } from '@/lib/tcg-collections';
-import { getPendingTCGDemoTransfer } from '@/lib/tcg-demo-transfer';
-import { confirmPendingSyncChanges, rejectPendingSyncChanges } from '@/lib/sync-confirmation';
-import { pickSyncState } from '@/lib/supabase/sync-state';
+import { getPendingTCGDemoTransfer, savePendingTCGDemoTransfer } from '@/lib/tcg-demo-transfer';
+import { rejectPendingSyncChanges } from '@/lib/sync-confirmation';
 
 function album(setId = 'base1'): TCGSetAlbumData {
   return { set: { id: setId, name: 'Base Set', totalCards: 2 }, dataLanguage: 'en', cards: [
@@ -116,6 +117,7 @@ describe('TCG demo and account boundaries', () => {
     vi.clearAllMocks(); mocks.auth.user = null; mocks.auth.loading = false; mocks.auth.enabled = true;
     mocks.queryEnabled = []; mocks.queryRetry = []; mocks.queryOptions = []; mocks.queryError = false; mocks.catalogError = false; mocks.catalogLoading = false; mocks.albumLoading = false; mocks.queryRefetch.mockClear(); mocks.trackStart.mockClear(); mocks.setTrackingIdentity.mockClear(); mocks.album = album(); mocks.search = '';
     mocks.consent = { productMeasurement: 'granted' };
+    mocks.fetchAppApi.mockReset();
     mocks.activationSets = [{ id: 'base1', name: 'Base Set', totalCards: 102, releaseRank: 0, dataLanguage: 'en' }];
     mocks.setDetailLoading = false;
     usePrimeDexStore.setState({ _hasHydrated: true, tcgBrowseLanguage: 'en', tcgCollections: [], tcgCollectionCards: [], tcgActiveCollections: [], tcgLegacyOwnedCards: [], tcgOwnedCards: [] });
@@ -211,12 +213,21 @@ describe('TCG demo and account boundaries', () => {
     expect(container.textContent).toContain('Retry to send this collection state');
     expect(getPendingTCGDemoTransfer(key)).not.toBeNull();
     expect(usePrimeDexStore.getState().isTCGCollectionCardOwned(key, 'base1-1')).toBe(true);
-    const retry = vi.fn(() => confirmPendingSyncChanges(pickSyncState()));
+    const remoteCards = [...usePrimeDexStore.getState().tcgCollectionCards];
+    mocks.fetchAppApi.mockResolvedValue({
+      ok: true,
+      json: async () => ({ accountId: 'account-a', data: { tcgCollectionCards: remoteCards }, updatedAt: '2026-12-05T10:00:00.000Z' }),
+    });
+    const retry = vi.fn(() => {
+      setSyncAccessStatus('checking');
+      setTimeout(() => setSyncAccessStatus('ready'), 0);
+    });
     const unsubscribe = onSyncAccessRetry(retry);
     try {
       await click(Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Retry synchronization'));
       expect(retry).toHaveBeenCalledOnce();
-      await act(async () => { await Promise.resolve(); });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     } finally {
       unsubscribe();
     }
@@ -244,7 +255,7 @@ describe('TCG demo and account boundaries', () => {
     expect(container.querySelector('button')?.textContent).toContain('Review demo transfer');
   });
 
-  it('does not duplicate already-owned demo cards or clear them without a syncable write', async () => {
+  it('does not duplicate already-owned demo cards or clear the draft without remote confirmation', async () => {
     const key = encodeTCGCollectionKey('en', 'base1')!;
     setSyncAccessStatus('ready');
     usePrimeDexStore.getState().setTCGCollectionVariantQuantity(key, 'base1-1', 'holo', 2);
@@ -254,6 +265,14 @@ describe('TCG demo and account boundaries', () => {
     await click(cardButton('Alakazam'));
     await click(Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Create an account to save my progress'));
     mocks.auth.user = { id: 'account-a' };
+    mocks.fetchAppApi.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        accountId: 'account-a',
+        data: { tcgCollectionCards: [] },
+        updatedAt: null,
+      }),
+    });
     await act(async () => { setSyncAccessStatus('checking'); });
     await render();
     await act(async () => { setSyncAccessStatus('ready'); });
@@ -261,11 +280,151 @@ describe('TCG demo and account boundaries', () => {
 
     expect(container.textContent).toContain('0 new cards');
     expect(container.textContent).toContain('1 already in your collection');
-    expect(container.textContent).toContain('Nothing was written, so the temporary copy is kept');
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(container.textContent).toContain('The transfer was not confirmed');
+    expect(container.textContent).toContain('Retry to send this collection state');
     expect(Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
-      .some((button) => button.textContent?.includes('Add '))).toBe(false);
+      .some((button) => button.textContent === 'Retry synchronization')).toBe(true);
     expect(getPendingTCGDemoTransfer(key)?.cardIds).toEqual(['base1-1']);
     expect(getTCGCollectionCardQuantity(key, 'base1-1', 'holo', usePrimeDexStore.getState().tcgCollectionCards)).toBe(2);
+  });
+
+  it('clears a reloaded transfer only when the current account confirms every card remotely', async () => {
+    const key = encodeTCGCollectionKey('en', 'base1')!;
+    expect(savePendingTCGDemoTransfer(key, ['base1-1', 'base1-2'])).toBe('saved');
+
+    setSyncAccessStatus('ready');
+    const store = usePrimeDexStore.getState();
+    store.setTCGCollectionVariantQuantity(key, 'base1-1', 'holo', 2);
+    store.setTCGCollectionVariantQuantity(key, 'base1-2', 'reverse', 3);
+    const frenchKey = encodeTCGCollectionKey('fr', 'base1')!;
+    store.setTCGCollectionVariantQuantity(frenchKey, 'base1-1', 'reverse', 4);
+    const before = [...usePrimeDexStore.getState().tcgCollectionCards];
+    mocks.auth.user = { id: 'account-a' };
+    mocks.fetchAppApi.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        accountId: 'account-a',
+        data: { tcgCollectionCards: before },
+        updatedAt: '2026-12-05T10:00:00.000Z',
+      }),
+    });
+
+    await render();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    expect(mocks.fetchAppApi).toHaveBeenCalledWith(
+      '/api/user-state',
+      expect.objectContaining({ cache: 'no-store' }),
+      expect.objectContaining({ feature: 'sync', operation: 'confirm-tcg-demo-transfer' }),
+    );
+    expect(getPendingTCGDemoTransfer(key)).toBeNull();
+    expect(usePrimeDexStore.getState().tcgCollectionCards).toEqual(before);
+    expect(getTCGCollectionCardQuantity(key, 'base1-1', 'holo', usePrimeDexStore.getState().tcgCollectionCards)).toBe(2);
+    expect(getTCGCollectionCardQuantity(key, 'base1-2', 'reverse', usePrimeDexStore.getState().tcgCollectionCards)).toBe(3);
+    expect(getTCGCollectionCardQuantity(frenchKey, 'base1-1', 'reverse', usePrimeDexStore.getState().tcgCollectionCards)).toBe(4);
+    expect(container.textContent).toContain('confirmed by synchronization');
+  });
+
+  it('does not lose confirmation when StrictMode replays the verification effect', async () => {
+    const key = encodeTCGCollectionKey('en', 'base1')!;
+    expect(savePendingTCGDemoTransfer(key, ['base1-1'])).toBe('saved');
+    setSyncAccessStatus('ready');
+    usePrimeDexStore.getState().setTCGCollectionVariantQuantity(key, 'base1-1', 'holo', 2);
+    const cards = [...usePrimeDexStore.getState().tcgCollectionCards];
+    mocks.auth.user = { id: 'account-a' };
+    mocks.fetchAppApi.mockResolvedValue({
+      ok: true,
+      json: async () => ({ accountId: 'account-a', data: { tcgCollectionCards: cards }, updatedAt: '2026-12-05T10:00:00.000Z' }),
+    });
+
+    await act(async () => {
+      root.render(createElement(StrictMode, null, createElement(TCGSetAlbumPage, {
+        setId: 'base1',
+        language: 'en',
+        activation: true,
+      })));
+    });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(1);
+    expect(getPendingTCGDemoTransfer(key)).toBeNull();
+    expect(container.textContent).toContain('confirmed by synchronization');
+  });
+
+  it('does not clear a pending transfer when a previous account response arrives after an account switch', async () => {
+    const key = encodeTCGCollectionKey('en', 'base1')!;
+    expect(savePendingTCGDemoTransfer(key, ['base1-1'])).toBe('saved');
+    setSyncAccessStatus('ready');
+    usePrimeDexStore.getState().setTCGCollectionVariantQuantity(key, 'base1-1', 'holo', 2);
+    const cards = [...usePrimeDexStore.getState().tcgCollectionCards];
+
+    let resolveAccountA!: (response: Response) => void;
+    const accountAResponse = new Promise<Response>((resolve) => { resolveAccountA = resolve; });
+    mocks.auth.user = { id: 'account-a' };
+    mocks.fetchAppApi
+      .mockImplementationOnce(() => accountAResponse)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          accountId: 'account-b',
+          data: { tcgCollectionCards: [] },
+          updatedAt: '2026-12-05T10:00:00.000Z',
+        }),
+      });
+
+    await render();
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(1);
+
+    mocks.auth.user = { id: 'account-b' };
+    await act(async () => { setSyncAccessStatus('checking'); });
+    await render();
+    await act(async () => { setSyncAccessStatus('ready'); });
+    await render();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      resolveAccountA({
+        ok: true,
+        json: async () => ({ accountId: 'account-a', data: { tcgCollectionCards: cards }, updatedAt: '2026-12-05T10:00:00.000Z' }),
+      } as Response);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(getPendingTCGDemoTransfer(key)?.cardIds).toEqual(['base1-1']);
+    expect(usePrimeDexStore.getState().tcgCollectionCards).toEqual(cards);
+    expect(getTCGCollectionCardQuantity(key, 'base1-1', 'holo', usePrimeDexStore.getState().tcgCollectionCards)).toBe(2);
+  });
+
+  it('keeps the reload draft actionable when remote confirmation times out', async () => {
+    const key = encodeTCGCollectionKey('en', 'base1')!;
+    expect(savePendingTCGDemoTransfer(key, ['base1-1'])).toBe('saved');
+    setSyncAccessStatus('ready');
+    usePrimeDexStore.getState().setTCGCollectionVariantQuantity(key, 'base1-1', 'holo', 2);
+    mocks.auth.user = { id: 'account-a' };
+    let requestSignal: AbortSignal | undefined;
+    mocks.fetchAppApi.mockImplementation((_input: RequestInfo | URL, init: RequestInit = {}) => {
+      requestSignal = init.signal as AbortSignal | undefined;
+      return new Promise<Response>(() => undefined);
+    });
+
+    vi.useFakeTimers();
+    try {
+      await render();
+      expect(requestSignal?.aborted).toBe(false);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+
+      expect(requestSignal?.aborted).toBe(true);
+      expect(getPendingTCGDemoTransfer(key)?.cardIds).toEqual(['base1-1']);
+      expect(container.textContent).toContain('The transfer was not confirmed');
+      expect(Array.from(container.querySelectorAll<HTMLButtonElement>('button'))
+        .some((button) => button.textContent === 'Retry synchronization')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps a cancelled transfer scoped to its set and language and retains it across an account change', async () => {

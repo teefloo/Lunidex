@@ -31,6 +31,7 @@ interface DemoTranslations {
   transfer_retry_sync: string;
   transfer_retry_pending: string;
   transfer_saving: string;
+  transfer_verifying: string;
   transfer_save_error: string;
   transfer_saved: string;
   transfer_no_additions: string;
@@ -68,6 +69,7 @@ export const tcgDemoTranslations = {
     transfer_later: 'Not now',
     transfer_review: 'Review demo transfer',
     transfer_saving: 'Saving these cards…',
+    transfer_verifying: 'Checking whether these cards are saved…',
     transfer_retry_sync: 'Retry synchronization',
     transfer_retry_pending: 'These cards are on this device, but synchronization has not confirmed them yet. Retry to send this collection state; the demo copy stays until it succeeds.',
     transfer_save_error: 'The transfer was not confirmed. Your demo progress is still available. Fix any sync issue, then use Retry synchronization to send it again.',
@@ -105,6 +107,7 @@ export const tcgDemoTranslations = {
     transfer_later: 'Plus tard',
     transfer_review: 'Vérifier le transfert démo',
     transfer_saving: 'Enregistrement des cartes…',
+    transfer_verifying: 'Vérification de l’enregistrement de ces cartes…',
     transfer_retry_sync: 'Réessayer la synchronisation',
     transfer_retry_pending: 'Ces cartes sont sur cet appareil, mais la synchronisation ne les a pas encore confirmées. Réessaie pour envoyer cet état de collection ; la copie démo reste disponible jusque-là.',
     transfer_save_error: 'Le transfert n’a pas été confirmé. Ta progression démo reste disponible. Corrige le problème de synchronisation, puis réessaie pour envoyer les cartes.',
@@ -142,6 +145,7 @@ export const tcgDemoTranslations = {
     transfer_later: 'Ahora no',
     transfer_review: 'Revisar transferencia de la demo',
     transfer_saving: 'Guardando estas cartas…',
+    transfer_verifying: 'Comprobando si estas cartas se han guardado…',
     transfer_retry_sync: 'Reintentar sincronización',
     transfer_retry_pending: 'Estas cartas están en este dispositivo, pero la sincronización aún no las ha confirmado. Reintenta para enviar el estado de la colección; la copia de la demo se conservará hasta que funcione.',
     transfer_save_error: 'No se confirmó la transferencia. Tu progreso de la demo sigue disponible. Resuelve el problema de sincronización y vuelve a intentarlo.',
@@ -179,6 +183,7 @@ export const tcgDemoTranslations = {
     transfer_later: 'Jetzt nicht',
     transfer_review: 'Demo-Übernahme prüfen',
     transfer_saving: 'Karten werden gespeichert…',
+    transfer_verifying: 'Es wird geprüft, ob diese Karten gespeichert wurden…',
     transfer_retry_sync: 'Synchronisierung erneut versuchen',
     transfer_retry_pending: 'Diese Karten sind auf diesem Gerät vorhanden, wurden aber noch nicht von der Synchronisierung bestätigt. Sende den Sammlungsstand erneut; die Demo-Kopie bleibt bis zur Bestätigung erhalten.',
     transfer_save_error: 'Die Übernahme wurde nicht bestätigt. Dein Demo-Fortschritt ist weiterhin verfügbar. Behebe das Synchronisierungsproblem und versuche es erneut.',
@@ -216,6 +221,7 @@ export const tcgDemoTranslations = {
     transfer_later: 'Non ora',
     transfer_review: 'Rivedi il trasferimento demo',
     transfer_saving: 'Salvataggio delle carte…',
+    transfer_verifying: 'Verifica del salvataggio di queste carte…',
     transfer_retry_sync: 'Riprova la sincronizzazione',
     transfer_retry_pending: 'Queste carte sono su questo dispositivo, ma la sincronizzazione non le ha ancora confermate. Riprova a inviare la collezione; la copia demo resta disponibile fino alla conferma.',
     transfer_save_error: 'Il trasferimento non è stato confermato. I progressi demo sono ancora disponibili. Risolvi il problema di sincronizzazione e riprova.',
@@ -253,6 +259,7 @@ export const tcgDemoTranslations = {
     transfer_later: '今はしない',
     transfer_review: 'デモの引き継ぎを確認',
     transfer_saving: 'カードを保存しています…',
+    transfer_verifying: 'これらのカードが保存済みか確認しています…',
     transfer_retry_sync: '同期を再試行',
     transfer_retry_pending: 'カードはこの端末にありますが、同期ではまだ確認されていません。同期を再試行してください。確認されるまでデモの一時コピーは保持されます。',
     transfer_save_error: '引き継ぎを確認できませんでした。デモの進捗は保持されています。同期の問題を解消してから再試行してください。',
@@ -290,6 +297,7 @@ export const tcgDemoTranslations = {
     transfer_later: '나중에',
     transfer_review: '데모 이전 검토',
     transfer_saving: '카드를 저장하는 중…',
+    transfer_verifying: '이 카드들이 저장되었는지 확인 중…',
     transfer_retry_sync: '동기화 다시 시도',
     transfer_retry_pending: '카드는 이 기기에 있지만 동기화로 아직 확인되지 않았습니다. 동기화를 다시 시도하세요. 확인될 때까지 데모 임시 사본은 유지됩니다.',
     transfer_save_error: '이전을 확인하지 못했습니다. 데모 진행 상황은 그대로 남아 있습니다. 동기화 문제를 해결한 뒤 다시 시도하세요.',
@@ -327,6 +335,7 @@ export const tcgDemoTranslations = {
     transfer_later: '暂不',
     transfer_review: '检查演示转移',
     transfer_saving: '正在保存卡牌…',
+    transfer_verifying: '正在确认这些卡牌是否已保存…',
     transfer_retry_sync: '重试同步',
     transfer_retry_pending: '这些卡牌已在此设备上，但同步尚未确认。请重试发送收藏状态；确认成功前会保留演示临时副本。',
     transfer_save_error: '此次转移尚未确认。演示进度仍然保留；请解决同步问题后重试。',
