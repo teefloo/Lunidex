@@ -1,9 +1,11 @@
+import json
 import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from ovh_audit_snapshots import build_snapshot
 from render_ovh_stability_report import build_report, main, normalize_environment
 
 
@@ -55,6 +57,26 @@ def healthy_audit(**overrides):
     return values
 
 
+def saved_snapshot(run_id, phase, container_id, cgroup_path, inode, captured_at, **metric_overrides):
+    metrics = {
+        "app_cgroup_memory_current_bytes": "754720768",
+        "app_cgroup_memory_stat_anon_bytes": "567111680",
+        "host_mem_available_bytes": "2791728742",
+    }
+    metrics.update(metric_overrides)
+    return build_snapshot(
+        run_id=run_id,
+        phase=phase,
+        captured_at=captured_at,
+        diagnostic_metrics={
+            "app_container_id": container_id,
+            "app_cgroup_identity_path": cgroup_path,
+            "app_cgroup_identity_inode": inode,
+            **metrics,
+        },
+    )
+
+
 class RenderOvhStabilityReportTests(unittest.TestCase):
     def test_t48_report_compares_against_t1_without_stale_cleanup_notice(self):
         report, status = build_report(healthy_audit())
@@ -74,6 +96,235 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertIn("1014181888", report)
         self.assertIn("not Node RSS or a V8 heap size", report)
         self.assertIn("Memory capture UTC: `2026-11-23T13:12:00Z`", report)
+
+    def test_t0_comparison_phase_records_exact_container_and_cgroup_identity(self):
+        report, status = build_report(
+            healthy_audit(
+                comparison_phase="t0",
+                container_id="a" * 64,
+                cgroup_identity_path=f"/system.slice/docker-{'a' * 64}.scope",
+                cgroup_identity_inode="987654",
+            )
+        )
+
+        self.assertEqual(status, 0)
+        self.assertIn("T0/T+24/T+48 identity comparison: **BASELINE RECORDED**", report)
+        self.assertIn(f"`{'a' * 64}`", report)
+        self.assertIn("`987654`", report)
+
+    def test_report_drops_dynamic_resource_labels_and_raw_marker_values(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        report, status = build_report(
+            healthy_audit(
+                container_id=container_id,
+                cgroup_identity_path=cgroup_path,
+                cgroup_identity_inode="987654",
+                diagnostic_metrics=json.dumps({
+                    "app_container_id": container_id,
+                    "app_cgroup_identity_path": cgroup_path,
+                    "app_cgroup_identity_inode": "987654",
+                    "docker_container_resource_1_name": "container-private-marker",
+                    "docker_container_resource_1_cpu_pct": "12.34",
+                    "docker_container_resource_1_memory_used_bytes": "41943040",
+                    "host_service_resource_1_name": "service-private-marker.service",
+                    "host_service_resource_1_cpu_ns": "9400000",
+                    "app_unknown_private_marker": "/var/private/path raw-log-marker",
+                }),
+            )
+        )
+
+        self.assertIn("docker_container_resource_1_cpu_pct", report)
+        self.assertIn("host_service_resource_1_cpu_ns", report)
+        for marker in (
+            "container-private-marker",
+            "service-private-marker",
+            "app_unknown_private_marker",
+            "/var/private/path",
+            "raw-log-marker",
+        ):
+            self.assertNotIn(marker, report)
+
+    def test_t24_comparison_requires_matching_container_and_cgroup_identity(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        t0_snapshot = saved_snapshot(
+            "100", "t0", container_id, cgroup_path, "987654", "2026-12-01T10:00:00Z"
+        )
+        report, status = build_report(
+            healthy_audit(
+                comparison_phase="t24",
+                container_id=container_id,
+                cgroup_identity_path=cgroup_path,
+                cgroup_identity_inode="987654",
+                current_run_id="101",
+                comparison_snapshots=json.dumps({"t0": t0_snapshot, "t24": None}),
+                comparison_snapshot_error="none",
+            )
+        )
+
+        self.assertEqual(status, 0)
+        self.assertIn("T0/T+24/T+48 identity comparison: **COMPARABLE**", report)
+
+    def test_t24_report_shows_memory_event_deltas_only_for_comparable_snapshots(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        t0_snapshot = saved_snapshot(
+            "100", "t0", container_id, cgroup_path, "987654", "2026-12-01T10:00:00Z",
+            app_cgroup_memory_event_max="3",
+            app_cgroup_memory_event_oom="1",
+            app_cgroup_memory_event_oom_kill="0",
+            app_cgroup_memory_event_local_max="2",
+            app_cgroup_memory_event_local_oom="1",
+            app_cgroup_memory_event_local_oom_kill="0",
+        )
+        report, status = build_report(
+            healthy_audit(
+                comparison_phase="t24",
+                container_id=container_id,
+                cgroup_identity_path=cgroup_path,
+                cgroup_identity_inode="987654",
+                current_run_id="101",
+                cgroup_event_max="6",
+                cgroup_oom="1",
+                cgroup_oom_kill="1",
+                diagnostic_metrics=json.dumps({
+                    "app_cgroup_memory_event_local_max": "4",
+                    "app_cgroup_memory_event_local_oom": "1",
+                    "app_cgroup_memory_event_local_oom_kill": "1",
+                }),
+                comparison_snapshots=json.dumps({"t0": t0_snapshot, "t24": None}),
+                comparison_snapshot_error="none",
+            )
+        )
+
+        self.assertEqual(status, 1)
+        self.assertIn("**OVH memory verdict: NO-GO**", report)
+        self.assertIn("### memory.events counter deltas", report)
+        self.assertIn("| `memory.events:max` | T0 → T+24 | `3 → 6` | `+3` |", report)
+        self.assertIn("| `memory.events:oom` | T0 → T+24 | `1 → 1` | `+0` |", report)
+        self.assertIn("| `memory.events:oom_kill` | T0 → T+24 | `0 → 1` | `+1` |", report)
+        self.assertIn("| `memory.events.local:max` | T0 → T+24 | `2 → 4` | `+2` |", report)
+
+    def test_t48_report_shows_each_event_delta_interval(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        t0_snapshot = saved_snapshot(
+            "100", "t0", container_id, cgroup_path, "987654", "2026-12-01T10:00:00Z",
+            app_cgroup_memory_event_max="2",
+            app_cgroup_memory_event_oom="0",
+            app_cgroup_memory_event_oom_kill="0",
+            app_cgroup_memory_event_local_max="1",
+            app_cgroup_memory_event_local_oom="0",
+            app_cgroup_memory_event_local_oom_kill="0",
+        )
+        t24_snapshot = saved_snapshot(
+            "101", "t24", container_id, cgroup_path, "987654", "2026-12-02T10:00:00Z",
+            app_cgroup_memory_event_max="5",
+            app_cgroup_memory_event_oom="1",
+            app_cgroup_memory_event_oom_kill="1",
+            app_cgroup_memory_event_local_max="4",
+            app_cgroup_memory_event_local_oom="1",
+            app_cgroup_memory_event_local_oom_kill="1",
+        )
+        report, status = build_report(
+            healthy_audit(
+                comparison_phase="t48",
+                container_id=container_id,
+                cgroup_identity_path=cgroup_path,
+                cgroup_identity_inode="987654",
+                audit_captured_at="2026-12-03T10:00:00Z",
+                current_run_id="102",
+                cgroup_event_max="8",
+                cgroup_oom="1",
+                cgroup_oom_kill="2",
+                diagnostic_metrics=json.dumps({
+                    "app_cgroup_memory_event_local_max": "6",
+                    "app_cgroup_memory_event_local_oom": "1",
+                    "app_cgroup_memory_event_local_oom_kill": "2",
+                }),
+                comparison_snapshots=json.dumps({"t0": t0_snapshot, "t24": t24_snapshot}),
+                comparison_snapshot_error="none",
+            )
+        )
+
+        self.assertEqual(status, 1)
+        self.assertIn("**OVH memory verdict: NO-GO**", report)
+        self.assertIn("| `memory.events:max` | T0 → T+24 | `2 → 5` | `+3` |", report)
+        self.assertIn("| `memory.events:max` | T+24 → T+48 | `5 → 8` | `+3` |", report)
+        self.assertIn("| `memory.events.local:oom_kill` | T+24 → T+48 | `1 → 2` | `+1` |", report)
+
+    def test_cgroup_or_container_identity_change_invalidates_comparison_interval(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        t0_snapshot = saved_snapshot(
+            "100", "t0", container_id, cgroup_path, "987654", "2026-12-01T10:00:00Z"
+        )
+        t24_snapshot = saved_snapshot(
+            "101", "t24", container_id, cgroup_path, "987654", "2026-12-02T10:00:00Z"
+        )
+        report, status = build_report(
+            healthy_audit(
+                comparison_phase="t48",
+                container_id="b" * 64,
+                cgroup_identity_path=f"/system.slice/docker-{'b' * 64}.scope",
+                cgroup_identity_inode="123456",
+                current_run_id="102",
+                comparison_snapshots=json.dumps({"t0": t0_snapshot, "t24": t24_snapshot}),
+                comparison_snapshot_error="none",
+            )
+        )
+
+        self.assertEqual(status, 2)
+        self.assertIn("T0/T+24/T+48 identity comparison: **INVALIDATED**", report)
+        self.assertIn("T+48 interval is invalidated because container/cgroup identity changed", report)
+        self.assertIn("### memory.events counter deltas", report)
+        self.assertIn("memory.events:max` | T0 → T+24", report)
+        self.assertNotIn("T+24 → T+48", report)
+
+    def test_t48_reuses_t0_and_t24_log_snapshots_for_dynamic_comparison(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        t0_snapshot = saved_snapshot(
+            "100", "t0", container_id, cgroup_path, "987654", "2026-12-01T10:00:00Z"
+        )
+        t24_snapshot = saved_snapshot(
+            "101", "t24", container_id, cgroup_path, "987654", "2026-12-02T10:00:00Z"
+        )
+        report, status = build_report(
+            healthy_audit(
+                comparison_phase="t48",
+                container_id=container_id,
+                cgroup_identity_path=cgroup_path,
+                cgroup_identity_inode="987654",
+                audit_captured_at="2026-12-03T10:00:00Z",
+                current_run_id="102",
+                comparison_snapshots=json.dumps({"t0": t0_snapshot, "t24": t24_snapshot}),
+                comparison_snapshot_error="none",
+            )
+        )
+
+        self.assertEqual(status, 0)
+        self.assertIn("T0/T+24/T+48 identity comparison: **COMPARABLE**", report)
+        self.assertIn("Elapsed T+24 from T0: `24.00` hours", report)
+        self.assertIn("elapsed T+48 from T0: `48.00` hours", report)
+        self.assertIn("| `app_cgroup_memory_current_bytes` | `754720768` | `754720768` | `754720768` |", report)
+
+    def test_t24_comparison_with_missing_or_unsafe_snapshot_is_incomplete(self):
+        report, status = build_report(
+            healthy_audit(
+                comparison_phase="t24",
+                container_id="a" * 64,
+                cgroup_identity_path="/system.slice/docker-a.scope",
+                cgroup_identity_inode="123456",
+                comparison_snapshots='{"t0":null,"t24":null}',
+                comparison_snapshot_error="t0_snapshot_unavailable_or_invalid",
+            )
+        )
+
+        self.assertEqual(status, 2)
+        self.assertIn("T0/T+24/T+48 identity comparison: **INCOMPLETE**", report)
+        self.assertIn("t0_snapshot_unavailable_or_invalid", report)
 
     def test_memory_growth_over_t48_ceiling_is_no_go(self):
         report, status = build_report(
@@ -400,10 +651,12 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertNotIn("Report missing, failed, or incomplete scheduled audit", workflow)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("environment: ovh-preproduction", workflow)
-        self.assertNotIn("actions: read", workflow)
+        inspect_job = workflow.split("\n  inspect:\n", 1)[1].split("\n  report:\n", 1)[0]
+        report_job = workflow.split("\n  report:\n", 1)[1].split("\n  audit-gate:\n", 1)[0]
+        self.assertNotIn("actions: read", inspect_job)
+        self.assertIn("actions: read", report_job)
         self.assertIn("permissions:\n  contents: read", workflow)
         self.assertNotIn("contents: write", workflow)
-        inspect_job = workflow.split("\n  inspect:\n", 1)[1].split("\n  report:\n", 1)[0]
         self.assertIn("github.event_name == 'workflow_dispatch'", inspect_job)
         self.assertIn("inputs.confirm_read_only_inspection", inspect_job)
         self.assertIn("confirm_read_only_inspection:\n        description:", workflow)
@@ -414,7 +667,10 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertIn("bash scripts/deployment/probe_ovh_https.sh", workflow)
         self.assertIn("cgroup_anon_bytes: ${{ steps.diagnostics.outputs.app_cgroup_memory_stat_anon_bytes }}", workflow)
         self.assertIn("cgroup_event_max: ${{ steps.diagnostics.outputs.app_cgroup_memory_event_max }}", workflow)
-        self.assertIn("cgroup_memory_stat_file_bytes|app_cgroup_memory_stat_inactive_file_bytes", workflow)
+        self.assertIn("ovh_audit_snapshots.py sanitize", workflow)
+        snapshots = (repo_root / "scripts/deployment/ovh_audit_snapshots.py").read_text()
+        self.assertIn("for _key in CGROUP_STAT_BYTE_KEYS", snapshots)
+        self.assertIn("for _key in CGROUP_STAT_COUNTER_KEYS", snapshots)
         self.assertIn("memory_captured_at: ${{ steps.diagnostics.outputs.audit_memory_captured_at }}", workflow)
         self.assertIn("AUDIT_CAPTURED_AT: ${{ needs.inspect.outputs.memory_captured_at }}", workflow)
         self.assertNotIn("AUDIT_CAPTURED_AT: ${{ needs.inspect.outputs.audit_memory_captured_at }}", workflow)

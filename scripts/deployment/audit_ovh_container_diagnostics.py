@@ -50,23 +50,90 @@ CGROUP_EVENT_KEYS = (
     "oom_kill",
     "oom_group_kill",
 )
-CGROUP_STAT_KEYS = (
+CGROUP_STAT_BYTE_KEYS = (
     "anon",
     "file",
     "kernel",
     "kernel_stack",
     "pagetables",
+    "sec_pagetables",
+    "percpu",
     "sock",
+    "vmalloc",
     "shmem",
-    "slab",
+    "zswap",
+    "zswapped",
+    "file_mapped",
+    "file_dirty",
+    "file_writeback",
+    "swapcached",
+    "anon_thp",
+    "file_thp",
+    "shmem_thp",
+    "inactive_anon",
+    "active_anon",
+    "inactive_file",
+    "active_file",
+    "unevictable",
     "slab_reclaimable",
     "slab_unreclaimable",
-    "active_anon",
-    "inactive_anon",
-    "active_file",
-    "inactive_file",
+    "slab",
+    "zswap_incomp",
+    "hugetlb",
 )
+CGROUP_STAT_COUNTER_KEYS = (
+    "workingset_refault_anon",
+    "workingset_refault_file",
+    "workingset_activate_anon",
+    "workingset_activate_file",
+    "workingset_restore_anon",
+    "workingset_restore_file",
+    "workingset_nodereclaim",
+    "pswpin",
+    "pswpout",
+    "pgscan",
+    "pgsteal",
+    "pgscan_kswapd",
+    "pgscan_direct",
+    "pgscan_khugepaged",
+    "pgscan_proactive",
+    "pgsteal_kswapd",
+    "pgsteal_direct",
+    "pgsteal_khugepaged",
+    "pgsteal_proactive",
+    "pgfault",
+    "pgmajfault",
+    "pgrefill",
+    "pgactivate",
+    "pgdeactivate",
+    "pglazyfree",
+    "pglazyfreed",
+    "swpin_zero",
+    "swpout_zero",
+    "zswpin",
+    "zswpout",
+    "zswpwb",
+    "thp_fault_alloc",
+    "thp_collapse_alloc",
+    "thp_swpout",
+    "thp_swpout_fallback",
+    "numa_pages_migrated",
+    "numa_pte_updates",
+    "numa_hint_faults",
+    "pgdemote_kswapd",
+    "pgdemote_direct",
+    "pgdemote_khugepaged",
+    "pgdemote_proactive",
+)
+CGROUP_STAT_KEYS = CGROUP_STAT_BYTE_KEYS + CGROUP_STAT_COUNTER_KEYS
+HOST_SERVICE_RESOURCE_LIMIT = 32
 PROC_STATUS_KEYS = ("VmPeak", "VmSize", "VmHWM", "VmRSS", "RssAnon", "RssFile", "RssShmem")
+MEMINFO_KEYS = ("MemAvailable", "SwapTotal", "SwapFree")
+PSI_RESOURCES = ("cpu", "memory", "io")
+PSI_LEVELS = ("some", "full")
+PSI_VALUE_KEYS = ("avg10", "avg60", "avg300", "total")
+NODE_HEAP_MEMORY_KEYS = ("rss", "heapTotal", "heapUsed", "external", "arrayBuffers", "heapLimit")
+MAX_SAFE_INTEGER = (1 << 53) - 1
 STATIC_METADATA_PATHS = {"/robots.txt", "/manifest.webmanifest", "/sitemap.xml", "/sw.js"}
 LOCALIZED_ROUTE_FAMILIES = {
     "pokedex": "localized_pokedex",
@@ -126,6 +193,203 @@ def parse_proc_status(text: str) -> dict[str, str]:
         if numeric and numeric[0].isdigit():
             parsed[key] = numeric[0]
     return parsed
+
+
+def parse_meminfo(text: str) -> dict[str, int]:
+    """Return only allowlisted host memory values normalized to bytes."""
+    parsed: dict[str, int] = {}
+    allowed = set(MEMINFO_KEYS)
+    for line in text.splitlines():
+        key, separator, raw_value = line.partition(":")
+        if not separator or key not in allowed:
+            continue
+        fields = raw_value.strip().split()
+        if not fields or not fields[0].isdigit():
+            continue
+        unit = fields[1] if len(fields) > 1 else "B"
+        multiplier = {"B": 1, "kB": 1_024}.get(unit)
+        if multiplier is not None:
+            parsed[key] = int(fields[0]) * multiplier
+    return parsed
+
+
+def parse_pressure(text: str) -> dict[str, str]:
+    """Parse only PSI averages and totals; discard unknown fields and labels."""
+    parsed: dict[str, str] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if not fields or fields[0] not in PSI_LEVELS:
+            continue
+        values: dict[str, str] = {}
+        for field in fields[1:]:
+            key, separator, value = field.partition("=")
+            if not separator or key not in PSI_VALUE_KEYS:
+                continue
+            if key == "total":
+                if value.isdigit() and int(value) <= MAX_SAFE_INTEGER:
+                    values[key] = value
+            elif re.fullmatch(r"(?:0|[0-9]+)(?:\.[0-9]+)?", value):
+                try:
+                    number = Decimal(value)
+                except InvalidOperation:
+                    continue
+                if number.is_finite() and Decimal(0) <= number <= Decimal(100):
+                    values[key] = value
+        for key in PSI_VALUE_KEYS:
+            output_key = f"{fields[0]}_{key}"
+            if key in values and output_key not in parsed:
+                parsed[output_key] = values[key]
+    return parsed
+
+
+def parse_cgroup_memory_limit(text: str | None) -> str:
+    """Keep the cgroup v2 `max` sentinel or a nonnegative byte count."""
+    if text is None:
+        return "unavailable"
+    value = text.strip()
+    if value == "max":
+        return "max"
+    return value if value.isdigit() and int(value) <= MAX_SAFE_INTEGER else "unavailable"
+
+
+def sanitize_cgroup_path(relative_path: str) -> str | None:
+    """Return an absolute-looking cgroup path only when each component is safe."""
+    if not relative_path.startswith("/") or relative_path == "/":
+        return None
+    components = relative_path.strip("/").split("/")
+    if any(
+        component in {"", ".", ".."}
+        or not re.fullmatch(r"[A-Za-z0-9_.:@+-]{1,128}", component)
+        for component in components
+    ):
+        return None
+    return "/" + "/".join(components)
+
+
+def parse_heap_sample_memory(log_text: str, expected_run_id: str) -> dict[str, int]:
+    """Extract numeric Node memory counters from one exact, existing sampler run."""
+    if not re.fullmatch(r"[0-9]+-[0-9]+", expected_run_id):
+        return {}
+    prefix = f"LUNIDEX_HEAP_SAMPLE_SUMMARY_{expected_run_id}="
+    matched: dict[str, int] = {}
+    for line in log_text.splitlines():
+        if len(line) > 16_384 or not line.startswith(prefix):
+            continue
+        try:
+            summary = json.loads(line[len(prefix):])
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(summary, dict) or not isinstance(summary.get("memory"), dict):
+            continue
+        memory = summary["memory"]
+        if set(memory) != set(NODE_HEAP_MEMORY_KEYS):
+            continue
+        if any(
+            type(memory[key]) is not int or memory[key] < 0 or memory[key] > MAX_SAFE_INTEGER
+            for key in NODE_HEAP_MEMORY_KEYS
+        ):
+            continue
+        matched = {key: memory[key] for key in NODE_HEAP_MEMORY_KEYS}
+    return matched
+
+
+def parse_docker_container_inventory(text: str) -> list[tuple[str, str]]:
+    """Retain validated Docker service names and canonical states only."""
+    states = {"created", "dead", "exited", "paused", "restarting", "removing", "running"}
+    inventory: dict[str, str] = {}
+    for line in text.splitlines():
+        name, separator, state = line.partition("|")
+        if (
+            separator
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", name)
+            and state in states
+        ):
+            inventory[name] = state
+    return sorted(inventory.items())
+
+
+def parse_docker_memory_usage(value: str) -> tuple[int, int] | None:
+    match = re.fullmatch(r"\s*([^/]+?)\s*/\s*([^/]+?)\s*", value)
+    if not match:
+        return None
+    used = parse_docker_size_bytes_estimate(match.group(1))
+    limit = parse_docker_size_bytes_estimate(match.group(2))
+    if used is None or limit is None:
+        return None
+    return used, limit
+
+
+def parse_docker_container_stats(text: str) -> list[tuple[str, str, int, int, str]]:
+    """Keep bounded numeric CPU and memory figures for safely named containers."""
+    summaries: dict[str, tuple[str, str, int, int, str]] = {}
+    for line in text.splitlines():
+        fields = line.split("|")
+        if len(fields) != 4:
+            continue
+        name, cpu_percent, memory_usage, memory_percent = fields
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", name):
+            continue
+        cpu_value = cpu_percent.removesuffix("%")
+        memory_percent_value = memory_percent.removesuffix("%")
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", cpu_value):
+            continue
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", memory_percent_value):
+            continue
+        memory_bytes = parse_docker_memory_usage(memory_usage)
+        if memory_bytes is None:
+            continue
+        summaries[name] = (
+            name,
+            cpu_value,
+            memory_bytes[0],
+            memory_bytes[1],
+            memory_percent_value,
+        )
+    return [summaries[name] for name in sorted(summaries)]
+
+
+def parse_running_services(text: str) -> list[str]:
+    """Return systemd unit names only, dropping state details and descriptions."""
+    services: set[str] = set()
+    for line in text.splitlines():
+        fields = line.split()
+        if fields and re.fullmatch(r"[A-Za-z0-9_.@:-]{1,128}\.service", fields[0]):
+            services.add(fields[0])
+    return sorted(services)
+
+
+def parse_host_service_resources(
+    text: str, expected_services: Sequence[str]
+) -> list[tuple[str, str, str]]:
+    """Keep only CPU time and current memory for previously validated service units."""
+    allowed = {
+        service
+        for service in expected_services
+        if re.fullmatch(r"[A-Za-z0-9_.@:-]{1,128}\.service", service)
+    }
+    records: dict[str, dict[str, str]] = {}
+    current: dict[str, str] = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition("=")
+        if not separator:
+            continue
+        if key == "Id":
+            if current:
+                records[current["Id"]] = current
+            current = {"Id": value} if value in allowed else {}
+        elif current and key in {"CPUUsageNSec", "MemoryCurrent"}:
+            if value.isdigit() and int(value) <= MAX_SAFE_INTEGER:
+                current[key] = value
+    if current:
+        records[current["Id"]] = current
+    return [
+        (
+            service,
+            records[service].get("CPUUsageNSec", "unavailable"),
+            records[service].get("MemoryCurrent", "unavailable"),
+        )
+        for service in sorted(records)
+    ]
 
 
 def parse_root_disk_free_kib(text: str) -> int | None:
@@ -466,7 +730,10 @@ def container_cgroup_directory(container_id: str, host_pid: int) -> Path | None:
         (line.split("::", 1)[1] for line in cgroup_text.splitlines() if line.startswith("0::")),
         None,
     )
-    if not relative_path or container_id not in relative_path:
+    container_component = re.compile(
+        rf"(?:^|/)(?:docker-)?{re.escape(container_id)}(?:\.scope)?(?:/|$)"
+    )
+    if not relative_path or not container_component.search(relative_path):
         return None
 
     cgroup_root = Path("/sys/fs/cgroup")
@@ -480,27 +747,194 @@ def container_cgroup_directory(container_id: str, host_pid: int) -> Path | None:
     return candidate
 
 
+def report_host_memory_and_pressure() -> None:
+    print("--- Host memory availability, swap, and PSI ---")
+    meminfo = parse_meminfo(read_file(Path("/proc/meminfo")) or "")
+    for source, output in (
+        ("MemAvailable", "host_mem_available_bytes"),
+        ("SwapTotal", "host_swap_total_bytes"),
+        ("SwapFree", "host_swap_free_bytes"),
+    ):
+        emit(output, meminfo.get(source, "unavailable"))
+    for resource in PSI_RESOURCES:
+        parsed = parse_pressure(read_file(Path("/proc/pressure") / resource) or "")
+        for level in PSI_LEVELS:
+            for key in PSI_VALUE_KEYS:
+                emit(
+                    f"host_psi_{resource}_{level}_{key}",
+                    parsed.get(f"{level}_{key}", "unavailable"),
+                )
+
+
+def report_docker_container_inventory() -> None:
+    print("--- Docker container inventory (names and states only) ---")
+    inventory_text = run_command(
+        ["docker", "ps", "-a", "--format", "{{.Names}}|{{.State}}"]
+    )
+    if inventory_text is None:
+        emit("docker_container_inventory_available", "false")
+        return
+    inventory = parse_docker_container_inventory(inventory_text)
+    emit("docker_container_inventory_available", "true")
+    emit("docker_container_inventory_count", len(inventory))
+    for index, (name, state) in enumerate(inventory[:64], start=1):
+        emit(f"docker_container_{index}_name", name)
+        emit(f"docker_container_{index}_state", state)
+    emit("docker_container_inventory_truncated", str(len(inventory) > 64).lower())
+
+
+def report_docker_container_resources() -> None:
+    print("--- Docker container CPU and memory (read-only point-in-time stats) ---")
+    stats_text = run_command(
+        [
+            "docker",
+            "stats",
+            "--no-stream",
+            "--format",
+            "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}",
+        ]
+    )
+    if stats_text is None:
+        emit("docker_container_resource_inventory_available", "false")
+        return
+    summaries = parse_docker_container_stats(stats_text)
+    emit("docker_container_resource_inventory_available", "true")
+    emit("docker_container_resource_count", len(summaries))
+    for index, (name, cpu_pct, memory_used, memory_limit, memory_pct) in enumerate(
+        summaries[:32], start=1
+    ):
+        prefix = f"docker_container_resource_{index}"
+        emit(f"{prefix}_name", name)
+        emit(f"{prefix}_cpu_pct", cpu_pct)
+        emit(f"{prefix}_memory_used_bytes", memory_used)
+        emit(f"{prefix}_memory_limit_bytes", memory_limit)
+        emit(f"{prefix}_memory_percent", memory_pct)
+    emit("docker_container_resource_truncated", str(len(summaries) > 32).lower())
+
+
+def report_running_host_services() -> None:
+    print("--- Running system services and resource counters ---")
+    services_text = run_command(
+        [
+            "systemctl",
+            "list-units",
+            "--type=service",
+            "--state=running",
+            "--no-legend",
+            "--no-pager",
+        ]
+    )
+    if services_text is None:
+        emit("host_service_inventory_available", "false")
+        return
+    services = parse_running_services(services_text)
+    emit("host_service_inventory_available", "true")
+    emit("host_service_inventory_count", len(services))
+    for index, service in enumerate(services[:64], start=1):
+        emit(f"host_service_{index}_name", service)
+    emit("host_service_inventory_truncated", str(len(services) > 64).lower())
+    resource_services = services[:HOST_SERVICE_RESOURCE_LIMIT]
+    if not resource_services:
+        emit("host_service_resource_inventory_available", "true")
+        emit("host_service_resource_count", 0)
+        emit("host_service_resource_truncated", "false")
+        return
+    resource_text = run_command(
+        [
+            "systemctl",
+            "show",
+            "--no-pager",
+            "--property=Id",
+            "--property=CPUUsageNSec",
+            "--property=MemoryCurrent",
+            *resource_services,
+        ],
+        timeout=30,
+    )
+    if resource_text is None:
+        emit("host_service_resource_inventory_available", "false")
+        return
+    summaries = parse_host_service_resources(resource_text, resource_services)
+    emit("host_service_resource_inventory_available", "true")
+    emit("host_service_resource_count", len(summaries))
+    for index, (service, cpu_ns, memory_current) in enumerate(summaries, start=1):
+        prefix = f"host_service_resource_{index}"
+        emit(f"{prefix}_name", service)
+        emit(f"{prefix}_cpu_ns", cpu_ns)
+        emit(f"{prefix}_memory_current_bytes", memory_current)
+    emit("host_service_resource_truncated", str(len(services) > HOST_SERVICE_RESOURCE_LIMIT).lower())
+
+
 def report_cgroup_memory(cgroup_directory: Path | None) -> None:
     print("--- Production app cgroup memory ---")
     if cgroup_directory is None:
         emit("app_cgroup_memory_available", "false")
+        emit("app_cgroup_identity_path", "unavailable")
+        emit("app_cgroup_identity_inode", "unavailable")
+        for label in ("current", "peak"):
+            emit(f"app_cgroup_memory_{label}_bytes", "unavailable")
+        emit("app_cgroup_memory_max_bytes", "unavailable")
+        for key in CGROUP_EVENT_KEYS:
+            emit(f"app_cgroup_memory_event_{key}", "unavailable")
+            emit(f"app_cgroup_memory_event_local_{key}", "unavailable")
+        for key in CGROUP_STAT_KEYS:
+            suffix = "bytes" if key in CGROUP_STAT_BYTE_KEYS else "count"
+            emit(f"app_cgroup_memory_stat_{key}_{suffix}", "unavailable")
+        for resource in PSI_RESOURCES:
+            for level in PSI_LEVELS:
+                for key in PSI_VALUE_KEYS:
+                    emit(f"app_cgroup_psi_{resource}_{level}_{key}", "unavailable")
         return
 
     emit("app_cgroup_memory_available", "true")
+    cgroup_root = Path("/sys/fs/cgroup")
+    try:
+        relative_path = "/" + cgroup_directory.relative_to(cgroup_root.resolve(strict=True)).as_posix()
+        safe_path = sanitize_cgroup_path(relative_path)
+        inode = cgroup_directory.stat().st_ino
+    except (OSError, ValueError):
+        safe_path = None
+        inode = None
+    emit("app_cgroup_identity_path", safe_path if safe_path is not None else "unavailable")
+    emit(
+        "app_cgroup_identity_inode",
+        inode if type(inode) is int and inode > 0 else "unavailable",
+    )
+
     for filename, label in (("memory.current", "current"), ("memory.peak", "peak")):
         content = read_file(cgroup_directory / filename)
         value = content.strip() if content and content.strip().isdigit() else "unavailable"
         emit(f"app_cgroup_memory_{label}_bytes", value)
+
+    emit(
+        "app_cgroup_memory_max_bytes",
+        parse_cgroup_memory_limit(read_file(cgroup_directory / "memory.max")),
+    )
 
     events_text = read_file(cgroup_directory / "memory.events")
     events = parse_numeric_pairs(events_text or "", CGROUP_EVENT_KEYS)
     for key in CGROUP_EVENT_KEYS:
         emit(f"app_cgroup_memory_event_{key}", events.get(key, "unavailable"))
 
+    local_events_text = read_file(cgroup_directory / "memory.events.local")
+    local_events = parse_numeric_pairs(local_events_text or "", CGROUP_EVENT_KEYS)
+    for key in CGROUP_EVENT_KEYS:
+        emit(f"app_cgroup_memory_event_local_{key}", local_events.get(key, "unavailable"))
+
     stat_text = read_file(cgroup_directory / "memory.stat")
     stats = parse_numeric_pairs(stat_text or "", CGROUP_STAT_KEYS)
     for key in CGROUP_STAT_KEYS:
-        emit(f"app_cgroup_memory_stat_{key}_bytes", stats.get(key, "unavailable"))
+        suffix = "bytes" if key in CGROUP_STAT_BYTE_KEYS else "count"
+        emit(f"app_cgroup_memory_stat_{key}_{suffix}", stats.get(key, "unavailable"))
+
+    for resource in PSI_RESOURCES:
+        parsed = parse_pressure(read_file(cgroup_directory / f"{resource}.pressure") or "")
+        for level in PSI_LEVELS:
+            for key in PSI_VALUE_KEYS:
+                emit(
+                    f"app_cgroup_psi_{resource}_{level}_{key}",
+                    parsed.get(f"{level}_{key}", "unavailable"),
+                )
 
 
 def parse_host_node_processes(process_table: str) -> list[tuple[int, str, int]]:
@@ -544,38 +978,36 @@ def report_container_processes() -> None:
 
 
 def report_heap_sampler(expected_run_id: str) -> None:
-    print("--- Optional heap sampler state (values redacted) ---")
-    environment_json = run_command(
-        ["docker", "inspect", "--format", "{{json .Config.Env}}", APP_CONTAINER]
-    )
-    if environment_json is None:
-        emit("heap_sampler_state_available", "false")
-        return
-    try:
-        environment = json.loads(environment_json)
-    except json.JSONDecodeError:
-        emit("heap_sampler_state_available", "false")
-        return
-    if not isinstance(environment, list) or not all(isinstance(value, str) for value in environment):
-        emit("heap_sampler_state_available", "false")
-        return
+    print("--- Optional exact-run Node heap memory counters ---")
 
-    emit("heap_sampler_state_available", "true")
-    for key, value in heap_sampler_status(environment).items():
-        emit(f"heap_sampler_{key}", value)
+    def report_unavailable_heap_memory() -> None:
+        for key in NODE_HEAP_MEMORY_KEYS:
+            emit(f"app_node_heap_{key.lower()}_bytes", "unavailable")
+
+    if not re.fullmatch(r"[0-9]+-[0-9]+", expected_run_id):
+        emit("heap_sampler_log_available", "false")
+        emit("route_family_diagnostic_log_available", "false")
+        report_unavailable_heap_memory()
+        return
     app_log_text = run_command(
         ["docker", "logs", "--since", "6h", "--tail", "5000", APP_CONTAINER]
     )
+    emit("heap_sampler_log_available", str(app_log_text is not None).lower())
     if app_log_text is None:
-        emit("heap_sampler_summary_log_available", "false")
         emit("route_family_diagnostic_log_available", "false")
+        report_unavailable_heap_memory()
     else:
-        emit("heap_sampler_summary_seen_last_6h", str(heap_sampler_summary_seen(app_log_text)).lower())
         route_counts = summarize_route_family_diagnostics(app_log_text, expected_run_id)
         emit("route_family_diagnostic_log_available", str(bool(route_counts)).lower())
         emit("app_route_family_diagnostic_event_count", sum(route_counts.values()))
         for family in sorted(route_counts):
             emit(f"app_route_family_{family}_count", route_counts[family])
+        heap_memory = parse_heap_sample_memory(app_log_text, expected_run_id)
+        for key in NODE_HEAP_MEMORY_KEYS:
+            emit(
+                f"app_node_heap_{key.lower()}_bytes",
+                heap_memory.get(key, "unavailable"),
+            )
 
 
 def report_caddy_access_logs() -> None:
@@ -588,7 +1020,9 @@ def report_caddy_access_logs() -> None:
     available, counts = summarize_caddy_access_logs(log_text)
     emit("caddy_access_logs_available", str(available).lower())
     if not available:
+        emit("caddy_access_logs_reason", "no_access_events_in_recent_6h")
         return
+    emit("caddy_access_logs_reason", "available")
     emit("caddy_access_log_request_count", sum(counts.values()))
     for family in sorted(counts):
         emit(f"caddy_route_family_{family}_count", counts[family])
@@ -597,10 +1031,16 @@ def report_caddy_access_logs() -> None:
 def main() -> None:
     expected_run_id = os.environ.get("EXPECTED_HEAP_SAMPLE_RUN_ID", "")
     report_disk_resources()
+    report_host_memory_and_pressure()
+    report_docker_container_inventory()
+    report_docker_container_resources()
+    report_running_host_services()
     details = container_details()
     if details is None:
         print("--- Production app container diagnostics ---")
         emit("app_container_available", "false")
+        emit("app_container_id", "unavailable")
+        report_cgroup_memory(None)
         report_heap_sampler(expected_run_id)
         report_caddy_access_logs()
         return
@@ -608,6 +1048,7 @@ def main() -> None:
     container_id, host_pid = details
     print("--- Production app container diagnostics ---")
     emit("app_container_available", "true")
+    emit("app_container_id", container_id)
     report_cgroup_memory(container_cgroup_directory(container_id, host_pid))
     report_container_processes()
     report_heap_sampler(expected_run_id)

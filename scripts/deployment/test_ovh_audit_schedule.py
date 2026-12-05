@@ -99,7 +99,11 @@ class ResolveAuditSlotTests(unittest.TestCase):
         self.assertNotIn("  schedule:", workflow)
         self.assertNotIn("  watchdog:", workflow)
         self.assertNotIn("gh api --method GET", workflow)
-        self.assertNotIn("actions: read", workflow)
+        inspect_job = workflow.split("\n  inspect:\n", 1)[1].split("\n  report:\n", 1)[0]
+        report_job = workflow.split("\n  report:\n", 1)[1].split("\n  audit-gate:\n", 1)[0]
+        self.assertNotIn("actions: read", inspect_job)
+        self.assertIn("actions: read", report_job)
+        self.assertEqual(workflow.count("actions: read"), 1)
         self.assertIn("permissions:\n  contents: read", workflow)
         self.assertNotIn("contents: write", workflow)
 
