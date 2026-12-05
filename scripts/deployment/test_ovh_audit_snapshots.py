@@ -284,7 +284,12 @@ class OvhAuditSnapshotTests(unittest.TestCase):
         )
         for marker in ("cli-private-container", "cli-private-service", "cli-raw-log-marker", "/private/data"):
             self.assertNotIn(marker, snapshot_result.stdout)
-        snapshot = json.loads(snapshot_result.stdout)
+        snapshot = parse_snapshot_line(
+            snapshot_result.stdout.strip(),
+            expected_run_id="12345",
+            expected_phase="t0",
+        )
+        self.assertIsNotNone(snapshot)
         self.assertEqual(snapshot["metrics"]["docker_container_resource_1_memory_used_bytes"], "41943040")
         self.assertEqual(snapshot["metrics"]["host_service_resource_1_cpu_ns"], "9400000")
 
@@ -306,6 +311,123 @@ class OvhAuditSnapshotTests(unittest.TestCase):
         self.assertIsNotNone(unsafe_snapshot)
         self.assertNotIn("app_cgroup_memory_current_bytes", unsafe_snapshot["metrics"])
         self.assertNotIn("secret=true", json.dumps(unsafe_snapshot))
+
+    def test_emit_cli_writes_the_snapshot_prefix_before_json(self):
+        helper = Path(__file__).with_name("ovh_audit_snapshots.py")
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(helper),
+                "emit",
+                "--run-id",
+                "12345",
+                "--phase",
+                "t0",
+                "--captured-at",
+                "2026-12-01T10:00:00Z",
+            ],
+            input=json.dumps(self.metrics),
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+
+        self.assertTrue(result.stdout.startswith(SNAPSHOT_PREFIX))
+        self.assertEqual(result.stdout.count(SNAPSHOT_PREFIX), 1)
+        snapshot = parse_snapshot_line(
+            result.stdout.strip(), expected_run_id="12345", expected_phase="t0"
+        )
+        self.assertIsNotNone(snapshot)
+
+    def test_timestamped_prefixed_snapshot_line_is_extracted(self):
+        timestamped_line = "2026-12-01T10:00:00.1234567Z " + self._line()
+
+        snapshot = find_snapshot_in_log_text(
+            "2026-12-01T09:59:59Z step metadata\n" + timestamped_line,
+            expected_run_id="12345",
+            expected_phase="t0",
+        )
+
+        self.assertIsNotNone(snapshot)
+        self.assertEqual(snapshot["run_id"], "12345")
+        self.assertEqual(snapshot["phase"], "t0")
+
+    def test_timestamped_legacy_bare_json_is_accepted_only_after_exact_validation(self):
+        snapshot = build_snapshot(
+            run_id="12345",
+            phase="t0",
+            captured_at="2026-12-01T10:00:00Z",
+            diagnostic_metrics=self.metrics,
+        )
+        timestamp = "2026-12-01T10:00:00.1234567Z "
+        legacy_line = timestamp + json.dumps(snapshot, separators=(",", ":"))
+
+        recovered = find_snapshot_in_log_text(
+            legacy_line,
+            expected_run_id="12345",
+            expected_phase="t0",
+        )
+        self.assertEqual(recovered, snapshot)
+        legacy_archive = io.BytesIO()
+        with zipfile.ZipFile(legacy_archive, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("inspect.txt", legacy_line + "\n")
+        self.assertEqual(
+            extract_snapshot_from_logs(
+                legacy_archive.getvalue(),
+                expected_run_id="12345",
+                expected_phase="t0",
+            ),
+            snapshot,
+        )
+        self.assertIsNone(
+            parse_snapshot_line(
+                legacy_line,
+                expected_run_id="12346",
+                expected_phase="t0",
+            )
+        )
+        self.assertIsNone(
+            parse_snapshot_line(
+                legacy_line,
+                expected_run_id="12345",
+                expected_phase="t24",
+            )
+        )
+
+        injected = {**snapshot, "private_marker": "must-not-be-accepted"}
+        injected_line = timestamp + json.dumps(injected, separators=(",", ":"))
+        self.assertIsNone(
+            parse_snapshot_line(
+                injected_line,
+                expected_run_id="12345",
+                expected_phase="t0",
+            )
+        )
+
+    def test_invalid_timestamped_and_embedded_snapshot_lines_are_rejected(self):
+        valid_payload = json.dumps(
+            build_snapshot(
+                run_id="12345",
+                phase="t0",
+                captured_at="2026-12-01T10:00:00Z",
+                diagnostic_metrics=self.metrics,
+            ),
+            separators=(",", ":"),
+        )
+        for line in (
+            "not-a-timestamp " + SNAPSHOT_PREFIX + valid_payload,
+            "2026-12-01T10:00:00Z step metadata " + SNAPSHOT_PREFIX + valid_payload,
+            "2026-12-01T10:00:00Z " + SNAPSHOT_PREFIX + "{malformed-json}",
+            "2026-12-01T10:00:00Z {\"run_id\":\"12345\"}",
+        ):
+            with self.subTest(line=line[:80]):
+                self.assertIsNone(
+                    parse_snapshot_line(
+                        line,
+                        expected_run_id="12345",
+                        expected_phase="t0",
+                    )
+                )
 
     def test_snapshot_sanitizes_unsafe_paths_and_rejects_extra_schema_fields(self):
         snapshot = build_snapshot(
@@ -340,7 +462,8 @@ class OvhAuditSnapshotTests(unittest.TestCase):
     def test_log_reader_extracts_only_the_expected_run_snapshot_from_zip(self):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("inspect.txt", "diagnostic output\n" + self._line() + "\n")
+            timestamped = "2026-12-01T10:00:00.1234567Z " + self._line()
+            archive.writestr("inspect.txt", "diagnostic output\n" + timestamped + "\n")
             archive.writestr("other-job.txt", self._line(run_id="12346") + "\n")
 
         snapshot = extract_snapshot_from_logs(
