@@ -108,7 +108,7 @@ test.describe('authenticated TCG demo transfer', () => {
     let secondAccountCreated = false;
     let primaryFailure = false;
     let resolveCommittedWrite: ((payload: RemoteWritePayload) => void) | null = null;
-    let releaseHeldResponse: (() => void) | null = null;
+    let releaseHeldResponse: () => void = () => undefined;
     const committedWrite = new Promise<RemoteWritePayload>((resolve) => { resolveCommittedWrite = resolve; });
     const heldResponseGate = new Promise<void>((resolve) => { releaseHeldResponse = resolve; });
 
@@ -194,7 +194,7 @@ test.describe('authenticated TCG demo transfer', () => {
       expect(await page.evaluate(() => sessionStorage.getItem('primedex-tcg-demo-transfer-v1'))).not.toBeNull();
 
       await page.reload({ waitUntil: 'domcontentloaded' });
-      releaseHeldResponse?.();
+      releaseHeldResponse();
       await expect(page.getByRole('region', { name: 'Review demo progress', exact: true }).getByRole('status').filter({ hasText: 'Demo cards were added to your collection and confirmed by synchronization.' })).toBeVisible({ timeout: 30_000 });
       await expect.poll(async () => page.evaluate(() => sessionStorage.getItem('primedex-tcg-demo-transfer-v1'))).toBeNull();
 
@@ -299,7 +299,7 @@ test.describe('authenticated TCG demo transfer', () => {
       primaryFailure = true;
       throw error;
     } finally {
-      releaseHeldResponse?.();
+      releaseHeldResponse();
       let cleanupSucceeded = true;
       for (const [created, credentials] of [
         [firstAccountCreated, firstAccount],
@@ -339,7 +339,7 @@ test.describe('authenticated TCG demo transfer', () => {
     let resolveFirstCommit: ((payload: RemoteWritePayload) => void) | null = null;
     let resolveContextBAccepted: ((payload: RemoteWritePayload) => void) | null = null;
     let resolveContextAAccepted: ((payload: RemoteWritePayload) => void) | null = null;
-    let releaseFirstResponse: (() => void) | null = null;
+    let releaseFirstResponse: () => void = () => undefined;
     const firstCommit = new Promise<RemoteWritePayload>((resolve) => { resolveFirstCommit = resolve; });
     const contextBAccepted = new Promise<RemoteWritePayload>((resolve) => { resolveContextBAccepted = resolve; });
     const contextAAccepted = new Promise<RemoteWritePayload>((resolve) => { resolveContextAAccepted = resolve; });
@@ -454,7 +454,7 @@ test.describe('authenticated TCG demo transfer', () => {
       expect(contextBCommit.data?.tcgCollectionCards).toContain(firstCommittedToken);
       expect(contextBCommit.data?.tcgCollectionCards).toContain(secondContextToken);
 
-      releaseFirstResponse?.();
+      releaseFirstResponse();
       const contextACommit = await contextAAccepted;
       expect(staleConflictCountA).toBeGreaterThanOrEqual(1);
       expect(contextACommit.data?.tcgCollectionCards).toContain(firstCommittedToken);
@@ -481,7 +481,7 @@ test.describe('authenticated TCG demo transfer', () => {
       primaryFailure = true;
       throw error;
     } finally {
-      releaseFirstResponse?.();
+      releaseFirstResponse();
       await contextB.close();
       let cleanupSucceeded = !accountCreated;
       if (accountCreated) {
