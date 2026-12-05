@@ -2604,6 +2604,8 @@ export default {
         discover_subtitle: 'Search cards, browse the latest expansions, and open details in one tap.',
         demo: tcgDemoTranslations.en,
         activation: {
+          card_language_help: 'This sets the language of cards and set names, not the Lunidex interface.',
+          use_suggested_card_language: 'Use {{language}} for card data',
           start_title: 'Start your collection', start_description: 'Choose a set and mark the cards you own to track your progress.', search_sets: 'Search for a set', search_sets_placeholder: 'Set name', search_results: 'Search results', latest_sets: 'Latest sets', sets_load_error: 'Unable to load sets right now.', no_sets_found: 'No set matches this search.', show_latest_sets: 'Show latest sets', card_total: '{{count}} cards', choose_set: 'Choose this set', search_cards_instead: 'Search the card catalog', album_title: 'Add your first card', album_description: 'Tap the card itself to add or remove it from your collection.', add_card_aria: 'Add {{name}} to my collection', remove_card_aria: 'Remove {{name}} from my collection', owned_action: 'I own this card', remove_owned: 'Remove from my collection', confirm_remove: 'Confirm removal', view_card: 'View card', first_card_added: 'Card added · {{owned}} / {{total}} cards in this set', continue_adding: 'Keep adding', sync_title: 'Take your collection with you', sync_description: 'Sign in to find your collection on your other devices.', create_account: 'Create an account',
           continue_without_account: 'Browse without an account',
           change_set: 'Change set',

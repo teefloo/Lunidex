@@ -22,7 +22,7 @@ import { SyncStatusPanel } from '@/components/auth/SyncStatusPanel';
 import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';
 import { TCGLanguageSelector } from '@/components/tcg/TCGLanguageSelector';
 import { TCGDataLangBanner } from '@/components/tcg/TCGUnsupportedLangBanner';
-import { resolveRequestedTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
+import { getTCGCardLanguageName, isTCGCardLanguage, resolveRequestedTCGCardLanguage, suggestTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 import { buildTCGSetDisplayNames } from '@/lib/tcg-set-label';
 
 const LATEST_SET_LIMIT = 12;
@@ -49,6 +49,7 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
   const pathname = usePathname();
   const router = useRouter();
   const interfaceLanguage = useClientLanguage();
+  const suggestedLanguage = suggestTCGCardLanguage(interfaceLanguage);
   const localeHref = useLocaleHref();
   const { loading: authLoading, user } = useAuth();
   const syncStatus = useSyncAccessStatus();
@@ -58,6 +59,7 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
   const [query, setQuery] = useState('');
   const searchTracked = useRef(false);
   const requestedLanguage = searchParams.get('tcgLang');
+  const hasValidRequestedLanguage = requestedLanguage !== null && isTCGCardLanguage(requestedLanguage.trim().toLowerCase());
   const queryLanguage: TCGCardLanguage | null = resolveRequestedTCGCardLanguage(requestedLanguage);
   const attributionParams = new URLSearchParams();
   for (const key of ['source', 'campaign'] as const) {
@@ -157,6 +159,13 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   }, [pathname, router, searchParams, setBrowseLanguage]);
 
+  const useSuggestedLanguage = useCallback(() => {
+    setBrowseLanguage(suggestedLanguage);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('tcgLang', suggestedLanguage);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }, [pathname, router, searchParams, setBrowseLanguage, suggestedLanguage]);
+
   useEffect(() => {
     if (!mounted || !hasHydrated || authLoading || consent.productMeasurement !== 'granted') return;
     setProductTrackingIdentity(user?.id ?? null);
@@ -224,7 +233,24 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
                   {startTitle}
                 </h1>
               </div>
-              <TCGLanguageSelector />
+              <TCGLanguageSelector ariaDescribedBy="tcg-card-language-help" />
+            </div>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p id="tcg-card-language-help" className="max-w-xl text-xs leading-5 text-foreground/65">
+                {t('tcg.activation.card_language_help')}
+              </p>
+              {mounted && hasHydrated && !hasValidRequestedLanguage && resolvedLanguage !== suggestedLanguage ? (
+                <button
+                  type="button"
+                  onClick={useSuggestedLanguage}
+                  data-testid="tcg-card-language-suggestion"
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-sm border border-primary/30 bg-primary/8 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                >
+                  {t('tcg.activation.use_suggested_card_language', {
+                    language: getTCGCardLanguageName(suggestedLanguage, interfaceLanguage),
+                  })}
+                </button>
+              ) : null}
             </div>
             <p className="mt-3 max-w-2xl text-base leading-7 text-foreground/60">
               {startDescription}
