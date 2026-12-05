@@ -245,7 +245,7 @@ begin
       when 'tcg_price_history_refresh_targets_due_idx' then
         i.indnatts = 4 and i.indnkeyatts = 4
         and lower(pg_get_indexdef(i.indexrelid)) ~
-          'using btree \(last_checked_at asc nulls first, last_seen_at desc, card_id, card_language\)'
+          'using btree \(last_checked_at( asc)? nulls first, last_seen_at desc, card_id, card_language\)'
       when 'tcg_price_history_refresh_targets_seen_idx' then
         i.indnatts = 1 and i.indnkeyatts = 1
         and lower(pg_get_indexdef(i.indexrelid)) ~
