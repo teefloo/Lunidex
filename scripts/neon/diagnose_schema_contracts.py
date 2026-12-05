@@ -323,15 +323,38 @@ CONTRACT_0003_SELECT = r"""SELECT json_build_object(
         AND is_nullable = 'NO'
         AND column_default = '''{}''::jsonb'
     ),
+    'tcg_collection_cards_v3_function_contract_ok', EXISTS (
+      SELECT 1
+      FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_language l ON l.oid = p.prolang
+      WHERE p.oid = to_regprocedure('public.tcg_collection_cards_v3(jsonb)')
+        AND p.prorettype = 'pg_catalog.jsonb'::regtype
+        AND p.proargnames = ARRAY['p_cards']::text[]
+        AND l.lanname = 'sql'
+        AND p.provolatile = 'i'
+        AND NOT p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '356e984878b86636e13d97c0a09483a8'
+        AND EXISTS (
+          SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
+          WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
+            = 'search_path=pg_catalog,public'
+        )
+    ),
     'physical_tcg_collection_state_count_function_contract_ok', EXISTS (
       SELECT 1
       FROM pg_catalog.pg_proc p
       JOIN pg_catalog.pg_language l ON l.oid = p.prolang
       WHERE p.oid = to_regprocedure('public.physical_tcg_collection_state_count(jsonb)')
         AND p.prorettype = 'pg_catalog.int4'::regtype
-        AND l.lanname = 'plpgsql'
+        AND p.proargnames = ARRAY['p_state']::text[]
+        AND l.lanname = 'sql'
         AND p.provolatile = 'i'
         AND NOT p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '5754aa62b2539ea93b379fff59a4b8f5'
         AND EXISTS (
           SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
           WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
@@ -344,9 +367,32 @@ CONTRACT_0003_SELECT = r"""SELECT json_build_object(
       JOIN pg_catalog.pg_language l ON l.oid = p.prolang
       WHERE p.oid = to_regprocedure('public.physical_tcg_owned_count(jsonb)')
         AND p.prorettype = 'pg_catalog.int4'::regtype
+        AND p.proargnames = ARRAY['p_data']::text[]
         AND l.lanname = 'plpgsql'
         AND p.provolatile = 'i'
         AND NOT p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '9968042c94e66f529141794d0963c4e3'
+        AND EXISTS (
+          SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
+          WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
+            = 'search_path=pg_catalog,public'
+        )
+    ),
+    'distinct_tcg_owned_count_v1_fallback_contract_ok', EXISTS (
+      SELECT 1
+      FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_language l ON l.oid = p.prolang
+      WHERE p.oid = to_regprocedure('public.distinct_tcg_owned_count(jsonb)')
+        AND p.prorettype = 'pg_catalog.int4'::regtype
+        AND p.proargnames = ARRAY['p_cards']::text[]
+        AND l.lanname = 'sql'
+        AND p.provolatile = 'i'
+        AND NOT p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '20cffbbdac5cb955314aa2098ebb6a30'
         AND EXISTS (
           SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
           WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
@@ -375,6 +421,9 @@ CONTRACT_0003_SELECT = r"""SELECT json_build_object(
         AND p.prorettype = 'pg_catalog.trigger'::regtype
         AND l.lanname = 'plpgsql'
         AND p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '2ed35a52e91e6f0b0cdbcbeac4f07bb7'
         AND EXISTS (
           SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
           WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
@@ -386,8 +435,10 @@ CONTRACT_0003_SELECT = r"""SELECT json_build_object(
 CONTRACT_0003_FLAG_ALLOWLIST = (
     'friend_collection_snapshots_exists',
     'collection_state_contract_ok',
+    'tcg_collection_cards_v3_function_contract_ok',
     'physical_tcg_collection_state_count_function_contract_ok',
     'physical_tcg_owned_count_function_contract_ok',
+    'distinct_tcg_owned_count_v1_fallback_contract_ok',
     'sync_public_profile_function_contract_ok',
     'sync_friend_snapshots_function_contract_ok'
 )

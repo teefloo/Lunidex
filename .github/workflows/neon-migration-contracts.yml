@@ -1,0 +1,93 @@
+name: Neon migration contracts
+
+on:
+  pull_request:
+    paths:
+      - 'neon/migrations/**'
+      - 'scripts/neon/diagnose_schema_contracts.py'
+      - 'scripts/neon/test_diagnose_schema_contracts.py'
+      - 'scripts/neon/compare_endpoint.py'
+      - 'scripts/neon/test_endpoint_match.py'
+      - 'scripts/neon/test_corrective_migrations.py'
+      - 'scripts/neon/SCHEMA_RECONCILIATION_PLAN.md'
+      - '.github/workflows/neon-migration-contracts.yml'
+  workflow_dispatch:
+    inputs:
+      confirm_production_endpoint_comparison:
+        description: 'Confirm a URL-only endpoint comparison; this does not connect or run SQL.'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  corrective-migrations:
+    name: Corrective migrations on ephemeral PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-only-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      LUNIDEX_EPHEMERAL_POSTGRES: 'true'
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: local-only-test-password
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends postgresql-client
+
+      - name: Test endpoint comparison using synthetic URLs only
+        run: python3 scripts/neon/test_endpoint_match.py
+
+      - name: Test Neon schema diagnostic contracts
+        run: python3 -m unittest discover -s scripts/neon -p 'test_diagnose_schema_contracts.py'
+
+      - name: Test blank, incomplete, compliant, and incompatible states
+        run: python3 scripts/neon/test_corrective_migrations.py
+
+  confirmed-endpoint-comparison:
+    name: Confirmed endpoint-label comparison (no database connection)
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/master' &&
+      inputs.confirm_production_endpoint_comparison == true
+    environment: ovh-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check out protected master source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Compare endpoint labels without connecting
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: python3 scripts/neon/compare_endpoint.py
