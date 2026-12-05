@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { supportedLanguages, type SupportedLanguage } from '@/lib/languages';
@@ -26,7 +27,14 @@ vi.mock('@/lib/server-i18n', () => ({
   getServerTForLanguage: (language: SupportedLanguage) => (key: string) => mocks.translateForLanguage(language, key),
 }));
 vi.mock('@/lib/neon/auth', () => ({ getServerAuthUser: async () => mocks.user }));
-vi.mock('./TCGStartPage', () => ({ TCGStartPage: () => null }));
+vi.mock('./TCGStartPage', async () => {
+  const { createElement } = await import('react');
+  return {
+    TCGStartPage: ({ initialAuthenticated }: { initialAuthenticated: boolean }) => createElement('output', {
+      'data-initial-authenticated': String(initialAuthenticated),
+    }),
+  };
+});
 vi.mock('next/link', async () => {
   const { createElement } = await import('react');
   return {
@@ -38,7 +46,7 @@ vi.mock('lucide-react', () => ({ ArrowRight: () => null, Check: () => null, Minu
 vi.mock('@/lib/seo', () => ({ localeHref: (path: string, language: string) => `/${language}${path}` }));
 vi.mock('@/lib/home-catalog-preview', () => ({ HOME_CATALOG_PREVIEW_CARDS: [], getHomeCatalogPreviewImageSrcSet: () => '' }));
 
-import { generateMetadata } from './page';
+import TCGStartRoute, { generateMetadata } from './page';
 import { HomeCollectionPreview } from '@/components/home/HomeCollectionPreview';
 
 const bundles = { en, fr, es, de, it: italian, ja, ko, zh };
@@ -94,6 +102,20 @@ describe('TCG checklist start title', () => {
     expect(metadata.title).toBe(bundles[language].translation.tcg.activation.start_title);
     expect(metadata.alternates).toEqual({ canonical: `/${language}/tcg/start` });
     expect(metadata.robots).toEqual({ index: false, follow: true });
+  });
+
+  it('passes the server-authenticated state into the first client render', async () => {
+    mocks.user = { id: 'collector-1' };
+    const page = await TCGStartRoute();
+
+    expect(renderToStaticMarkup(page)).toContain('data-initial-authenticated="true"');
+  });
+
+  it('marks a server-anonymous first render as a guest checklist', async () => {
+    mocks.user = null;
+    const page = await TCGStartRoute();
+
+    expect(renderToStaticMarkup(page)).toContain('data-initial-authenticated="false"');
   });
 
   it.each(supportedLanguages)('labels the home entry link like the trial heading in %s', async (language) => {

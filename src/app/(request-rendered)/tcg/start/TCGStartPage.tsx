@@ -27,6 +27,10 @@ import { buildTCGSetDisplayNames } from '@/lib/tcg-set-label';
 
 const LATEST_SET_LIMIT = 12;
 
+interface TCGStartPageProps {
+  initialAuthenticated?: boolean;
+}
+
 function sortByReleaseRank(sets: TCGCollectionSetSummary[]): TCGCollectionSetSummary[] {
   return [...sets].sort((left, right) => {
     return left.releaseRank - right.releaseRank || left.name.localeCompare(right.name);
@@ -38,7 +42,7 @@ function formatReleaseDate(date: string | undefined, locale: string): string | n
   return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(date));
 }
 
-export function TCGStartPage() {
+export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps) {
   const { t } = useTranslation();
   const mounted = useMounted();
   const searchParams = useSearchParams();
@@ -46,7 +50,7 @@ export function TCGStartPage() {
   const router = useRouter();
   const interfaceLanguage = useClientLanguage();
   const localeHref = useLocaleHref();
-  const { enabled: authEnabled, loading: authLoading, user } = useAuth();
+  const { loading: authLoading, user } = useAuth();
   const syncStatus = useSyncAccessStatus();
   const consent = useSyncExternalStore(subscribeProductConsent, getProductConsent, getServerProductConsent);
   const browseLanguage = usePrimeDexStore((state) => state.tcgBrowseLanguage);
@@ -112,7 +116,12 @@ export function TCGStartPage() {
   }, [candidateSets, setDetails]);
   const setDisplayNames = useMemo(() => buildTCGSetDisplayNames(sets ?? []), [sets]);
   const setBrowseLanguage = usePrimeDexStore((state) => state.setTCGBrowseLanguage);
-  const isDemo = !user && !authLoading && (!authEnabled || mounted);
+  // Keep the first heading aligned with the server's cookie check until the
+  // client session resolves. A confirmed server session avoids a guest-title
+  // flash while the client auth SDK is still loading.
+  const isDemo = !user && (!mounted
+    ? !initialAuthenticated
+    : !initialAuthenticated || !authLoading);
   const startTitle = t(isDemo ? 'tcg.demo.start_title' : 'tcg.activation.start_title', { defaultValue: 'Add a collection' });
   const startDescription = t(isDemo ? 'tcg.demo.start_description' : 'auth.signup_subtitle');
   const startParentHref = isDemo ? attributedCatalogHref : attributedCollectionHref;

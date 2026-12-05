@@ -88,6 +88,22 @@ describe('TCGStartPage server title', () => {
     expect(markup).toContain(`${fr.translation.tcg.demo.start_title}</h1>`);
   });
 
+  it('renders the anonymous trial heading in the configured-auth server output', () => {
+    mocks.auth.enabled = true;
+    mocks.auth.loading = true;
+    const markup = renderToStaticMarkup(createElement(TCGStartPage, { initialAuthenticated: false }));
+
+    expect(markup).toContain(`${fr.translation.tcg.demo.start_title}</h1>`);
+  });
+
+  it('keeps the server-confirmed account heading while the client session is loading', () => {
+    mocks.auth.enabled = true;
+    mocks.auth.loading = true;
+    const markup = renderToStaticMarkup(createElement(TCGStartPage, { initialAuthenticated: true }));
+
+    expect(markup).toContain(`${fr.translation.tcg.activation.start_title}</h1>`);
+  });
+
   it('keeps the authenticated collection heading in the server output', () => {
     mocks.auth.enabled = true;
     mocks.auth.user = { id: 'collector-1' };
