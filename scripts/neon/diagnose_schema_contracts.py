@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 from urllib.parse import parse_qsl, unquote, urlsplit
@@ -80,6 +80,11 @@ ERROR_CATEGORIES = {
     "startup_parameter", "tls", "auth", "connection", "permissions",
     "sql", "timeout", "parsing", "unexpected",
 }
+DIAGNOSTIC_PHASES = {
+    "url_validation", "client_connection", "client_tls_verification", "backend_tls_observation",
+    "read_only_transaction", "minimal_query", "contract_0003",
+    "contract_0007", "contract_0009", "migration_registry", "complete",
+}
 
 
 @dataclass(frozen=True)
@@ -97,37 +102,105 @@ class ContractStageResult:
     flags: Optional[dict[str, bool]] = None
     failure_category: Optional[str] = None
     failure_sqlstate: Optional[str] = None
+    failure_phase: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class UrlDiagnostics:
+    url_valid: Optional[bool] = None
+    startup_options_present: Optional[bool] = None
+    pooler_endpoint: Optional[bool] = None
+    direct_endpoint: Optional[bool] = None
+
+    def as_dict(self) -> dict[str, Optional[bool]]:
+        return {
+            "url_valid": self.url_valid,
+            "startup_options_present": self.startup_options_present,
+            "pooler_endpoint": self.pooler_endpoint,
+            "direct_endpoint": self.direct_endpoint,
+        }
+
+
+@dataclass
+class DiagnosticProgress:
+    url: UrlDiagnostics = field(default_factory=UrlDiagnostics)
+    client_tls_verified: Optional[bool] = None
+    backend_tls: Optional[bool] = None
+    transaction_read_only: Optional[bool] = None
+    minimal_query_ok: Optional[bool] = None
+    phase: str = "url_validation"
+    failure_category: Optional[str] = None
+    sqlstate: Optional[str] = None
+    contracts: dict[str, ContractStageResult] = field(default_factory=dict)
+    registries: dict[str, dict[str, object]] = field(default_factory=dict)
+
+    def apply_failure(self, failure: "DiagnosticFailure") -> None:
+        self.phase = failure.phase if failure.phase in DIAGNOSTIC_PHASES else "unexpected"
+        self.failure_category = failure.category if failure.category in ERROR_CATEGORIES else "unexpected"
+        self.sqlstate = (
+            failure.sqlstate
+            if failure.sqlstate and re.fullmatch(r"[0-9A-Z]{5}", failure.sqlstate)
+            else None
+        )
+        if failure.url_diagnostics is not None:
+            self.url = failure.url_diagnostics
 
 
 class DiagnosticFailure(Exception):
-    def __init__(self, category: str, sqlstate: Optional[str] = None):
+    def __init__(
+        self,
+        category: str,
+        sqlstate: Optional[str] = None,
+        *,
+        phase: str = "unexpected",
+        server_responded: bool = False,
+        url_diagnostics: Optional[UrlDiagnostics] = None,
+    ):
+        super().__init__(category if category in ERROR_CATEGORIES else "unexpected")
         self.category = category
         self.sqlstate = sqlstate
+        self.phase = phase
+        self.server_responded = server_responded
+        self.url_diagnostics = url_diagnostics
 
 
 def parse_connection_url(raw_url: str, *, allow_localhost: bool = False) -> ConnectionConfig:
     """Parse an endpoint without returning or logging any identifying fields."""
+    config, _diagnostics = inspect_connection_url(raw_url, allow_localhost=allow_localhost)
+    return config
+
+
+def inspect_connection_url(
+    raw_url: str, *, allow_localhost: bool = False
+) -> tuple[ConnectionConfig, UrlDiagnostics]:
+    """Parse an endpoint and retain only safe booleans for a partial report."""
     if not raw_url or len(raw_url) > 8192:
-        raise DiagnosticFailure("parsing")
+        raise DiagnosticFailure(
+            "parsing", phase="url_validation", url_diagnostics=UrlDiagnostics(url_valid=False)
+        )
     try:
         parsed = urlsplit(raw_url)
         query = parse_qsl(parsed.query, keep_blank_values=True)
         host = (parsed.hostname or "").lower()
-        port = parsed.port or 5432
+        port = parsed.port if parsed.port is not None else 5432
         database = unquote(parsed.path.lstrip("/"))
         username = unquote(parsed.username or "")
         password = unquote(parsed.password or "")
     except (ValueError, UnicodeError):
-        raise DiagnosticFailure("parsing") from None
+        raise DiagnosticFailure(
+            "parsing", phase="url_validation", url_diagnostics=UrlDiagnostics(url_valid=False)
+        ) from None
 
     query_keys = {key.lower() for key, _value in query}
-    if "options" in query_keys:
-        raise DiagnosticFailure("startup_parameter")
-
     host_is_allowed = host.endswith(".neon.tech")
     if allow_localhost:
         host_is_allowed = host in {"localhost", "127.0.0.1"}
-    if (
+    endpoint_is_neon = host.endswith(".neon.tech") and bool(
+        re.fullmatch(r"[a-z0-9.-]{1,253}", host)
+    ) and ".." not in host
+    endpoint_label = host.split(".", 1)[0] if endpoint_is_neon else ""
+    pooler_endpoint = endpoint_label.endswith("-pooler") if endpoint_is_neon else None
+    url_valid = not (
         parsed.scheme not in {"postgres", "postgresql"}
         or not host_is_allowed
         or not re.fullmatch(r"[a-z0-9.-]{1,253}", host)
@@ -142,32 +215,28 @@ def parse_connection_url(raw_url: str, *, allow_localhost: bool = False) -> Conn
         or len(password) > 4096
         or any("\n" in part or "\r" in part or "\0" in part
                for part in (database, username, password))
-    ):
-        raise DiagnosticFailure("parsing")
+    )
+    diagnostics = UrlDiagnostics(
+        url_valid=url_valid,
+        startup_options_present="options" in query_keys,
+        pooler_endpoint=pooler_endpoint,
+        direct_endpoint=(not pooler_endpoint) if pooler_endpoint is not None else None,
+    )
+    if not url_valid:
+        raise DiagnosticFailure("parsing", phase="url_validation", url_diagnostics=diagnostics)
+    if diagnostics.startup_options_present:
+        raise DiagnosticFailure(
+            "startup_parameter", phase="url_validation", url_diagnostics=diagnostics
+        )
 
-    endpoint_label = host.split(".", 1)[0]
     return ConnectionConfig(
         host=host,
         port=port,
         database=database,
         username=username,
         password=password,
-        pooler_endpoint=endpoint_label.endswith("-pooler"),
-    )
-
-
-def url_parameter_report(raw_url: str) -> dict[str, bool]:
-    """Return fixed, non-sensitive URL checks; never return parameter values."""
-    try:
-        query = parse_qsl(urlsplit(raw_url).query, keep_blank_values=True)
-    except (ValueError, UnicodeError):
-        raise DiagnosticFailure("parsing") from None
-    keys = {key.lower() for key, _value in query}
-    return {
-        "url_parsed": True,
-        "startup_options_absent": "options" not in keys,
-        "tls_forced_by_client": True,
-    }
+        pooler_endpoint=bool(pooler_endpoint),
+    ), diagnostics
 
 
 def classify_sqlstate(sqlstate: Optional[str], stage: str) -> tuple[str, Optional[str]]:
@@ -177,7 +246,8 @@ def classify_sqlstate(sqlstate: Optional[str], stage: str) -> tuple[str, Optiona
     code = sqlstate.upper()
     if not re.fullmatch(r"[0-9A-Z]{5}", code):
         return "unexpected", None
-    if code == "08P01" or (code in {"22023", "42704"} and stage in {"tls", "connection"}):
+    startup_stages = {"tls", "connection", "client_tls_verification"}
+    if code == "08P01" or (code in {"22023", "42704"} and stage in startup_stages):
         return "startup_parameter", code
     if code.startswith("28"):
         return "auth", code
@@ -1148,6 +1218,12 @@ def psql_environment(config: ConnectionConfig, passfile: Path, *, sslmode: str) 
 
 
 def run_read_only_query(sql: str, stage: str, env: dict[str, str], *, timeout: int = 35) -> dict[str, object]:
+    phase = stage if stage in DIAGNOSTIC_PHASES else {
+        "tls": "backend_tls_observation",
+        "read_only": "read_only_transaction",
+        "minimal": "minimal_query",
+        "registry": "migration_registry",
+    }.get(stage, "unexpected")
     try:
         result = subprocess.run(
             [
@@ -1163,13 +1239,18 @@ def run_read_only_query(sql: str, stage: str, env: dict[str, str], *, timeout: i
             check=False,
         )
     except subprocess.TimeoutExpired:
-        raise DiagnosticFailure("timeout") from None
+        raise DiagnosticFailure("timeout", phase=phase) from None
     except OSError:
-        raise DiagnosticFailure("unexpected") from None
+        raise DiagnosticFailure("unexpected", phase=phase) from None
 
     if result.returncode != 0:
         category, safe_state = classify_psql_failure(result.stderr, stage)
-        raise DiagnosticFailure(category, safe_state)
+        raise DiagnosticFailure(
+            category,
+            safe_state,
+            phase=phase,
+            server_responded=safe_state is not None or category in {"startup_parameter", "auth"},
+        )
 
     try:
         lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
@@ -1180,7 +1261,7 @@ def run_read_only_query(sql: str, stage: str, env: dict[str, str], *, timeout: i
             raise ValueError
         return response
     except (TypeError, ValueError, json.JSONDecodeError):
-        raise DiagnosticFailure("parsing") from None
+        raise DiagnosticFailure("parsing", phase=phase, server_responded=True) from None
 
 
 def write_passfile(config: ConnectionConfig, passfile: Path) -> None:
@@ -1218,9 +1299,13 @@ def run_contract_steps(
             results[contract_name] = ContractStageResult(
                 failure_category=category,
                 failure_sqlstate=sqlstate,
+                failure_phase=stage_name if stage_name in DIAGNOSTIC_PHASES else "unexpected",
             )
         except Exception:
-            results[contract_name] = ContractStageResult(failure_category="unexpected")
+            results[contract_name] = ContractStageResult(
+                failure_category="unexpected",
+                failure_phase=stage_name if stage_name in DIAGNOSTIC_PHASES else "unexpected",
+            )
     return results
 
 
@@ -1243,53 +1328,84 @@ def validated_registry_candidates(value: object) -> dict[str, dict[str, bool]]:
     return candidates
 
 
-def render_report(report: dict[str, object]) -> str:
-    """Render only fixed labels, booleans, counts and fixed SQLSTATE classes."""
-    parameters = report["url_parameters"]
-    assert isinstance(parameters, dict)
+def _yes_no_unknown(value: Optional[bool], yes: str, no: str, unknown: str) -> str:
+    if value is True:
+        return yes
+    if value is False:
+        return no
+    return unknown
+
+
+def render_url_preflight(url: UrlDiagnostics) -> str:
+    """Render only non-sensitive URL parsing flags before any connection attempt."""
+    return json.dumps({"url_preflight": url.as_dict()}, sort_keys=True)
+
+
+def render_report(progress: DiagnosticProgress) -> str:
+    """Render only allowlisted labels, booleans, counts and SQLSTATE values."""
     lines = [
         "### Diagnostic Neon — lecture seule",
         "",
-        f"URL syntax: {'valid' if parameters['url_parsed'] is True else 'invalid'}",
-        f"URL startup parameters: {'absent' if parameters['startup_options_absent'] is True else 'present'}",
-        f"TLS forced by the client: {'yes' if parameters['tls_forced_by_client'] is True else 'no'}",
-        f"Pooler endpoint: {'yes' if report['pooler_endpoint'] else 'no'}",
-        f"Direct endpoint: {'no' if report['pooler_endpoint'] else 'yes'}",
-        f"TLS active with certificate verification: {'yes' if report['tls_active'] else 'no'}",
-        f"Transaction read only: {'yes' if report['transaction_read_only'] else 'no'}",
-        f"Minimal query: {'passed' if report['minimal_query_ok'] else 'failed'}",
+        "URL valid: " + _yes_no_unknown(progress.url.url_valid, "yes", "no", "unknown"),
+        "URL startup options: " + _yes_no_unknown(
+            progress.url.startup_options_present, "present", "absent", "unknown"
+        ),
+        "Pooler endpoint: " + _yes_no_unknown(
+            progress.url.pooler_endpoint, "yes", "no", "unknown"
+        ),
+        "Direct endpoint: " + _yes_no_unknown(
+            progress.url.direct_endpoint, "yes", "no", "unknown"
+        ),
+        "Client TLS verified by sslmode=verify-full: " + _yes_no_unknown(
+            progress.client_tls_verified, "yes", "no", "not established"
+        ),
+        "Backend TLS observed by pg_stat_ssl: " + _yes_no_unknown(
+            progress.backend_tls, "yes", "no", "not queried"
+        ),
+        "Transaction read only: " + _yes_no_unknown(
+            progress.transaction_read_only, "yes", "no", "not checked"
+        ),
+        "Minimal query: " + _yes_no_unknown(
+            progress.minimal_query_ok, "passed", "failed", "not run"
+        ),
+        f"Phase: {progress.phase if progress.phase in DIAGNOSTIC_PHASES else 'unexpected'}",
     ]
-    contracts = report["contracts"]
-    assert isinstance(contracts, dict)
+    if progress.failure_category:
+        category = progress.failure_category if progress.failure_category in ERROR_CATEGORIES else "unexpected"
+        suffix = f"; SQLSTATE={progress.sqlstate}" if progress.sqlstate else ""
+        lines.append(f"Failure: category={category}{suffix}")
     sections = (
         ("migration_0003", "#### Migration 0003 — collection_state"),
         ("migration_0007", "#### Migrations 0007 — public API and multi-product exchanges"),
         ("migration_0009", "#### Migration 0009 — price history refresh targets"),
     )
     for migration, heading in sections:
+        if migration not in progress.contracts:
+            continue
         lines.extend(["", heading])
-        outcome = contracts[migration]
-        assert isinstance(outcome, ContractStageResult)
+        outcome = progress.contracts[migration]
         if outcome.flags is None:
             category = outcome.failure_category if outcome.failure_category in ERROR_CATEGORIES else "unexpected"
             sqlstate = outcome.failure_sqlstate
             suffix = f" SQLSTATE={sqlstate}" if sqlstate else ""
-            lines.append(f"- Contract query failed: category={category}{suffix}")
+            phase = outcome.failure_phase if outcome.failure_phase in DIAGNOSTIC_PHASES else "unexpected"
+            lines.append(f"- Contract query failed: phase={phase}; category={category}{suffix}")
             continue
         for key, value in outcome.flags.items():
             lines.append(f"- {key}: {'conformant' if value else 'absent or different'}")
-    lines.extend(["", "#### Migration registry"])
-    registries = report["registries"]
-    assert isinstance(registries, dict)
-    for registry in ALLOWED_REGISTRIES:
-        info = registries[registry]
-        exists = info["exists"] is True
-        shape_ok = info["shape_ok"] is True
-        row_count = info.get("row_count")
-        suffix = f"; entries={row_count}" if type(row_count) is int else ""
-        lines.append(
-            f"- {registry}: {'compatible' if exists and shape_ok else 'absent or incompatible'}{suffix}"
-        )
+    if progress.registries:
+        lines.extend(["", "#### Migration registry"])
+        for registry in ALLOWED_REGISTRIES:
+            if registry not in progress.registries:
+                continue
+            info = progress.registries[registry]
+            exists = info["exists"] is True
+            shape_ok = info["shape_ok"] is True
+            row_count = info.get("row_count")
+            suffix = f"; entries={row_count}" if type(row_count) is int else ""
+            lines.append(
+                f"- {registry}: {'compatible' if exists and shape_ok else 'absent or incompatible'}{suffix}"
+            )
     lines.extend([
         "",
         "No application records were returned. The report contains only allowlisted checks and aggregate migration counts.",
@@ -1298,40 +1414,75 @@ def render_report(report: dict[str, object]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def run_diagnostic(raw_url: str) -> tuple[str, bool]:
-    config = parse_connection_url(raw_url)
-    parameters = url_parameter_report(raw_url)
-    if parameters["startup_options_absent"] is not True:
-        raise DiagnosticFailure("startup_parameter")
+def _apply_stage_failure(progress: DiagnosticProgress, error: DiagnosticFailure, phase: str) -> None:
+    safe_phase = phase if phase in DIAGNOSTIC_PHASES else "unexpected"
+    server_responded = error.server_responded or error.sqlstate is not None
+    if safe_phase == "backend_tls_observation":
+        if server_responded:
+            progress.client_tls_verified = True
+            if error.category in {"startup_parameter", "auth"}:
+                safe_phase = "client_connection"
+        else:
+            if error.category == "tls":
+                progress.client_tls_verified = False
+                safe_phase = "client_tls_verification"
+            else:
+                safe_phase = "client_connection"
+    progress.apply_failure(DiagnosticFailure(
+        error.category,
+        error.sqlstate,
+        phase=safe_phase,
+        server_responded=server_responded,
+        url_diagnostics=error.url_diagnostics,
+    ))
 
-    with tempfile.TemporaryDirectory(prefix="lunidex-neon-diagnostic-") as temp_dir:
-        passfile = Path(temp_dir) / "pgpass"
-        write_passfile(config, passfile)
-        env = psql_environment(config, passfile, sslmode="verify-full")
 
-        tls = run_read_only_query(read_only_transaction(TLS_SELECT), "tls", env)
+def _run_diagnostic_queries(
+    progress: DiagnosticProgress,
+    execute_query: Callable[[str, str], dict[str, object]],
+) -> bool:
+    def execute(sql: str, phase: str) -> dict[str, object]:
+        progress.phase = phase
+        try:
+            query = sql if sql.lstrip().upper().startswith("BEGIN READ ONLY;") else read_only_transaction(sql)
+            return execute_query(query, phase)
+        except DiagnosticFailure as error:
+            _apply_stage_failure(progress, error, phase)
+            raise
+        except Exception:
+            error = DiagnosticFailure("unexpected", phase=phase)
+            _apply_stage_failure(progress, error, phase)
+            raise error from None
+
+    try:
+        tls = execute(TLS_SELECT, "backend_tls_observation")
         if set(tls) != {"tls_active"} or type(tls["tls_active"]) is not bool:
-            raise DiagnosticFailure("parsing")
-        if tls["tls_active"] is not True:
-            raise DiagnosticFailure("tls")
+            raise DiagnosticFailure("parsing", phase="backend_tls_observation", server_responded=True)
+        progress.client_tls_verified = True
+        progress.backend_tls = tls["tls_active"]
 
-        transaction = run_read_only_query(read_only_transaction(READ_ONLY_SELECT), "read_only", env)
-        if set(transaction) != {"transaction_read_only"} or transaction["transaction_read_only"] is not True:
-            raise DiagnosticFailure("unexpected")
+        transaction = execute(READ_ONLY_SELECT, "read_only_transaction")
+        if set(transaction) != {"transaction_read_only"} or type(transaction["transaction_read_only"]) is not bool:
+            raise DiagnosticFailure("parsing", phase="read_only_transaction", server_responded=True)
+        progress.transaction_read_only = transaction["transaction_read_only"]
+        if progress.transaction_read_only is not True:
+            raise DiagnosticFailure("unexpected", phase="read_only_transaction", server_responded=True)
 
-        minimal = run_read_only_query(read_only_transaction(MINIMAL_SELECT), "minimal", env)
-        if set(minimal) != {"minimal_query_ok"} or minimal["minimal_query_ok"] is not True:
-            raise DiagnosticFailure("unexpected")
+        minimal = execute(MINIMAL_SELECT, "minimal_query")
+        if set(minimal) != {"minimal_query_ok"} or type(minimal["minimal_query_ok"]) is not bool:
+            raise DiagnosticFailure("parsing", phase="minimal_query", server_responded=True)
+        progress.minimal_query_ok = minimal["minimal_query_ok"]
+        if progress.minimal_query_ok is not True:
+            raise DiagnosticFailure("unexpected", phase="minimal_query", server_responded=True)
 
-        contracts = run_contract_steps(
-            lambda sql, stage: run_read_only_query(sql, stage, env)
-        )
+        progress.contracts = run_contract_steps(execute)
+        failed_contracts = [
+            outcome for outcome in progress.contracts.values() if outcome.flags is None
+        ]
 
-        candidates_result = run_read_only_query(
-            read_only_transaction(REGISTRY_SELECT), "registry", env
-        )
+        progress.phase = "migration_registry"
+        candidates_result = execute(REGISTRY_SELECT, "migration_registry")
         candidates = validated_registry_candidates(candidates_result.get("candidates"))
-        registries: dict[str, dict[str, object]] = {}
         for registry, shape in candidates.items():
             compatible = shape["exists"] and shape["is_table"] and all(
                 shape[field] for field in ALLOWED_REGISTRIES[registry]
@@ -1341,28 +1492,84 @@ def run_diagnostic(raw_url: str) -> tuple[str, bool]:
                 "shape_ok": compatible,
             }
             if compatible:
-                count_result = run_read_only_query(
-                    read_only_transaction(HISTORY_SELECTS[registry]), "registry", env
-                )
+                count_result = execute(HISTORY_SELECTS[registry], "migration_registry")
                 if set(count_result) != {"registry", "row_count"} or count_result["registry"] != registry:
-                    raise DiagnosticFailure("parsing")
+                    raise DiagnosticFailure("parsing", phase="migration_registry", server_responded=True)
                 count = count_result["row_count"]
                 if type(count) is not int or count < 0:
-                    raise DiagnosticFailure("parsing")
+                    raise DiagnosticFailure("parsing", phase="migration_registry", server_responded=True)
                 result["row_count"] = count
-            registries[registry] = result
+            progress.registries[registry] = result
 
-    has_contract_errors = any(outcome.flags is None for outcome in contracts.values())
-    summary = render_report({
-        "url_parameters": parameters,
-        "pooler_endpoint": config.pooler_endpoint,
-        "tls_active": tls["tls_active"],
-        "transaction_read_only": transaction["transaction_read_only"],
-        "minimal_query_ok": minimal["minimal_query_ok"],
-        "contracts": contracts,
-        "registries": registries,
-    })
-    return summary, has_contract_errors
+        if failed_contracts:
+            first = failed_contracts[0]
+            progress.phase = first.failure_phase or "unexpected"
+            progress.failure_category = first.failure_category or "unexpected"
+            progress.sqlstate = first.failure_sqlstate
+            return True
+        progress.phase = "complete"
+        return False
+    except DiagnosticFailure as error:
+        _apply_stage_failure(progress, error, progress.phase)
+        return True
+    except Exception:
+        _apply_stage_failure(
+            progress,
+            DiagnosticFailure("unexpected", phase=progress.phase),
+            progress.phase,
+        )
+        return True
+
+
+def run_diagnostic(
+    raw_url: str,
+    *,
+    query_runner: Optional[Callable[[str, str], dict[str, object]]] = None,
+    on_url_validated: Optional[Callable[[DiagnosticProgress], None]] = None,
+) -> tuple[DiagnosticProgress, bool]:
+    """Return a safe partial report even when validation or a later query fails."""
+    progress = DiagnosticProgress()
+    try:
+        config, url_status = inspect_connection_url(raw_url)
+        progress.url = url_status
+    except DiagnosticFailure as error:
+        if error.url_diagnostics is not None:
+            progress.url = error.url_diagnostics
+        progress.apply_failure(error)
+        if on_url_validated is not None:
+            on_url_validated(progress)
+        return progress, True
+
+    if on_url_validated is not None:
+        on_url_validated(progress)
+    if progress.url.startup_options_present is True:
+        progress.apply_failure(DiagnosticFailure(
+            "startup_parameter", phase="url_validation", url_diagnostics=progress.url
+        ))
+        return progress, True
+
+    if query_runner is not None:
+        failed = _run_diagnostic_queries(progress, query_runner)
+        return progress, failed
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="lunidex-neon-diagnostic-") as temp_dir:
+            passfile = Path(temp_dir) / "pgpass"
+            write_passfile(config, passfile)
+            env = psql_environment(config, passfile, sslmode="verify-full")
+            failed = _run_diagnostic_queries(
+                progress,
+                lambda sql, phase: run_read_only_query(sql, phase, env),
+            )
+    except DiagnosticFailure as error:
+        _apply_stage_failure(progress, error, progress.phase)
+        failed = True
+    except Exception:
+        _apply_stage_failure(
+            progress, DiagnosticFailure("unexpected", phase=progress.phase), progress.phase
+        )
+        failed = True
+    return progress, failed
 
 
 def validate_preflight_target(raw_url: str, github_actions: Optional[str]) -> ConnectionConfig:
@@ -1446,7 +1653,7 @@ VALUES (1, 'synthetic-fixture-only', 1);
 def main() -> int:
     preflight = len(sys.argv) == 2 and sys.argv[1] == "--preflight"
     if len(sys.argv) > 2 or (len(sys.argv) == 2 and not preflight):
-        failure = DiagnosticFailure("parsing")
+        failure = DiagnosticFailure("parsing", phase="url_validation")
     else:
         try:
             if preflight:
@@ -1454,19 +1661,27 @@ def main() -> int:
                 run_preflight(test_url)
                 return 0
             raw_url = os.environ.get("NEON_DATABASE_URL", "")
-            summary, has_contract_errors = run_diagnostic(raw_url)
+            progress, has_errors = run_diagnostic(
+                raw_url,
+                on_url_validated=lambda current: print(render_url_preflight(current.url)),
+            )
+            summary = render_report(progress)
             print(summary, end="")
             summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
             if summary_path:
                 with open(summary_path, "a", encoding="utf-8") as output:
                     output.write(summary)
-            return 1 if has_contract_errors else 0
+            return 1 if has_errors else 0
         except DiagnosticFailure as error:
             failure = error
         except Exception:
-            failure = DiagnosticFailure("unexpected")
+            failure = DiagnosticFailure("unexpected", phase="unexpected")
 
-    safe = {"category": failure.category, "sqlstate": failure.sqlstate}
+    safe = {
+        "phase": failure.phase if failure.phase in DIAGNOSTIC_PHASES else "unexpected",
+        "category": failure.category if failure.category in ERROR_CATEGORIES else "unexpected",
+        "sqlstate": failure.sqlstate if failure.sqlstate and re.fullmatch(r"[0-9A-Z]{5}", failure.sqlstate) else None,
+    }
     print(json.dumps(safe, sort_keys=True), file=sys.stderr)
     return 1
 

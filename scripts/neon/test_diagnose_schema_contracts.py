@@ -2,6 +2,7 @@ import json
 import os
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import diagnose_schema_contracts as diagnostic
@@ -26,21 +27,35 @@ class ConnectionParsingTests(unittest.TestCase):
         self.assertIs(direct.pooler_endpoint, False)
         self.assertIs(pooler.pooler_endpoint, True)
 
-    def test_url_parameter_report_contains_only_fixed_flags(self):
-        report = diagnostic.url_parameter_report(DIRECT_URL)
-        rendered = json.dumps(report)
+    def test_url_diagnostics_are_booleans_and_never_contain_identifiers(self):
+        direct_config, direct = diagnostic.inspect_connection_url(DIRECT_URL)
+        pooler_config, pooler = diagnostic.inspect_connection_url(POOLER_URL)
+        rendered = json.dumps({"direct": direct.as_dict(), "pooler": pooler.as_dict()})
 
-        self.assertEqual(
-            report,
-            {
-                "url_parsed": True,
-                "startup_options_absent": True,
-                "tls_forced_by_client": True,
-            },
-        )
+        self.assertIs(direct.url_valid, True)
+        self.assertIs(direct.startup_options_present, False)
+        self.assertIs(direct.direct_endpoint, True)
+        self.assertIs(direct.pooler_endpoint, False)
+        self.assertIs(pooler.direct_endpoint, False)
+        self.assertIs(pooler.pooler_endpoint, True)
+        self.assertIs(direct_config.pooler_endpoint, False)
+        self.assertIs(pooler_config.pooler_endpoint, True)
         self.assertNotIn("fixture-user", rendered)
         self.assertNotIn("fixture-password", rendered)
         self.assertNotIn("ep-diagnostic", rendered)
+
+    def test_options_presence_is_reported_without_echoing_its_value(self):
+        url = DIRECT_URL + "&options=-c%20private_setting=1"
+
+        with self.assertRaises(diagnostic.DiagnosticFailure) as caught:
+            diagnostic.inspect_connection_url(url)
+
+        self.assertEqual(caught.exception.category, "startup_parameter")
+        self.assertEqual(caught.exception.phase, "url_validation")
+        self.assertIs(caught.exception.url_diagnostics.startup_options_present, True)
+        rendered = diagnostic.render_url_preflight(caught.exception.url_diagnostics)
+        self.assertNotIn("private_setting", rendered)
+        self.assertNotIn("fixture-password", rendered)
 
     def test_startup_options_are_rejected_without_echoing_url(self):
         url = DIRECT_URL + "&options=-c%20statement_timeout%3D0"
@@ -58,6 +73,8 @@ class ConnectionParsingTests(unittest.TestCase):
 
         self.assertEqual(caught.exception.category, "parsing")
         self.assertIsNone(caught.exception.sqlstate)
+        self.assertEqual(caught.exception.phase, "url_validation")
+        self.assertIs(caught.exception.url_diagnostics.url_valid, False)
 
 
 class PreflightGuardTests(unittest.TestCase):
@@ -282,33 +299,37 @@ class ReadOnlyQueryTests(unittest.TestCase):
             self.assertNotIn("SELECT name", query)
 
     def test_report_states_that_registry_counts_do_not_prove_applied_order(self):
-        report = diagnostic.render_report({
-            "url_parameters": {
-                "url_parsed": True,
-                "startup_options_absent": True,
-                "tls_forced_by_client": True,
-            },
-            "pooler_endpoint": False,
-            "tls_active": True,
-            "transaction_read_only": True,
-            "minimal_query_ok": True,
-            "contracts": {
-                name: diagnostic.ContractStageResult(
-                    flags={flag: False for flag in flags}
-                )
+        progress = diagnostic.DiagnosticProgress(
+            url=diagnostic.UrlDiagnostics(
+                url_valid=True,
+                startup_options_present=False,
+                pooler_endpoint=False,
+                direct_endpoint=True,
+            ),
+            client_tls_verified=True,
+            backend_tls=True,
+            transaction_read_only=True,
+            minimal_query_ok=True,
+            phase="complete",
+            contracts={
+                name: diagnostic.ContractStageResult(flags={flag: False for flag in flags})
                 for name, flags in diagnostic.CONTRACT_FLAG_ALLOWLIST.items()
             },
-            "registries": {
+            registries={
                 name: {"exists": False, "shape_ok": False}
                 for name in diagnostic.ALLOWED_REGISTRIES
             },
-        })
+        )
+        report = diagnostic.render_report(progress)
 
         self.assertIn("do not prove applied migration IDs or order on Neon", report)
         self.assertIn("or migration idempotence", report)
+        self.assertIn("Client TLS verified by sslmode=verify-full: yes", report)
+        self.assertIn("Backend TLS observed by pg_stat_ssl: yes", report)
 
     def test_libpq_environment_does_not_inherit_startup_options(self):
-        config = diagnostic.parse_connection_url(DIRECT_URL)
+        # The URL requests only `require`; the diagnostic still pins verify-full.
+        config = diagnostic.parse_connection_url(POOLER_URL)
         with patch.dict(os.environ, {"PG" + "OPTIONS": "-c default_transaction_read_only=off"}):
             env = diagnostic.psql_environment(config, Path("/tmp/pgpass-test"), sslmode="verify-full")
 
@@ -317,6 +338,282 @@ class ReadOnlyQueryTests(unittest.TestCase):
             {"PATH", "HOME", "PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSFILE", "PGSSLMODE", "PGSSLROOTCERT"},
         )
         self.assertEqual(env["PGSSLMODE"], "verify-full")
+
+
+class DiagnosticProgressTests(unittest.TestCase):
+    @staticmethod
+    def synthetic_runner(calls):
+        def execute(sql, phase):
+            calls.append(phase)
+            if not sql.startswith("BEGIN READ ONLY;") or not sql.rstrip().endswith("ROLLBACK;"):
+                raise AssertionError("diagnostic query did not use a bounded read-only transaction")
+            if phase == "backend_tls_observation":
+                return {"tls_active": False}
+            if phase == "read_only_transaction":
+                return {"transaction_read_only": True}
+            if phase == "minimal_query":
+                return {"minimal_query_ok": True}
+            if phase.startswith("contract_"):
+                migration = {
+                    "contract_0003": "migration_0003",
+                    "contract_0007": "migration_0007",
+                    "contract_0009": "migration_0009",
+                }[phase]
+                return {key: True for key in diagnostic.CONTRACT_FLAG_ALLOWLIST[migration]}
+            if phase == "migration_registry":
+                candidates = []
+                for registry, flags in diagnostic.ALLOWED_REGISTRIES.items():
+                    candidates.append({
+                        "registry": registry,
+                        "exists": False,
+                        "is_table": False,
+                        **{flag: False for flag in flags},
+                    })
+                return {"candidates": candidates}
+            raise AssertionError("unexpected synthetic diagnostic phase")
+
+        return execute
+
+    def test_backend_tls_false_is_reported_without_failing_client_tls(self):
+        calls = []
+        events = []
+        progress, failed = diagnostic.run_diagnostic(
+            DIRECT_URL,
+            query_runner=self.synthetic_runner(calls),
+            on_url_validated=lambda state: events.append(diagnostic.render_url_preflight(state.url)),
+        )
+
+        self.assertFalse(failed)
+        self.assertEqual(progress.client_tls_verified, True)
+        self.assertEqual(progress.backend_tls, False)
+        self.assertEqual(progress.failure_category, None)
+        self.assertEqual(progress.phase, "complete")
+        self.assertEqual(events[0], diagnostic.render_url_preflight(progress.url))
+        self.assertEqual(calls[0], "backend_tls_observation")
+        report = diagnostic.render_report(progress)
+        self.assertIn("Client TLS verified by sslmode=verify-full: yes", report)
+        self.assertIn("Backend TLS observed by pg_stat_ssl: no", report)
+        self.assertNotIn("fixture-user", report)
+        self.assertNotIn("fixture-password", report)
+        self.assertNotIn("ep-diagnostic", report)
+
+    def test_certificate_and_handshake_failures_have_safe_phase_and_category(self):
+        failures = (
+            'psql: error: connection to server at "private-host.neon.tech" (192.0.2.15), '
+            'port 5432 failed: SSL error: certificate verify failed\n',
+            'psql: error: SSL error: tlsv1 alert handshake failure\n',
+        )
+        for stderr in failures:
+            with self.subTest(stderr=stderr):
+                with patch.object(
+                    diagnostic.subprocess,
+                    "run",
+                    return_value=SimpleNamespace(returncode=2, stderr=stderr, stdout=""),
+                ):
+                    with self.assertRaises(diagnostic.DiagnosticFailure) as caught:
+                        diagnostic.run_read_only_query(
+                            "SELECT 1;", "backend_tls_observation", {}
+                        )
+                failure = caught.exception
+
+                def fail_query(_sql, _phase):
+                    raise failure
+
+                progress, failed = diagnostic.run_diagnostic(
+                    DIRECT_URL,
+                    query_runner=fail_query,
+                )
+                report = diagnostic.render_report(progress)
+                self.assertTrue(failed)
+                self.assertEqual(progress.phase, "client_tls_verification")
+                self.assertEqual(progress.failure_category, "tls")
+                self.assertFalse(progress.client_tls_verified)
+                self.assertNotIn("private-host.neon.tech", report)
+                self.assertNotIn("192.0.2.15", report)
+
+    def test_dns_refused_and_connect_timeout_use_client_connection_phase(self):
+        failures = (
+            (
+                'psql: error: could not translate host name "private-host.neon.tech" '
+                'to address: Name or service not known\n',
+                "connection",
+            ),
+            (
+                'psql: error: connection to server at "private-host.neon.tech" (192.0.2.15), '
+                'port 5432 failed: Connection refused\n',
+                "connection",
+            ),
+            (
+                'psql: error: connection to server at "private-host.neon.tech" (192.0.2.15), '
+                'port 5432 failed: timeout expired\n',
+                "timeout",
+            ),
+        )
+        for stderr, expected_category in failures:
+            with self.subTest(category=expected_category, stderr=stderr):
+                with patch.object(
+                    diagnostic.subprocess,
+                    "run",
+                    return_value=SimpleNamespace(returncode=2, stderr=stderr, stdout=""),
+                ):
+                    with self.assertRaises(diagnostic.DiagnosticFailure) as caught:
+                        diagnostic.run_read_only_query(
+                            "SELECT 1;", "backend_tls_observation", {}
+                        )
+                failure = caught.exception
+
+                def fail_query(_sql, _phase):
+                    raise failure
+
+                progress, failed = diagnostic.run_diagnostic(
+                    DIRECT_URL, query_runner=fail_query
+                )
+                report = diagnostic.render_report(progress)
+                self.assertTrue(failed)
+                self.assertEqual(progress.phase, "client_connection")
+                self.assertEqual(progress.failure_category, expected_category)
+                self.assertIsNone(progress.client_tls_verified)
+                self.assertNotIn("private-host.neon.tech", report)
+                self.assertNotIn("192.0.2.15", report)
+
+    def test_startup_parameter_and_auth_responses_use_client_connection_phase(self):
+        failures = (
+            (
+                'psql: error: unsupported startup parameter: "private_setting_name"\n',
+                "startup_parameter",
+                None,
+                "private_setting_name",
+            ),
+            ("FATAL: 08P01\n", "startup_parameter", "08P01", None),
+            (
+                'FATAL: password authentication failed for user "private-role-name"\n',
+                "auth",
+                None,
+                "private-role-name",
+            ),
+            ("FATAL: 28P01\n", "auth", "28P01", None),
+        )
+        for stderr, expected_category, expected_state, private_value in failures:
+            with self.subTest(category=expected_category, sqlstate=expected_state):
+                with patch.object(
+                    diagnostic.subprocess,
+                    "run",
+                    return_value=SimpleNamespace(returncode=2, stderr=stderr, stdout=""),
+                ):
+                    with self.assertRaises(diagnostic.DiagnosticFailure) as caught:
+                        diagnostic.run_read_only_query(
+                            "SELECT 1;", "backend_tls_observation", {}
+                        )
+                failure = caught.exception
+
+                def fail_query(_sql, _phase):
+                    raise failure
+
+                progress, failed = diagnostic.run_diagnostic(
+                    DIRECT_URL, query_runner=fail_query
+                )
+                report = diagnostic.render_report(progress)
+                self.assertTrue(failed)
+                self.assertEqual(progress.phase, "client_connection")
+                self.assertEqual(progress.failure_category, expected_category)
+                self.assertEqual(progress.sqlstate, expected_state)
+                self.assertTrue(progress.client_tls_verified)
+                self.assertIn(f"Phase: client_connection", report)
+                self.assertIn(f"category={expected_category}", report)
+                if expected_state:
+                    self.assertIn(f"SQLSTATE={expected_state}", report)
+                if private_value:
+                    self.assertNotIn(private_value, report)
+
+    def test_sql_permission_and_timeout_failures_keep_the_query_category(self):
+        for category, state in (("sql", "42601"), ("permissions", "42501"), ("timeout", "57014")):
+            with self.subTest(category=category):
+                calls = []
+
+                def execute(sql, phase):
+                    if phase == "backend_tls_observation":
+                        calls.append(phase)
+                        return {"tls_active": True}
+                    if phase == "read_only_transaction":
+                        calls.append(phase)
+                        raise diagnostic.DiagnosticFailure(
+                            category, state, phase=phase, server_responded=True
+                        )
+                    raise AssertionError("later diagnostic phases must not run after a required check fails")
+
+                progress, failed = diagnostic.run_diagnostic(DIRECT_URL, query_runner=execute)
+                report = diagnostic.render_report(progress)
+                self.assertTrue(failed)
+                self.assertEqual(progress.phase, "read_only_transaction")
+                self.assertEqual(progress.failure_category, category)
+                self.assertEqual(progress.sqlstate, state)
+                self.assertTrue(progress.client_tls_verified)
+                self.assertIn(f"category={category}; SQLSTATE={state}", report)
+
+    def test_server_query_errors_during_backend_tls_observation_keep_that_phase(self):
+        for category, state in (("sql", "42601"), ("permissions", "42501"), ("timeout", "57014")):
+            with self.subTest(category=category):
+                progress, failed = diagnostic.run_diagnostic(
+                    DIRECT_URL,
+                    query_runner=lambda _sql, phase: (_ for _ in ()).throw(
+                        diagnostic.DiagnosticFailure(
+                            category, state, phase=phase, server_responded=True
+                        )
+                    ),
+                )
+                report = diagnostic.render_report(progress)
+                self.assertTrue(failed)
+                self.assertEqual(progress.phase, "backend_tls_observation")
+                self.assertEqual(progress.failure_category, category)
+                self.assertEqual(progress.sqlstate, state)
+                self.assertTrue(progress.client_tls_verified)
+                self.assertIn(f"Phase: backend_tls_observation", report)
+                self.assertIn(f"category={category}; SQLSTATE={state}", report)
+
+    def test_connection_failure_returns_partial_safe_url_report_before_connecting(self):
+        events = []
+
+        def execute(_sql, phase):
+            events.append(("connect", phase))
+            raise diagnostic.DiagnosticFailure("connection", phase=phase)
+
+        progress, failed = diagnostic.run_diagnostic(
+            POOLER_URL,
+            query_runner=execute,
+            on_url_validated=lambda state: events.append(("url", state.url.as_dict())),
+        )
+        report = diagnostic.render_report(progress)
+
+        self.assertTrue(failed)
+        self.assertEqual(events[0][0], "url")
+        self.assertEqual(events[1], ("connect", "backend_tls_observation"))
+        self.assertEqual(progress.phase, "client_connection")
+        self.assertEqual(progress.failure_category, "connection")
+        self.assertIs(progress.url.pooler_endpoint, True)
+        self.assertIs(progress.url.direct_endpoint, False)
+        self.assertIn("Client TLS verified by sslmode=verify-full: not established", report)
+        self.assertNotIn("fixture-user", report)
+        self.assertNotIn("fixture-password", report)
+        self.assertNotIn("ep-diagnostic", report)
+
+    def test_startup_options_are_reported_before_any_connection(self):
+        url = DIRECT_URL + "&options=-c%20private_parameter=secret-value"
+        calls = []
+        progress, failed = diagnostic.run_diagnostic(
+            url,
+            query_runner=lambda _sql, _phase: calls.append("connected"),
+            on_url_validated=lambda state: calls.append(state.url.as_dict()),
+        )
+        report = diagnostic.render_report(progress)
+
+        self.assertTrue(failed)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0]["url_valid"])
+        self.assertTrue(calls[0]["startup_options_present"])
+        self.assertEqual(progress.phase, "url_validation")
+        self.assertEqual(progress.failure_category, "startup_parameter")
+        self.assertNotIn("private_parameter", report)
+        self.assertNotIn("secret-value", report)
 
 
 class WorkflowSafetyTests(unittest.TestCase):
