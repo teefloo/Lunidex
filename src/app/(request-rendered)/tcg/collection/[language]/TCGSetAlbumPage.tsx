@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTCGDemoOwnership } from '@/hooks/useTCGDemoOwnership';
 import { getCollectionSetAlbum } from '@/lib/api/tcg';
 import type { TCGSetAlbumData } from '@/types/tcg';
@@ -23,6 +23,8 @@ import { TCGCollectionLanguageDialog } from '@/components/tcg/TCGCollectionLangu
 import { encodeTCGCollectionKey, getTCGCollectionCardOwnerships } from '@/lib/tcg-collections';
 import { normalizeTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 import { usePrimeDexStore } from '@/store/primedex';
+import { getPendingTCGDemoTransfer, type TCGDemoTransferSnapshot } from '@/lib/tcg-demo-transfer';
+import { TCGDemoTransferReview } from '@/components/tcg/TCGDemoTransferReview';
 
 interface TCGSetAlbumPageProps {
   setId: string;
@@ -51,16 +53,33 @@ export function TCGSetAlbumPage({
   const localeHref = useLocaleHref();
   const { loading: authLoading, user } = useAuth();
   const syncStatus = useSyncAccessStatus();
+  const [syncReadyUserId, setSyncReadyUserId] = useState<string | null>(null);
+  const previousUserIdRef = useRef(user?.id ?? null);
+  useEffect(() => {
+    const currentUserId = user?.id ?? null;
+    if (previousUserIdRef.current !== currentUserId) {
+      previousUserIdRef.current = currentUserId;
+      setSyncReadyUserId(null);
+      return;
+    }
+    setSyncReadyUserId(syncStatus === 'ready' ? currentUserId : null);
+  }, [syncStatus, user?.id]);
   const resolvedLang: TCGCardLanguage = normalizeTCGCardLanguage(language, 'en') ?? 'en';
   const transferCollectionCards = usePrimeDexStore((state) => state.transferTCGCollectionCards);
   const setBrowseLanguage = usePrimeDexStore((state) => state.setTCGBrowseLanguage);
   const collectionCards = usePrimeDexStore((state) => state.tcgCollectionCards);
   const resolvedCollectionKey = collectionKey ?? encodeTCGCollectionKey(resolvedLang, setId) ?? undefined;
+  const [pendingTransfer, setPendingTransfer] = useState<TCGDemoTransferSnapshot | null>(null);
+  useEffect(() => {
+    if (!mounted || !resolvedCollectionKey) return;
+    // Read sessionStorage only after mount to keep server and hydration output aligned.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPendingTransfer(getPendingTCGDemoTransfer(resolvedCollectionKey));
+  }, [mounted, resolvedCollectionKey, user?.id]);
   // Public album data and its temporary checklist do not depend on the
   // session endpoint resolving. A known account still takes the sync gate.
   const isDemo = !user;
   const demoOwnership = useTCGDemoOwnership(isDemo ? resolvedCollectionKey ?? `${resolvedLang}:${setId}` : null);
-  const [demoInteracted, setDemoInteracted] = useState(false);
   const startParams = new URLSearchParams({ tcgLang: resolvedLang });
   if (source !== undefined) startParams.set('source', source);
   if (campaign !== undefined) startParams.set('campaign', campaign);
@@ -169,7 +188,14 @@ export function TCGSetAlbumPage({
         ) : albumQuery.data ? (
           <>
             <TCGDataLangBanner resolvedLang={resolvedLang} dataLanguage={albumQuery.data.dataLanguage} onTryEnglish={tryEnglish} />
-            {!isDemo && demoInteracted && <p role="status" className="mb-4 rounded-sm border border-primary/20 bg-primary/5 p-4 text-sm leading-6">{t('tcg.demo.account_transition')}</p>}
+            {!isDemo && user && syncStatus === 'ready' && syncReadyUserId === user.id && resolvedCollectionKey && pendingTransfer && pendingTransfer.collectionKey === resolvedCollectionKey && (
+              <TCGDemoTransferReview
+                snapshot={pendingTransfer}
+                setName={albumQuery.data.set.name}
+                cards={albumQuery.data.cards}
+                currentCollectionKey={resolvedCollectionKey ?? ''}
+              />
+            )}
             <TCGAlbumPage
               key={`${isDemo ? 'demo' : user?.id}:${resolvedCollectionKey}`}
               set={albumQuery.data.set}
@@ -180,7 +206,6 @@ export function TCGSetAlbumPage({
               returnQuery={returnQuery}
               startQuery={startQuery}
               demoOwnership={demoOwnership}
-              onDemoInteraction={() => setDemoInteracted(true)}
               headerAction={(
                 <TCGCollectionLanguageDialog
                   currentLanguage={resolvedLang}
