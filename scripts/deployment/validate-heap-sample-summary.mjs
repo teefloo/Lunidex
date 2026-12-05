@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 
 export const HEAP_SAMPLE_SUMMARY_PREFIX = 'LUNIDEX_HEAP_SAMPLE_SUMMARY_';
+export const HEAP_SAMPLE_MEMORY_PREFIX = 'LUNIDEX_HEAP_SAMPLE_MEMORY_';
 export const HEAP_MEMORY_POINT_PREFIX = 'LUNIDEX_HEAP_MEMORY_POINT_';
 const MAX_INPUT_LENGTH = 16_384;
 const MAX_MEMORY_POINT_LINE_LENGTH = 512;
@@ -172,6 +173,32 @@ export function normalizeHeapSampleSummaryLine(line, expectedRunId) {
   return `${expectedPrefix}${JSON.stringify(normalized)}`;
 }
 
+/** Extract only six numeric heap counters, discarding allocation frames and stacks. */
+export function normalizeHeapSampleMemoryLine(line, expectedRunId) {
+  if (typeof expectedRunId !== 'string' || !/^\d+-\d+$/.test(expectedRunId)) return null;
+  const expectedPrefix = `${HEAP_SAMPLE_SUMMARY_PREFIX}${expectedRunId}=`;
+  if (typeof line !== 'string' || line.length > MAX_INPUT_LENGTH || !line.startsWith(expectedPrefix)) return null;
+
+  let parsed;
+  try {
+    parsed = JSON.parse(line.slice(expectedPrefix.length));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+    || !parsed.memory || typeof parsed.memory !== 'object' || Array.isArray(parsed.memory)
+    || !hasOnlyKeys(parsed.memory, MEMORY_KEYS)) {
+    return null;
+  }
+
+  const memory = {};
+  for (const key of MEMORY_KEYS) {
+    if (!Number.isSafeInteger(parsed.memory[key]) || parsed.memory[key] < 0) return null;
+    memory[key] = parsed.memory[key];
+  }
+  return `${HEAP_SAMPLE_MEMORY_PREFIX}${expectedRunId}=${JSON.stringify(memory)}`;
+}
+
 /** Validate one compact point containing only the exact run ID and six memory counters. */
 export function normalizeHeapMemoryPointLine(line, expectedRunId) {
   if (typeof expectedRunId !== 'string' || !/^\d+-\d+$/.test(expectedRunId)) return null;
@@ -244,7 +271,8 @@ export function aggregateHeapMemoryPointLines(text, expectedRunId) {
 
 async function runCli() {
   const memorySeriesMode = process.argv[2] === '--memory-series';
-  const expectedRunId = process.argv[memorySeriesMode ? 3 : 2] ?? '';
+  const memoryOnlyMode = process.argv[2] === '--memory-only';
+  const expectedRunId = process.argv[memorySeriesMode || memoryOnlyMode ? 3 : 2] ?? '';
   const maxInputLength = memorySeriesMode ? MAX_MEMORY_POINT_BATCH_LENGTH : MAX_INPUT_LENGTH;
   let input = '';
   let oversized = false;
@@ -260,7 +288,9 @@ async function runCli() {
     ? null
     : memorySeriesMode
       ? aggregateHeapMemoryPointLines(input, expectedRunId)
-      : normalizeHeapSampleSummaryLine(input.trimEnd(), expectedRunId);
+      : memoryOnlyMode
+        ? normalizeHeapSampleMemoryLine(input.trimEnd(), expectedRunId)
+        : normalizeHeapSampleSummaryLine(input.trimEnd(), expectedRunId);
   if (!safeOutput) {
     process.stderr.write(memorySeriesMode
       ? 'No valid bounded heap memory series was returned.\n'

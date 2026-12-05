@@ -23,6 +23,25 @@ on:
         required: false
         default: ''
         type: string
+      comparison_phase:
+        description: Mark this manual inspection as the T0 baseline or a T+24/T+48 comparison
+        required: true
+        default: t0
+        type: choice
+        options:
+          - t0
+          - t24
+          - t48
+      baseline_t0_run_id:
+        description: T0 workflow run ID used to retrieve the sanitized baseline snapshot
+        required: false
+        default: ''
+        type: string
+      baseline_t24_run_id:
+        description: T+24 workflow run ID used by T+48 to include the middle snapshot
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -68,6 +87,10 @@ jobs:
       cgroup_oom: ${{ steps.diagnostics.outputs.app_cgroup_memory_event_oom }}
       cgroup_oom_kill: ${{ steps.diagnostics.outputs.app_cgroup_memory_event_oom_kill }}
       cgroup_oom_group_kill: ${{ steps.diagnostics.outputs.app_cgroup_memory_event_oom_group_kill }}
+      container_id: ${{ steps.diagnostics.outputs.audit_container_id }}
+      cgroup_identity_path: ${{ steps.diagnostics.outputs.audit_cgroup_identity_path }}
+      cgroup_identity_inode: ${{ steps.diagnostics.outputs.audit_cgroup_identity_inode }}
+      diagnostic_metrics: ${{ steps.diagnostics.outputs.audit_diagnostic_metrics }}
       node_rss_kib: ${{ steps.diagnostics.outputs.app_host_runtime_1_vmrss_kib }}
       node_cpu_pct: ${{ steps.diagnostics.outputs.app_host_runtime_1_cpu_pct }}
       caddy_access_logs_available: ${{ steps.diagnostics.outputs.caddy_access_logs_available }}
@@ -144,21 +167,6 @@ jobs:
           ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
           host_output="$(ssh "${ssh_args[@]}" "$target" 'bash -s' <<'REMOTE'
           set -Eeuo pipefail
-          printf '%s\n' '--- Host load and uptime ---'
-          uptime
-          printf '%s\n' '--- Host CPU capacity ---'
-          nproc
-          printf '%s\n' '--- Top host processes (PID, CPU %, RSS KiB, command name only) ---'
-          ps -eo pid,pcpu,rss,comm --sort=-pcpu | head -n 8 || true
-          printf '%s\n' '--- RAM ---'
-          free -h
-          printf '%s\n' '--- Swap ---'
-          swapon --show || true
-          printf '%s\n' '--- Containers (no environment values) ---'
-          docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
-          docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}'
-          printf '%s\n' '--- Production container lifecycle (no environment values) ---'
-          docker inspect --format 'status={{.State.Status}} restarts={{.RestartCount}} restart_policy={{.HostConfig.RestartPolicy.Name}} nano_cpus={{.HostConfig.NanoCpus}} cpu_period={{.HostConfig.CpuPeriod}} oom_killed={{.State.OOMKilled}} exit_code={{.State.ExitCode}} started_at={{.State.StartedAt}} finished_at={{.State.FinishedAt}} error={{.State.Error}}' lunidex-production-app
           printf 'audit_container_status=%s\n' "$(docker inspect --format '{{.State.Status}}' lunidex-production-app)"
           printf 'audit_container_health=%s\n' "$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}unavailable{{end}}' lunidex-production-app)"
           printf 'audit_container_started_at=%s\n' "$(docker inspect --format '{{.State.StartedAt}}' lunidex-production-app)"
@@ -169,23 +177,9 @@ jobs:
           printf 'audit_host_ram_available_bytes=%s\n' "$host_ram_available_bytes"
           root_fs_free_bytes="$(df -Pk / | awk 'NR == 2 { printf "%.0f", $4 * 1024 }')"
           printf 'audit_root_fs_free_bytes=%s\n' "$root_fs_free_bytes"
-          printf '%s\n' '--- Recent production healthcheck results ---'
-          docker inspect --format '{{range .State.Health.Log}}{{printf "%s exit=%d output=%q\n" .Start .ExitCode .Output}}{{end}}' lunidex-production-app 2>/dev/null | tail -n 10 || true
-          printf '%s\n' '--- Production container events (last 6 hours) ---'
-          docker events \
-            --since 6h \
-            --until "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --filter type=container \
-            --filter container=lunidex-production-app \
-            --format '{{.Time}} {{.Action}} name={{index .Actor.Attributes "name"}} exitCode={{index .Actor.Attributes "exitCode"}} signal={{index .Actor.Attributes "signal"}}' \
-            | grep -E '(^| )(start|stop|die|oom|kill|restart|health_status:)' \
-            | tail -n 40 || true
-          printf '%s\n' '--- Production log signatures (raw log lines suppressed) ---'
           if production_logs="$(docker logs --since 6h --tail 2000 lunidex-production-app 2>&1)"; then
-            printf '%s\n' 'log_capture_available=true'
             printf '%s\n' 'audit_log_capture_available=true'
           else
-            printf '%s\n' 'log_capture_available=false'
             printf '%s\n' 'audit_log_capture_available=false'
           fi
           classify_log_signature() {
@@ -197,27 +191,37 @@ jobs:
           }
           classify_log_signature audit_v8_heap_oom 'JavaScript heap out of memory|Ineffective mark-compacts near heap limit|Reached heap limit|Allocation failed - JavaScript heap out of memory'
           classify_log_signature audit_node_fatal 'FATAL ERROR:|Fatal process out of memory|node::Abort\('
-          classify_log_signature assertion_or_abort 'Assertion failed|AssertionError|SIGABRT|Aborted \(core dumped\)|abort\(\) called|Check failed:'
-          classify_log_signature uncaught_or_unhandled 'uncaughtException|uncaught exception|unhandledRejection|unhandled promise rejection|UnhandledPromiseRejection|ERR_UNHANDLED_REJECTION'
           unset production_logs
-          printf '%s\n' '--- Scheduled timers ---'
-          systemctl list-timers --all --no-pager | grep -E 'lunidex|NEXT|LEFT' || true
-          for timer in \
-            lunidex-cron@metrics-retention.timer \
-            lunidex-cron@tcg-sealed-sync.timer \
-            lunidex-production-cron@metrics-retention.timer \
-            lunidex-production-cron@tcg-sealed-sync.timer; do
-            printf '%s: enabled=' "$timer"
-            systemctl is-enabled "$timer" 2>/dev/null || true
-            printf '%s: active=' "$timer"
-            systemctl is-active "$timer" 2>/dev/null || true
-          done
           REMOTE
           )"
-          printf '%s\n' "$host_output"
           while IFS='=' read -r name value; do
             case "$name" in
-              audit_container_status|audit_container_health|audit_container_started_at|audit_restart_count|audit_container_oom_killed|audit_log_capture_available|audit_v8_heap_oom|audit_node_fatal|audit_docker_cpu_pct|audit_host_ram_available_bytes|audit_root_fs_free_bytes)
+              audit_container_status)
+                [[ "$value" =~ ^(created|restarting|running|paused|exited|dead|removing)$ ]] || continue
+                printf '%s=%s\n' "$name" "$value" >> "$GITHUB_OUTPUT"
+                ;;
+              audit_container_health)
+                [[ "$value" =~ ^(starting|healthy|unhealthy|unavailable)$ ]] || continue
+                printf '%s=%s\n' "$name" "$value" >> "$GITHUB_OUTPUT"
+                ;;
+              audit_container_started_at)
+                [[ "$value" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$ ]] || continue
+                printf '%s=%s\n' "$name" "$value" >> "$GITHUB_OUTPUT"
+                ;;
+              audit_restart_count)
+                [[ "$value" =~ ^[0-9]{1,12}$ ]] || continue
+                printf '%s=%s\n' "$name" "$value" >> "$GITHUB_OUTPUT"
+                ;;
+              audit_container_oom_killed|audit_log_capture_available|audit_v8_heap_oom|audit_node_fatal)
+                [[ "$value" =~ ^(true|false)$ ]] || continue
+                printf '%s=%s\n' "$name" "$value" >> "$GITHUB_OUTPUT"
+                ;;
+              audit_docker_cpu_pct)
+                [[ "$value" =~ ^[0-9]{1,6}(\.[0-9]{1,3})?$ ]] || continue
+                printf '%s=%s\n' "$name" "$value" >> "$GITHUB_OUTPUT"
+                ;;
+              audit_host_ram_available_bytes|audit_root_fs_free_bytes)
+                [[ "$value" =~ ^[0-9]{1,20}$ ]] || continue
                 printf '%s=%s\n' "$name" "$value" >> "$GITHUB_OUTPUT"
                 ;;
             esac
@@ -230,6 +234,7 @@ jobs:
         env:
           EXPECTED_HEAP_SAMPLE_RUN_ID: ${{ inputs.expected_heap_sample_run_id }}
           AUDIT_UTC_DATE: ${{ steps.slot.outputs.audit_utc_date }}
+          COMPARISON_PHASE: ${{ inputs.comparison_phase }}
         run: |
           set -Eeuo pipefail
           printf 'Audit UTC date: %s\n' "$AUDIT_UTC_DATE"
@@ -242,14 +247,21 @@ jobs:
           ssh_args=(-i "$HOME/.ssh/ovh_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes)
           remote_command="EXPECTED_HEAP_SAMPLE_RUN_ID='$EXPECTED_HEAP_SAMPLE_RUN_ID' python3 -"
           diagnostics_output="$(ssh "${ssh_args[@]}" "$target" "$remote_command" < scripts/deployment/audit_ovh_container_diagnostics.py)"
-          printf '%s\n' "$diagnostics_output"
-          while IFS='=' read -r name value; do
-            case "$name" in
-              app_cgroup_memory_current_bytes|app_cgroup_memory_peak_bytes|app_cgroup_memory_stat_anon_bytes|app_cgroup_memory_stat_file_bytes|app_cgroup_memory_stat_inactive_file_bytes|app_cgroup_memory_stat_slab_bytes|app_cgroup_memory_stat_kernel_bytes|app_cgroup_memory_event_max|app_cgroup_memory_event_oom|app_cgroup_memory_event_oom_kill|app_cgroup_memory_event_oom_group_kill|app_host_runtime_1_vmrss_kib|app_host_runtime_1_cpu_pct|caddy_access_logs_available)
-                printf '%s=%s\n' "$name" "$value" >> "$GITHUB_OUTPUT"
-                ;;
-            esac
-          done <<< "$diagnostics_output"
+          diagnostic_metrics="$(python3 scripts/deployment/ovh_audit_snapshots.py sanitize <<< "$diagnostics_output")"
+          unset diagnostics_output
+          safe_diagnostic_lines="$(python3 scripts/deployment/ovh_audit_snapshots.py format <<< "$diagnostic_metrics")"
+          printf '%s\n' "$safe_diagnostic_lines"
+          audit_container_id="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["app_container_id"])' <<< "$diagnostic_metrics")"
+          audit_cgroup_identity_path="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["app_cgroup_identity_path"])' <<< "$diagnostic_metrics")"
+          audit_cgroup_identity_inode="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["app_cgroup_identity_inode"])' <<< "$diagnostic_metrics")"
+          printf 'audit_container_id=%s\n' "$audit_container_id" >> "$GITHUB_OUTPUT"
+          printf 'audit_cgroup_identity_path=%s\n' "$audit_cgroup_identity_path" >> "$GITHUB_OUTPUT"
+          printf 'audit_cgroup_identity_inode=%s\n' "$audit_cgroup_identity_inode" >> "$GITHUB_OUTPUT"
+          printf 'audit_diagnostic_metrics=%s\n' "$diagnostic_metrics" >> "$GITHUB_OUTPUT"
+          python3 scripts/deployment/ovh_audit_snapshots.py emit \
+            --run-id "$GITHUB_RUN_ID" \
+            --phase "$COMPARISON_PHASE" \
+            --captured-at "$audit_memory_captured_at" <<< "$diagnostic_metrics"
           printf 'audit_memory_captured_at=%s\n' "$audit_memory_captured_at" >> "$GITHUB_OUTPUT"
 
       - name: Probe essential production HTTPS routes
@@ -260,7 +272,7 @@ jobs:
           AUDIT_UTC_DATE: ${{ steps.slot.outputs.audit_utc_date }}
         run: bash scripts/deployment/probe_ovh_https.sh
 
-      - name: Retrieve one matching sanitized heap sample
+      - name: Retrieve one matching allowlisted heap memory sample
         if: inputs.expected_heap_sample_run_id != '' && steps.slot.outputs.audit_date_valid == 'true'
         continue-on-error: true
         shell: bash
@@ -282,7 +294,27 @@ jobs:
           set -Eeuo pipefail
           [[ "${EXPECTED_SUMMARY_PREFIX:-}" =~ ^LUNIDEX_HEAP_SAMPLE_SUMMARY_[0-9]+-[0-9]+=$ ]]
           summary="$(docker logs --since 24h --tail 10000 lunidex-production-app 2>/dev/null \
-            | awk -v prefix="$EXPECTED_SUMMARY_PREFIX" 'length($0) <= 16384 && index($0, prefix) == 1 { line = $0 } END { if (line != "") print line }' \
+            | python3 -c '
+          import json, sys
+          prefix = "LUNIDEX_HEAP_SAMPLE_SUMMARY_" + sys.argv[1]
+          keys = ("rss", "heapTotal", "heapUsed", "external", "arrayBuffers", "heapLimit")
+          latest = None
+          for line in sys.stdin:
+              if len(line) > 16384 or not line.startswith(prefix):
+                  continue
+              try:
+                  payload = json.loads(line[len(prefix):])
+              except (ValueError, TypeError):
+                  continue
+              memory = payload.get("memory") if isinstance(payload, dict) else None
+              if not isinstance(memory, dict) or set(memory) != set(keys):
+                  continue
+              if any(type(memory[key]) is not int or memory[key] < 0 or memory[key] > 9007199254740991 for key in keys):
+                  continue
+              latest = prefix + json.dumps({"memory": {key: memory[key] for key in keys}}, separators=(",", ":"))
+          if latest is not None:
+              print(latest)
+          ' "${EXPECTED_SUMMARY_PREFIX#LUNIDEX_HEAP_SAMPLE_SUMMARY_}" \
             || true)"
           [[ -n "$summary" ]] || {
             echo 'No bounded heap sample summary matched the requested run ID.' >&2
@@ -291,7 +323,7 @@ jobs:
           printf '%s\n' "$summary"
           REMOTE
           )"
-          printf '%s\n' "$safe_summary" | node scripts/deployment/validate-heap-sample-summary.mjs "$EXPECTED_HEAP_SAMPLE_RUN_ID"
+          printf '%s\n' "$safe_summary" | node scripts/deployment/validate-heap-sample-summary.mjs --memory-only "$EXPECTED_HEAP_SAMPLE_RUN_ID"
 
       - name: Retrieve restart-safe memory points for the exact diagnostic run
         if: inputs.expected_heap_sample_run_id != '' && steps.slot.outputs.audit_date_valid == 'true'
@@ -314,7 +346,20 @@ jobs:
           set -Eeuo pipefail
           [[ "${EXPECTED_MEMORY_POINT_PREFIX:-}" =~ ^LUNIDEX_HEAP_MEMORY_POINT_[0-9]+-[0-9]+=$ ]]
           docker logs --since 24h --tail 50000 lunidex-production-app 2>/dev/null \
-            | awk -v prefix="$EXPECTED_MEMORY_POINT_PREFIX" 'length($0) <= 512 && index($0, prefix) == 1 { print }' \
+            | python3 -c '
+          import json, re, sys
+          prefix = "LUNIDEX_HEAP_MEMORY_POINT_" + sys.argv[1]
+          for line in sys.stdin:
+              if len(line) > 512 or not line.startswith(prefix):
+                  continue
+              match = re.fullmatch(r"\[([0-9]+),([0-9]+),([0-9]+),([0-9]+),([0-9]+),([0-9]+),([0-9]+)\]\s*", line[len(prefix):])
+              if match is None:
+                  continue
+              values = [int(value) for value in match.groups()]
+              if any(value > 9007199254740991 for value in values):
+                  continue
+              print(prefix + json.dumps(values, separators=(",", ":")))
+          ' "${EXPECTED_MEMORY_POINT_PREFIX#LUNIDEX_HEAP_MEMORY_POINT_}" \
             || true
           REMOTE
           )"
@@ -333,13 +378,95 @@ jobs:
     needs: [inspect]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     outputs:
       audit_verdict: ${{ steps.render.outputs.audit_verdict }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Report audit status and T+1 comparison
+      - name: Retrieve T0 and optional T+24 snapshots from prior audit run logs
+        id: snapshots
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_API_URL: ${{ github.api_url }}
+          GH_REPOSITORY: ${{ github.repository }}
+          COMPARISON_PHASE: ${{ inputs.comparison_phase }}
+          BASELINE_T0_RUN_ID: ${{ inputs.baseline_t0_run_id }}
+          BASELINE_T24_RUN_ID: ${{ inputs.baseline_t24_run_id }}
+        run: |
+          set -Eeuo pipefail
+          snapshot_error=''
+          snapshot_t0=''
+          snapshot_t24=''
+          [[ "$GH_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || snapshot_error='invalid_repository_context'
+          fetch_snapshot() {
+            local run_id="$1" phase="$2" archive metadata snapshot
+            [[ "$run_id" =~ ^[0-9]{1,20}$ ]] || return 78
+            archive="$RUNNER_TEMP/ovh-audit-${phase}-${run_id}.zip"
+            metadata="$RUNNER_TEMP/ovh-audit-${phase}-${run_id}.json"
+            if ! curl --fail --silent --show-error --location --max-time 60 --max-filesize 1048576 \
+              -H 'Accept: application/vnd.github+json' \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              "$GH_API_URL/repos/$GH_REPOSITORY/actions/runs/$run_id" \
+              --output "$metadata"; then
+              rm -f "$metadata" "$archive"
+              return 1
+            fi
+            if ! python3 scripts/deployment/ovh_audit_snapshots.py validate-run \
+              --run-id "$run_id" --metadata "$metadata" >/dev/null; then
+              rm -f "$metadata" "$archive"
+              return 1
+            fi
+            rm -f "$metadata"
+            if ! curl --fail --silent --show-error --location --max-time 60 --max-filesize 67108864 \
+              -H 'Accept: application/vnd.github+json' \
+              -H "Authorization: Bearer $GITHUB_TOKEN" \
+              "$GH_API_URL/repos/$GH_REPOSITORY/actions/runs/$run_id/logs" \
+              --output "$archive"; then
+              rm -f "$archive"
+              return 1
+            fi
+            if ! snapshot="$(python3 scripts/deployment/ovh_audit_snapshots.py extract \
+              --run-id "$run_id" --phase "$phase" --archive "$archive")"; then
+              rm -f "$archive"
+              return 1
+            fi
+            rm -f "$archive"
+            printf '%s' "$snapshot"
+          }
+          if [[ "$COMPARISON_PHASE" == 't24' || "$COMPARISON_PHASE" == 't48' ]]; then
+            if [[ "$snapshot_error" != '' ]]; then
+              :
+            elif [[ ! "$BASELINE_T0_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
+              snapshot_error='t0_run_id_missing_or_invalid'
+            elif ! snapshot_t0="$(fetch_snapshot "$BASELINE_T0_RUN_ID" t0)"; then
+              snapshot_error='t0_snapshot_unavailable_or_invalid'
+            fi
+          fi
+          if [[ "$COMPARISON_PHASE" == 't48' && "$snapshot_error" == '' ]]; then
+            if [[ ! "$BASELINE_T24_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
+              snapshot_error='t24_run_id_missing_or_invalid'
+            elif ! snapshot_t24="$(fetch_snapshot "$BASELINE_T24_RUN_ID" t24)"; then
+              snapshot_error='t24_snapshot_unavailable_or_invalid'
+            fi
+          fi
+          comparison_snapshots="$(python3 -c '
+          import json, sys
+          def parse(value):
+              if not value:
+                  return None
+              try:
+                  return json.loads(value)
+              except json.JSONDecodeError:
+                  return None
+          print(json.dumps({"t0": parse(sys.argv[1]), "t24": parse(sys.argv[2])}, separators=(",", ":"), sort_keys=True))
+          ' "$snapshot_t0" "$snapshot_t24")"
+          printf 'comparison_snapshots=%s\n' "$comparison_snapshots" >> "$GITHUB_OUTPUT"
+          printf 'comparison_snapshot_error=%s\n' "${snapshot_error:-none}" >> "$GITHUB_OUTPUT"
+
+      - name: Report audit status and T0/T+24/T+48 comparison
         id: render
         shell: bash
         env:
@@ -373,6 +500,10 @@ jobs:
           CGROUP_OOM: ${{ needs.inspect.outputs.cgroup_oom }}
           CGROUP_OOM_KILL: ${{ needs.inspect.outputs.cgroup_oom_kill }}
           CGROUP_OOM_GROUP_KILL: ${{ needs.inspect.outputs.cgroup_oom_group_kill }}
+          CONTAINER_ID: ${{ needs.inspect.outputs.container_id }}
+          CGROUP_IDENTITY_PATH: ${{ needs.inspect.outputs.cgroup_identity_path }}
+          CGROUP_IDENTITY_INODE: ${{ needs.inspect.outputs.cgroup_identity_inode }}
+          DIAGNOSTIC_METRICS: ${{ needs.inspect.outputs.diagnostic_metrics }}
           NODE_RSS_KIB: ${{ needs.inspect.outputs.node_rss_kib }}
           NODE_CPU_PCT: ${{ needs.inspect.outputs.node_cpu_pct }}
           CADDY_ACCESS_LOGS_AVAILABLE: ${{ needs.inspect.outputs.caddy_access_logs_available }}
@@ -385,6 +516,10 @@ jobs:
           PROFILE_STATUS: ${{ needs.inspect.outputs.profile_status }}
           TLS_VERIFY_RESULT: ${{ needs.inspect.outputs.tls_verify_result }}
           AUDIT_CAPTURED_AT: ${{ needs.inspect.outputs.memory_captured_at }}
+          COMPARISON_PHASE: ${{ inputs.comparison_phase }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          COMPARISON_SNAPSHOTS: ${{ steps.snapshots.outputs.comparison_snapshots }}
+          COMPARISON_SNAPSHOT_ERROR: ${{ steps.snapshots.outputs.comparison_snapshot_error }}
         run: |
           set -Eeuo pipefail
           report_runner_utc_date="$(date -u +%F)"
