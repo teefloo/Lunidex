@@ -46,7 +46,7 @@ export function TCGStartPage() {
   const router = useRouter();
   const interfaceLanguage = useClientLanguage();
   const localeHref = useLocaleHref();
-  const { loading: authLoading, user } = useAuth();
+  const { enabled: authEnabled, loading: authLoading, user } = useAuth();
   const syncStatus = useSyncAccessStatus();
   const consent = useSyncExternalStore(subscribeProductConsent, getProductConsent, getServerProductConsent);
   const browseLanguage = usePrimeDexStore((state) => state.tcgBrowseLanguage);
@@ -112,7 +112,7 @@ export function TCGStartPage() {
   }, [candidateSets, setDetails]);
   const setDisplayNames = useMemo(() => buildTCGSetDisplayNames(sets ?? []), [sets]);
   const setBrowseLanguage = usePrimeDexStore((state) => state.setTCGBrowseLanguage);
-  const isDemo = mounted && !user;
+  const isDemo = !user && !authLoading && (!authEnabled || mounted);
   const startTitle = t(isDemo ? 'tcg.demo.start_title' : 'tcg.activation.start_title', { defaultValue: 'Add a collection' });
   const startDescription = t(isDemo ? 'tcg.demo.start_description' : 'auth.signup_subtitle');
   const startParentHref = isDemo ? attributedCatalogHref : attributedCollectionHref;
