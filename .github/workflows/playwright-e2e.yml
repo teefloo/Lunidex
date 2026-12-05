@@ -8,6 +8,7 @@ on:
       - '.github/workflows/playwright-e2e.yml'
       - 'e2e/tcg-catalog-first-use.spec.ts'
       - 'playwright.config.ts'
+      - 'scripts/e2e/**'
       - 'package.json'
       - 'package-lock.json'
       - 'src/app/(request-rendered)/tcg/**'
@@ -22,19 +23,35 @@ on:
       - 'src/lib/i18n/ko.ts'
       - 'src/lib/i18n/zh.ts'
   workflow_dispatch:
+    inputs:
+      manual_target:
+        description: Run catalog, an authenticated PR branch, or isolated-schema preflight/bootstrap
+        required: true
+        default: tcg-catalog
+        type: choice
+        options:
+          - tcg-catalog
+          - codex/tcg-binder-access-prerequisite
+          - codex/tcg-demo-account-transfer
+          - lunidex-test-preflight
+          - lunidex-test-bootstrap
+      schema_confirmation:
+        description: For bootstrap only, type the exact phrase from docs/testing/authenticated-e2e.md
+        required: false
+        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: playwright-tcg-catalog-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   tcg-catalog:
     name: TCG catalog first-use regression
+    if: github.event_name == 'pull_request' || inputs.manual_target == 'tcg-catalog'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: playwright-tcg-catalog-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     steps:
       - name: Check out the pull request revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -50,8 +67,147 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify isolated auth E2E guards without secrets
+        run: node --test scripts/e2e/lunidex-test-neon.test.mjs
+
       - name: Install Playwright Chromium and system dependencies
         run: npx playwright install --with-deps chromium
 
       - name: Run the TCG catalog first-use spec
         run: npx playwright test e2e/tcg-catalog-first-use.spec.ts
+
+  authenticated-e2e:
+    name: Authenticated E2E on lunidex-test
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      ((inputs.manual_target == 'codex/tcg-binder-access-prerequisite' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
+       (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: lunidex-test
+    concurrency:
+      group: lunidex-test-neon-schema
+      cancel-in-progress: false
+    steps:
+      - name: Check out only the selected PR branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.manual_target }}
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
+          fi
+
+      - name: Verify the exact test endpoint and schema metadata (read only)
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/check-lunidex-test-schema-readiness.mjs
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run PR #99 authenticated binder regression
+        if: inputs.manual_target == 'codex/tcg-binder-access-prerequisite'
+        env:
+          E2E_AUTH_TESTS: '1'
+          E2E_AUTH_TEST_LOCAL: '1'
+          E2E_AUTH_TEST_ENVIRONMENT: lunidex-test
+          E2E_AUTH_TEST_TELEMETRY_DISABLED: '1'
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET: ${{ secrets.NEON_AUTH_COOKIE_SECRET }}
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run test:e2e:auth:binder
+
+      - name: Run PR #100 authenticated demo transfer regression
+        if: inputs.manual_target == 'codex/tcg-demo-account-transfer'
+        env:
+          E2E_AUTH_TESTS: '1'
+          E2E_AUTH_TEST_LOCAL: '1'
+          E2E_AUTH_TEST_ENVIRONMENT: lunidex-test
+          E2E_AUTH_TEST_TELEMETRY_DISABLED: '1'
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET: ${{ secrets.NEON_AUTH_COOKIE_SECRET }}
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run test:e2e:auth:demo-transfer
+
+  bootstrap-test-schema:
+    name: ${{ inputs.manual_target == 'lunidex-test-preflight' && 'Preflight isolated schema' || 'Bootstrap isolated schema' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.manual_target == 'lunidex-test-preflight' || inputs.manual_target == 'lunidex-test-bootstrap') &&
+      (github.ref == 'refs/heads/master' ||
+       github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite' ||
+       github.ref == 'refs/heads/codex/tcg-demo-account-transfer')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: lunidex-test
+    concurrency:
+      group: lunidex-test-neon-schema
+      cancel-in-progress: false
+    steps:
+      - name: Check out the exact workflow source ref
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          path: runner-source
+          persist-credentials: false
+
+      - name: Check out pinned master schema
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: c27b24741c586fae9c4a03b244e9ac3bdefb1b40
+          path: master-source
+          persist-credentials: false
+
+      - name: Check out pinned repair migrations
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 5c6b9fb493d9a11897ebdaa810f01dbe13855199
+          path: repair-source
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
+          fi
+
+      - name: Verify pinned sources, target identity, and schema emptiness
+        env:
+          E2E_AUTH_TEST_BOOTSTRAP_MODE: ${{ inputs.manual_target == 'lunidex-test-preflight' && 'preflight' || 'bootstrap' }}
+          E2E_AUTH_TEST_BOOTSTRAP_CONFIRMATION: ${{ inputs.schema_confirmation }}
+          E2E_AUTH_TEST_BOOTSTRAP_WORKFLOW_REF: ${{ github.ref }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node runner-source/scripts/e2e/bootstrap-lunidex-test-schema.mjs master-source repair-source
