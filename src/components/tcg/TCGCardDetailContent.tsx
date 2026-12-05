@@ -54,6 +54,7 @@ import { TCGCollectionVariantSheet } from './TCGCollectionVariantSheet';
 import { TCGCustomCollectionPicker } from './TCGCustomCollectionPicker';
 import { TCGMarketSummary } from './TCGMarketSummary';
 import { trackProductEvent } from '@/lib/product-measurement';
+import { markPwaInstallEngagement } from '@/lib/pwa-install-trigger';
 import { getFocusTrapTarget } from '@/lib/focus-management';
 import { isTCGIllustratorCredit } from '@/lib/tcg-illustrators';
 import { TCGIllustratorLink } from './TCGIllustratorLink';
@@ -128,6 +129,7 @@ export function TCGCardDetailContent({
   const resolvedLang = mounted ? (tcgLanguage ?? browseLanguage) : (tcgLanguage ?? 'en');
   usePriceHistoryCapture(card?.id ?? '', resolvedLang, Boolean(card && isOpen && mounted));
   useEffect(() => {
+    if (mounted && isOpen && card) markPwaInstallEngagement();
     if (mounted && isOpen && card && !demoOwnership) void trackProductEvent('tcg_first_card_interacted', undefined, undefined, { set_id: card.set?.id, tcg_language: resolvedLang, interaction: 'view' });
   }, [card, isOpen, mounted, resolvedLang, demoOwnership]);
   const [isVariantSheetOpen, setIsVariantSheetOpen] = useState(false);
