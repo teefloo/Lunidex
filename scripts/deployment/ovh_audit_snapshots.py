@@ -22,6 +22,9 @@ from audit_ovh_container_diagnostics import (
 
 SNAPSHOT_PREFIX = "LUNIDEX_OVH_AUDIT_SNAPSHOT_V1="
 SNAPSHOT_VERSION = 1
+_GITHUB_LOG_TIMESTAMP_PREFIX = re.compile(
+    r"^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z "
+)
 AUDIT_WORKFLOW_PATH = ".github/workflows/audit-ovh-resources.yml"
 AUDIT_BRANCH = "master"
 MAX_LOG_ARCHIVE_BYTES = 64 * 1024 * 1024
@@ -363,15 +366,27 @@ def build_snapshot(
 def parse_snapshot_line(
     line: str, *, expected_run_id: str, expected_phase: str
 ) -> dict[str, object] | None:
+    """Validate prefixed snapshots and the historical bare-JSON T0 line."""
     if (
         not _safe_run_id(expected_run_id)
         or expected_phase not in {"t0", "t24", "t48"}
         or len(line.encode("utf-8", errors="replace")) > MAX_SNAPSHOT_LINE_BYTES
-        or not line.startswith(SNAPSHOT_PREFIX)
     ):
         return None
+    payload_line = line
+    timestamp = _GITHUB_LOG_TIMESTAMP_PREFIX.match(payload_line)
+    if timestamp is not None:
+        payload_line = payload_line[timestamp.end():]
+    if payload_line.startswith(SNAPSHOT_PREFIX):
+        payload = payload_line[len(SNAPSHOT_PREFIX):]
+    elif expected_phase == "t0" and payload_line.startswith("{"):
+        # T0 used to emit bare JSON. Keep this compatibility path strict: only
+        # the exact validated schema and the caller's run/phase pair are accepted.
+        payload = payload_line
+    else:
+        return None
     try:
-        candidate = json.loads(line[len(SNAPSHOT_PREFIX):])
+        candidate = json.loads(payload)
     except json.JSONDecodeError:
         return None
     snapshot = validate_snapshot(candidate)
@@ -530,7 +545,11 @@ def main() -> int:
         print("validated_same_workflow_master_run")
         return 0
 
-    print(json.dumps(snapshot, separators=(",", ":"), sort_keys=True))
+    serialized = json.dumps(snapshot, separators=(",", ":"), sort_keys=True)
+    if args.command == "emit":
+        print(f"{SNAPSHOT_PREFIX}{serialized}")
+    else:
+        print(serialized)
     return 0
 
 
