@@ -13,11 +13,15 @@ import {
   normalizeTCGCardLanguage,
   type TCGCardLanguage,
 } from '@primedex/core/lib/tcg-language';
+import { supportedLanguages } from './languages';
 
 /** Suggests a card-catalog language from the interface locale without changing a saved preference. */
 export function suggestTCGCardLanguage(interfaceLanguage: string): TCGCardLanguage {
   const baseLanguage = interfaceLanguage.trim().toLowerCase().split(/[-_]/, 1)[0] ?? '';
-  const requestedLanguage = baseLanguage === 'zh' ? 'zh-cn' : baseLanguage;
+  const supportedLocale = supportedLanguages.find((language) => language === baseLanguage);
+  if (!supportedLocale) return DEFAULT_TCG_CARD_LANGUAGE;
+
+  const requestedLanguage = supportedLocale === 'zh' ? 'zh-cn' : supportedLocale;
   return normalizeTCGCardLanguage(requestedLanguage, DEFAULT_TCG_CARD_LANGUAGE) ?? DEFAULT_TCG_CARD_LANGUAGE;
 }
 

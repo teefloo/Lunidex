@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { resolveRequestedTCGCardLanguage, suggestTCGCardLanguage } from './tcg-language';
+import { supportedLanguages, type SupportedLanguage } from './languages';
+import { resolveRequestedTCGCardLanguage, suggestTCGCardLanguage, type TCGCardLanguage } from './tcg-language';
 import { parseTCGSearchState } from './tcg-research';
+
+const expectedCardLanguage: Record<SupportedLanguage, TCGCardLanguage> = {
+  en: 'en',
+  fr: 'fr',
+  es: 'es',
+  de: 'de',
+  it: 'it',
+  ja: 'ja',
+  ko: 'ko',
+  zh: 'zh-cn',
+};
 
 describe('resolveRequestedTCGCardLanguage', () => {
   it.each([
@@ -26,6 +38,10 @@ describe('resolveRequestedTCGCardLanguage', () => {
 });
 
 describe('suggestTCGCardLanguage', () => {
+  it.each(supportedLanguages)('maps the supported %s interface locale', (locale) => {
+    expect(suggestTCGCardLanguage(locale)).toBe(expectedCardLanguage[locale]);
+  });
+
   it('uses the matching card language for a supported interface locale', () => {
     expect(suggestTCGCardLanguage('fr-FR')).toBe('fr');
   });
