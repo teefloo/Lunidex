@@ -29,7 +29,7 @@ export function TCGCollectionPage() {
   const pathname = usePathname();
   const router = useRouter();
   const activeView = searchParams.get('view') === 'custom' ? 'custom' : 'series';
-  const { loading: authLoading, user } = useAuth();
+  const { enabled: authEnabled, loading: authLoading, user } = useAuth();
   const syncStatus = useSyncAccessStatus();
   const browseLanguage = usePrimeDexStore((state) => state.tcgBrowseLanguage);
   const hasHydrated = usePrimeDexStore((state) => state._hasHydrated);
@@ -80,6 +80,25 @@ export function TCGCollectionPage() {
           <div className="flex min-h-[50vh] items-center justify-center" aria-busy="true">
             <div role="status" aria-label={t('tcg.collection_loading')} className="h-8 w-8 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
           </div>
+        ) : !user && !authEnabled ? (
+          <section
+            data-testid="tcg-collection-local-mode"
+            className="mx-auto max-w-2xl page-surface px-5 py-8 text-center sm:px-8"
+            aria-labelledby="tcg-collection-local-mode-title"
+          >
+            <h2 id="tcg-collection-local-mode-title" className="text-2xl font-black tracking-tight">
+              {t('tcg.collection_guest_title')}
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-base leading-7 text-foreground/65">
+              {t('tcg.collection_guest_description')}
+            </p>
+            <Link
+              href={localeHref(`/tcg/start?tcgLang=${collectionLanguage}`)}
+              className="mt-6 inline-flex min-h-11 items-center justify-center rounded-sm border border-primary/45 bg-primary/10 px-5 py-2 text-sm font-bold text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            >
+              {t('tcg.collection_guest_cta')}
+            </Link>
+          </section>
         ) : !user || syncStatus === 'unauthenticated' ? (
           <>
             {!user && <Link
