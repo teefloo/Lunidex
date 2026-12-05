@@ -38,6 +38,7 @@ import {
 import { TCGCardItem } from './TCGCardItem';
 import { TCGDataLangBanner } from './TCGUnsupportedLangBanner';
 import { TCGSetOptionLabel } from './TCGSetOptionLabel';
+import { TCGLanguageSelector } from './TCGLanguageSelector';
 import { RecoverableError } from '@/components/ui/RecoverableError';
 import {
   Select,
@@ -677,6 +678,9 @@ function DiscoveryHero({
             aria-label={t('tcg.search_placeholder')}
             className="h-14 w-full rounded-[1.25rem] border border-border/55 bg-card/55 pl-14 pr-4 text-sm font-semibold text-foreground placeholder:text-foreground/30 transition-all focus:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/15"
           />
+        </div>
+        <div className="flex justify-end" data-testid="tcg-search-language">
+          <TCGLanguageSelector className="w-full justify-between sm:w-auto" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

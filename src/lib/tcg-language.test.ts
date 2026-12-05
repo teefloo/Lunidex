@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
-import { resolveRequestedTCGCardLanguage } from './tcg-language';
+import { resolveRequestedTCGCardLanguage, suggestTCGCardLanguage } from './tcg-language';
 import { parseTCGSearchState } from './tcg-research';
 
 describe('resolveRequestedTCGCardLanguage', () => {
@@ -23,5 +22,19 @@ describe('resolveRequestedTCGCardLanguage', () => {
   it('keeps an explicit invalid query deterministic instead of falling back to persistence', () => {
     expect(parseTCGSearchState(new URLSearchParams('tcgLang=zh')).tcgLang).toBe('en');
     expect(parseTCGSearchState(new URLSearchParams()).tcgLang).toBeUndefined();
+  });
+});
+
+describe('suggestTCGCardLanguage', () => {
+  it('uses the matching card language for a supported interface locale', () => {
+    expect(suggestTCGCardLanguage('fr-FR')).toBe('fr');
+  });
+
+  it('maps the Chinese interface locale to Simplified Chinese cards', () => {
+    expect(suggestTCGCardLanguage('zh-CN')).toBe('zh-cn');
+  });
+
+  it('falls back to English when the interface has no matching card language', () => {
+    expect(suggestTCGCardLanguage('pt-BR')).toBe('en');
   });
 });
