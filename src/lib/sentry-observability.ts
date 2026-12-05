@@ -9,6 +9,8 @@ export interface ObservabilityContext {
   status?: number;
   service?: string;
   kind?: string;
+  error_type?: string;
+  sqlstate?: string;
 }
 
 export interface HttpFailureInput {

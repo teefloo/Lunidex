@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { readJsonBodyResult, requireTrustedMutationOrigin } from '@/lib/api/route-helpers';
-import { withObservedRouteHandler } from '@/lib/api/observed-route';
+import { markObservedRouteFailure, withObservedRouteHandler } from '@/lib/api/observed-route';
 import { ensureNeonUser, getNeonUserFromRequest, type NeonRequestUser } from '@/lib/neon/auth';
 import { isInactiveAccountError } from '@/lib/neon/errors';
 import { getNeonClient, type NeonSql } from '@/lib/neon/server';
@@ -86,7 +86,7 @@ async function getSettings(request: NextRequest, { params }: RouteParams): Promi
     });
   } catch (error) {
     if (isInactiveAccountError(error)) return noStoreJson({ error: 'Account deletion is in progress' }, 410);
-    return noStoreJson({ error: 'Share settings unavailable' }, 503);
+    return markObservedRouteFailure(noStoreJson({ error: 'Share settings unavailable' }, 503), error);
   }
 }
 
@@ -130,7 +130,7 @@ async function createOrRotate(request: NextRequest, { params }: RouteParams): Pr
     }, 201);
   } catch (error) {
     if (isInactiveAccountError(error)) return noStoreJson({ error: 'Account deletion is in progress' }, 410);
-    return noStoreJson({ error: 'Share could not be created' }, 503);
+    return markObservedRouteFailure(noStoreJson({ error: 'Share could not be created' }, 503), error);
   }
 }
 
@@ -158,7 +158,7 @@ async function updateSettings(request: NextRequest, { params }: RouteParams): Pr
     return noStoreJson({ active: true, showQuantities: rows[0].show_quantities, showPrices: rows[0].show_prices });
   } catch (error) {
     if (isInactiveAccountError(error)) return noStoreJson({ error: 'Account deletion is in progress' }, 410);
-    return noStoreJson({ error: 'Share settings could not be saved' }, 503);
+    return markObservedRouteFailure(noStoreJson({ error: 'Share settings could not be saved' }, 503), error);
   }
 }
 
@@ -176,11 +176,13 @@ async function revokeShare(request: NextRequest, { params }: RouteParams): Promi
     return noStoreJson({ active: false, showQuantities: false, showPrices: false });
   } catch (error) {
     if (isInactiveAccountError(error)) return noStoreJson({ error: 'Account deletion is in progress' }, 410);
-    return noStoreJson({ error: 'Share could not be revoked' }, 503);
+    return markObservedRouteFailure(noStoreJson({ error: 'Share could not be revoked' }, 503), error);
   }
 }
 
-export const GET = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', getSettings);
-export const POST = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', createOrRotate);
-export const PATCH = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', updateSettings);
-export const DELETE = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', revokeShare);
+const safeResponseFailureDiagnostics = { safeResponseFailureDiagnostics: true } as const;
+
+export const GET = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', getSettings, safeResponseFailureDiagnostics);
+export const POST = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', createOrRotate, safeResponseFailureDiagnostics);
+export const PATCH = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', updateSettings, safeResponseFailureDiagnostics);
+export const DELETE = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', revokeShare, safeResponseFailureDiagnostics);
