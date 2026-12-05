@@ -188,6 +188,31 @@ export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean 
         <CommandInput
           value={search}
           onValueChange={setSearch}
+          onKeyDownCapture={(event) => {
+            if (event.key !== 'Tab') return;
+
+            const dialog = event.currentTarget.closest('[role="dialog"]');
+            if (!dialog) return;
+
+            const visibleTabStops = Array.from(dialog.querySelectorAll<HTMLElement>(
+              'a[href], area[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            )).filter((element) => {
+              const style = window.getComputedStyle(element);
+              return element.getClientRects().length > 0
+                && style.display !== 'none'
+                && style.visibility !== 'hidden'
+                && style.opacity !== '0'
+                && !element.closest('[aria-hidden="true"], [hidden], [inert]');
+            });
+
+            if (
+              visibleTabStops.length === 1
+              && visibleTabStops[0] === event.currentTarget
+              && event.currentTarget.ownerDocument.activeElement === event.currentTarget
+            ) {
+              event.preventDefault();
+            }
+          }}
           placeholder={t('command_palette.placeholder', { defaultValue: 'Search pages, Pokémon...' })}
         />
         <CommandList>
