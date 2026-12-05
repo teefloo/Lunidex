@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useId } from 'react';
+import { useId, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
+import { Download } from 'lucide-react';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useTranslation } from '@/lib/i18n';
 import { LanguageSelect } from '@/components/layout/LanguageSelect';
@@ -15,6 +16,11 @@ import {
   type NavigationGroup,
 } from '@/lib/navigation-registry';
 import { usePrimeDexStore } from '@/store/primedex';
+import {
+  detectInstallPromptMode,
+  isStandaloneDisplayMode,
+  PWA_INSTALL_OPEN_EVENT,
+} from '@/lib/pwa-install-trigger';
 
 const SECONDARY_GROUP_ORDER: readonly NavigationGroup[] = [
   'collection',
@@ -24,6 +30,26 @@ const SECONDARY_GROUP_ORDER: readonly NavigationGroup[] = [
   'space',
   'resources',
 ];
+
+function subscribeToInstallAvailability(onChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+
+  const displayMode = window.matchMedia?.('(display-mode: standalone)');
+  window.addEventListener('pageshow', onChange);
+  window.addEventListener('appinstalled', onChange);
+  displayMode?.addEventListener('change', onChange);
+
+  return () => {
+    window.removeEventListener('pageshow', onChange);
+    window.removeEventListener('appinstalled', onChange);
+    displayMode?.removeEventListener('change', onChange);
+  };
+}
+
+function canOfferIosInstall(): boolean {
+  return typeof navigator !== 'undefined'
+    && detectInstallPromptMode(navigator, isStandaloneDisplayMode()) !== null;
+}
 
 interface SecondaryNavigationLinksProps {
   onNavigate?: () => void;
@@ -35,6 +61,11 @@ export function SecondaryNavigationLinks({ onNavigate }: SecondaryNavigationLink
   const localeHref = useLocaleHref();
   const { t } = useTranslation();
   const toggleSettings = usePrimeDexStore((state) => state.toggleSettings);
+  const shouldShowIosInstall = useSyncExternalStore(
+    subscribeToInstallAvailability,
+    canOfferIosInstall,
+    () => false,
+  );
   const activeDestination = resolveNavigationDestination(pathname);
   const label = (key: string, fallback: string) => {
     const translated = t(key, { defaultValue: fallback });
@@ -117,6 +148,21 @@ export function SecondaryNavigationLinks({ onNavigate }: SecondaryNavigationLink
           </section>
         );
       })}
+      {shouldShowIosInstall && (
+        <div className="secondary-navigation-links">
+          <button
+            type="button"
+            onClick={() => {
+              window.dispatchEvent(new Event(PWA_INSTALL_OPEN_EVENT));
+              onNavigate?.();
+            }}
+            className="secondary-navigation-link"
+          >
+            <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>{label('pwa.install_title', 'Install Lunidex')}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

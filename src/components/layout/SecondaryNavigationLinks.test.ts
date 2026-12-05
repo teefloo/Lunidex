@@ -45,6 +45,7 @@ vi.mock('@/store/primedex', () => ({
 }));
 
 import { SecondaryNavigationLinks } from './SecondaryNavigationLinks';
+import { PWA_INSTALL_OPEN_EVENT } from '@/lib/pwa-install-trigger';
 
 describe('SecondaryNavigationLinks', () => {
   let container: HTMLDivElement;
@@ -95,5 +96,32 @@ describe('SecondaryNavigationLinks', () => {
     await act(async () => root.render(createElement(SecondaryNavigationLinks)));
 
     expect(container.querySelector('a[href="/fr/pokedex"]')?.getAttribute('aria-current')).toBe('location');
+  });
+
+  it('offers an explicit install action in the secondary menu on iOS browsers', async () => {
+    const userAgent = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1',
+    });
+    const openPrompt = vi.fn();
+    const onNavigate = vi.fn();
+    window.addEventListener(PWA_INSTALL_OPEN_EVENT, openPrompt);
+
+    try {
+      await act(async () => root.render(createElement(SecondaryNavigationLinks, { onNavigate })));
+      const installButton = [...container.querySelectorAll('button')]
+        .find(button => button.textContent?.includes('Install Lunidex'));
+
+      expect(installButton).toBeDefined();
+      await act(async () => installButton?.click());
+
+      expect(openPrompt).toHaveBeenCalledOnce();
+      expect(onNavigate).toHaveBeenCalledOnce();
+    } finally {
+      window.removeEventListener(PWA_INSTALL_OPEN_EVENT, openPrompt);
+      if (userAgent) Object.defineProperty(navigator, 'userAgent', userAgent);
+      else Reflect.deleteProperty(navigator, 'userAgent');
+    }
   });
 });
