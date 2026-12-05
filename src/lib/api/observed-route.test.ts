@@ -112,7 +112,7 @@ describe('observed route handlers', () => {
           original,
         );
       },
-      { safeFailureDiagnostics: true },
+      { safeResponseFailureDiagnostics: true },
     );
 
     const response = await handler(request);
@@ -148,7 +148,7 @@ describe('observed route handlers', () => {
           cause,
         );
       },
-      { safeFailureDiagnostics: true },
+      { safeResponseFailureDiagnostics: true },
     );
 
     const response = await handler(new Request('https://lunidex.app/api/tcg/custom-collections/123/share'));
@@ -162,7 +162,7 @@ describe('observed route handlers', () => {
     expect(sentryPayload).not.toContain('SELECT');
   });
 
-  it('summarizes thrown failures on opted-in routes and rethrows the original error', async () => {
+  it('limits safe diagnostics to caught 5xx responses and preserves thrown-error flow', async () => {
     const original = new DatabaseFailure('23505');
     const handler = withObservedRouteHandler(
       '/api/profile',
@@ -171,17 +171,10 @@ describe('observed route handlers', () => {
         void receivedRequest;
         throw original;
       },
-      { safeFailureDiagnostics: true },
+      { safeResponseFailureDiagnostics: true },
     );
 
     await expect(handler(new Request('https://lunidex.app/api/profile'))).rejects.toBe(original);
-    const sentryError = getCapturedSentryError();
-    expect(sentryError).toMatchObject({
-      name: 'DatabaseFailure',
-      message: 'Observed route failure (DatabaseFailure; SQLSTATE 23505)',
-    });
-    const sentryPayload = [sentryError.name, sentryError.message, sentryError.stack].join('\n');
-    expect(sentryPayload).not.toContain('SELECT');
-    expect(sentryPayload).not.toContain('user@example.com');
+    expect(Sentry.captureException).toHaveBeenCalledOnce();
   });
 });

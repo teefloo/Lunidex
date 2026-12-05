@@ -7,8 +7,8 @@ export interface ObservedRouteHandlerOptions {
    * exception by the handler. Avoid creating a second synthetic Sentry issue.
    */
   skipSentryResponseFailureStatuses?: readonly number[];
-  /** Summarize thrown failures before sending them to observability services. */
-  safeFailureDiagnostics?: boolean;
+  /** Use only the diagnostic attached to a caught 5xx response; thrown errors keep the existing flow. */
+  safeResponseFailureDiagnostics?: boolean;
 }
 
 interface SafeRouteFailureDiagnostic {
@@ -98,7 +98,7 @@ export function withObservedRouteHandler<F extends (...args: never[]) => Respons
             status: response.status,
             operation: 'route-handler',
           };
-          const diagnostic = options.safeFailureDiagnostics
+          const diagnostic = options.safeResponseFailureDiagnostics
             ? observedFailureDiagnostics.get(response)
             : undefined;
           if (diagnostic) reportSafeRouteFailure(diagnostic, context);
@@ -118,17 +118,13 @@ export function withObservedRouteHandler<F extends (...args: never[]) => Respons
       await flushSentryEvents();
       return response as Awaited<ReturnType<F>>;
     } catch (error) {
-      const context = {
+      reportSentryException(error, {
         feature,
         route,
         method: request?.method,
         operation: 'route-handler',
-      };
-      const safeError = options.safeFailureDiagnostics
-        ? reportSafeRouteFailure(classifyRouteFailure(error), context)
-        : error;
-      if (!options.safeFailureDiagnostics) reportSentryException(error, context);
-      await capturePostHogServerException(safeError, {
+      });
+      await capturePostHogServerException(error, {
         feature,
         route,
         method: request?.method,

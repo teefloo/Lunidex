@@ -156,5 +156,5 @@ async function patchProfile(request: NextRequest): Promise<NextResponse> {
   return NextResponse.json({ profile: updatedRows[0] }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-export const GET = withObservedRouteHandler('/api/profile', 'profile', getProfile, { safeFailureDiagnostics: true });
-export const PATCH = withObservedRouteHandler('/api/profile', 'profile', patchProfile, { safeFailureDiagnostics: true });
+export const GET = withObservedRouteHandler('/api/profile', 'profile', getProfile);
+export const PATCH = withObservedRouteHandler('/api/profile', 'profile', patchProfile, { safeResponseFailureDiagnostics: true });

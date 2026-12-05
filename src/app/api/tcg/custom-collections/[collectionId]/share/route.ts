@@ -180,9 +180,9 @@ async function revokeShare(request: NextRequest, { params }: RouteParams): Promi
   }
 }
 
-const safeFailureDiagnostics = { safeFailureDiagnostics: true } as const;
+const safeResponseFailureDiagnostics = { safeResponseFailureDiagnostics: true } as const;
 
-export const GET = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', getSettings, safeFailureDiagnostics);
-export const POST = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', createOrRotate, safeFailureDiagnostics);
-export const PATCH = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', updateSettings, safeFailureDiagnostics);
-export const DELETE = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', revokeShare, safeFailureDiagnostics);
+export const GET = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', getSettings, safeResponseFailureDiagnostics);
+export const POST = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', createOrRotate, safeResponseFailureDiagnostics);
+export const PATCH = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', updateSettings, safeResponseFailureDiagnostics);
+export const DELETE = withObservedRouteHandler('/api/tcg/custom-collections/:id/share', 'tcg', revokeShare, safeResponseFailureDiagnostics);
