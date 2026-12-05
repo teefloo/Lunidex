@@ -1051,18 +1051,19 @@ def run_scenario(database: str, state: str) -> None:
         raise AssertionError(f"unknown scenario: {state}")
 
     before_exchange = psql(database, sql=EXCHANGE_SENTINEL_SELECT)
-    before_helpers = psql(database, sql=HELPER_FUNCTIONS_SELECT)
-    # Apply twice in all states to prove repeatability; compliant starts with the
-    # migration already applied once and therefore exercises a third pass.
+    # One pass reconciles the initial state. Capture helper definitions only
+    # after their expected creation, then prove a second pass does not replace
+    # them. The compliant scenario already had one fixture pass above.
     apply_migrations(database)
+    reconciled_helpers = psql(database, sql=HELPER_FUNCTIONS_SELECT)
     apply_migrations(database)
     after_exchange = psql(database, sql=EXCHANGE_SENTINEL_SELECT)
     after_helpers = psql(database, sql=HELPER_FUNCTIONS_SELECT)
 
     if before_exchange != after_exchange:
         raise AssertionError(f"{state}: migration altered compliant 0007 exchange objects")
-    if before_helpers != after_helpers:
-        raise AssertionError(f"{state}: an existing 0004 helper was replaced on rerun")
+    if reconciled_helpers != after_helpers:
+        raise AssertionError(f"{state}: reconciliation helpers changed on rerun")
 
     assert_contracts(database, state)
     assert_quantity_and_variant_semantics(database, state)
