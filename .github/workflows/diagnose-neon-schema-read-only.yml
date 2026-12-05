@@ -947,6 +947,65 @@ jobs:
               print(message, file=sys.stderr)
               raise SystemExit(1)
 
+          def classify_psql_failure(stderr: str) -> tuple[str, str | None]:
+              # Parse only an allow-listed class and SQLSTATE. Never return or
+              # print the diagnostic text: libpq errors can contain the endpoint,
+              # database, role, or other connection details.
+              match = re.search(
+                  r"\b(?:ERROR|FATAL|PANIC):\s*([0-9A-Z]{5})\b",
+                  stderr,
+                  re.IGNORECASE,
+              )
+              candidate = match.group(1).upper() if match else None
+              sqlstate = candidate if candidate and any(char.isdigit() for char in candidate) else None
+              lowered = stderr.lower()
+
+              timeout_markers = (
+                  "statement timeout",
+                  "lock timeout",
+                  "timeout expired",
+                  "timed out",
+                  "canceling statement due to user request",
+              )
+              auth_markers = (
+                  "password authentication failed",
+                  "authentication failed",
+                  "sasl authentication",
+                  "no password supplied",
+              )
+              connection_markers = (
+                  "could not connect to server",
+                  "connection refused",
+                  "could not translate host name",
+                  "could not resolve host",
+                  "no route to host",
+                  "network is unreachable",
+                  "connection reset by peer",
+                  "ssl connection",
+                  "certificate verify failed",
+              )
+
+              if sqlstate == "57014" or any(marker in lowered for marker in timeout_markers):
+                  return "timeout", sqlstate
+              if (sqlstate and sqlstate.startswith("28")) or any(
+                  marker in lowered for marker in auth_markers
+              ):
+                  return "auth", sqlstate
+              if (sqlstate and sqlstate.startswith("08")) or any(
+                  marker in lowered for marker in connection_markers
+              ):
+                  return "connection", sqlstate
+              if sqlstate and sqlstate[:2] in {"3D", "3F", "42"}:
+                  return "sql/schema", sqlstate
+              return "unexpected", sqlstate
+
+          def fail_psql(label: str, category: str, sqlstate: str | None = None) -> None:
+              state = f"; SQLSTATE={sqlstate}" if sqlstate else ""
+              fail(
+                  f"{label} failed; category={category}{state}; "
+                  "raw PostgreSQL output was suppressed."
+              )
+
           raw_url = os.environ.get("NEON_DATABASE_URL", "")
           if not raw_url:
               fail("NEON_DATABASE_URL is missing from the ovh-production environment.")
@@ -1010,7 +1069,7 @@ jobs:
                       result = subprocess.run(
                           [
                               "psql", "--no-psqlrc", "--no-password",
-                              "--set=ON_ERROR_STOP=1", "--tuples-only",
+                              "--set=ON_ERROR_STOP=1", "--set=VERBOSITY=verbose", "--tuples-only",
                               "--no-align", "--quiet",
                           ],
                           input=sql,
@@ -1020,10 +1079,13 @@ jobs:
                           timeout=35,
                           check=False,
                       )
-                  except (OSError, subprocess.TimeoutExpired):
-                      fail(f"{label} failed; raw PostgreSQL output was suppressed.")
+                  except subprocess.TimeoutExpired:
+                      fail_psql(label, "timeout")
+                  except OSError:
+                      fail_psql(label, "unexpected")
                   if result.returncode != 0:
-                      fail(f"{label} failed; raw PostgreSQL output was suppressed.")
+                      category, sqlstate = classify_psql_failure(result.stderr)
+                      fail_psql(label, category, sqlstate)
                   try:
                       value = json.loads(result.stdout.strip())
                       if not isinstance(value, dict):
