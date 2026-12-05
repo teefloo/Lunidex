@@ -986,7 +986,7 @@ CONTRACT_0009_SELECT = r"""SELECT json_build_object(
             i.indnatts = 4 AND i.indnkeyatts = 4
             AND
             lower(pg_get_indexdef(i.indexrelid)) ~
-              'using btree \(last_checked_at asc nulls first, last_seen_at desc, card_id, card_language\)'
+              'using btree \(last_checked_at( asc)? nulls first, last_seen_at desc, card_id, card_language\)'
           WHEN 'tcg_price_history_refresh_targets_seen_idx' THEN
             i.indnatts = 1 AND i.indnkeyatts = 1
             AND
