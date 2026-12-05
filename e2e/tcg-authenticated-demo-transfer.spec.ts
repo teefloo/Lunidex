@@ -1,0 +1,501 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import {
+  authE2EEnabled,
+  authE2ESkipReason,
+  blockTelemetryRequests,
+  collectionCardTokens,
+  createSyntheticCredentials,
+  deleteSyntheticAccountThroughUi,
+  ensureSignedIn,
+  readAuthSessionUserId,
+  readRemoteUserState,
+  rejectCookieBanner,
+  signInFromHeader,
+  signInInOpenDialog,
+  signUpInOpenDialog,
+} from './lunidex-auth-test-env';
+
+interface UserStateWrite {
+  data?: {
+    tcgCollectionCards?: unknown;
+  };
+}
+
+interface RemoteWritePayload {
+  data?: {
+    tcgCollectionCards?: unknown;
+  };
+  updatedAt?: unknown;
+}
+
+function parseCollectionTokens(requestBody: string | null): string[] {
+  if (!requestBody) return [];
+  try {
+    const body = JSON.parse(requestBody) as UserStateWrite;
+    const tokens = body.data?.tcgCollectionCards;
+    return Array.isArray(tokens) && tokens.every((entry): entry is string => typeof entry === 'string')
+      ? tokens
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function tokensForSet(tokens: readonly string[], setId: string, language = 'en'): string[] {
+  const prefix = 'tcg2:' + language + ':' + setId + '|';
+  return tokens.filter((token) => token.startsWith(prefix));
+}
+
+function cardIdFromToken(token: string): string {
+  return token.split('|')[1] ?? '';
+}
+
+function existingCollectionTokens(state: { data: Record<string, unknown> }): string[] {
+  return state.data.tcgCollectionCards === undefined
+    ? []
+    : collectionCardTokens({ data: state.data, updatedAt: null });
+}
+
+async function availableCollectionAddLabels(page: Page): Promise<string[]> {
+  const buttons = page.getByRole('button', { name: /^Add .+ to my collection$/ });
+  await expect.poll(() => buttons.count(), { timeout: 45_000 }).toBeGreaterThanOrEqual(3);
+  const labels: string[] = [];
+  for (let index = 0; index < await buttons.count() && labels.length < 3; index += 1) {
+    const label = await buttons.nth(index).getAttribute('aria-label');
+    if (label && !labels.includes(label)) labels.push(label);
+  }
+  if (labels.length < 3) throw new Error('The test set did not expose three distinct collection cards.');
+  return labels;
+}
+
+async function addDemoCard(page: import('@playwright/test').Page, index: number, expectedOwned = 1): Promise<string> {
+  await expect(page.getByText('Demo checklist', { exact: true })).toBeVisible({ timeout: 25_000 });
+  const ownedCardToggles = page.getByRole('button', { name: /^Demo: mark .+ as owned$/ });
+  const toggle = ownedCardToggles.nth(index);
+  await expect(toggle).toBeVisible({ timeout: 20_000 });
+  const label = await toggle.getAttribute('aria-label');
+  if (!label) throw new Error('Demo card control did not expose its accessible name.');
+  await toggle.click();
+  await expect(page.locator('p[aria-live="polite"][aria-atomic="true"]')).toContainText(new RegExp('Owned ' + expectedOwned + ' \\/ \\d+'), { timeout: 10_000 });
+  return label;
+}
+
+async function openDemoSignup(page: import('@playwright/test').Page): Promise<void> {
+  await page.getByRole('button', { name: 'Create an account to save my progress', exact: true }).click();
+}
+
+async function signOutThroughDashboard(page: import('@playwright/test').Page): Promise<void> {
+  await page.goto('/en/dashboard');
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true }).first()).toBeVisible({ timeout: 20_000 });
+}
+
+test.describe('authenticated TCG demo transfer', () => {
+  test.skip(!authE2EEnabled, authE2ESkipReason);
+
+  // OAuth is not exercised: the isolated test project has no isolated provider account, and the shared development provider is not suitable for synthetic identities.
+  test('recovers a committed transfer after reload, remains idempotent, and isolates a changed account', async ({ browser }) => {
+    test.setTimeout(300_000);
+    const firstAccount = createSyntheticCredentials('transfer-a');
+    const secondAccount = createSyntheticCredentials('transfer-b');
+    const context: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const telemetryHosts = await blockTelemetryRequests(context);
+    const page = await context.newPage();
+    let transferAttemptsForFirstCard = 0;
+    let firstCardId = '';
+    let firstCardWriteCount = 0;
+    let firstAccountCreated = false;
+    let secondAccountCreated = false;
+    let primaryFailure = false;
+    let resolveCommittedWrite: ((payload: RemoteWritePayload) => void) | null = null;
+    let releaseHeldResponse: (() => void) | null = null;
+    const committedWrite = new Promise<RemoteWritePayload>((resolve) => { resolveCommittedWrite = resolve; });
+    const heldResponseGate = new Promise<void>((resolve) => { releaseHeldResponse = resolve; });
+
+    try {
+      const emptyContext = await context.storageState();
+      expect(emptyContext.cookies).toHaveLength(0);
+      expect(emptyContext.origins).toHaveLength(0);
+
+      await page.goto('/en/tcg/collection/en/base1');
+      await rejectCookieBanner(page);
+      const firstDemoLabel = await addDemoCard(page, 0);
+      await openDemoSignup(page);
+      await signUpInOpenDialog(page, firstAccount, 'signup');
+      firstAccountCreated = true;
+      await ensureSignedIn(page, firstAccount);
+      const firstAccountId = await readAuthSessionUserId(page);
+
+      const transferReview = page.getByRole('region', { name: 'Review demo progress', exact: true });
+      await expect(transferReview).toBeVisible({ timeout: 30_000 });
+      await expect(transferReview).toContainText('1 new card');
+      await expect(transferReview).toContainText('0 already in your collection');
+
+      await context.route('**/api/user-state', async (route) => {
+        const request = route.request();
+        if (request.method() !== 'PUT') {
+          await route.continue();
+          return;
+        }
+
+        const tokens = parseCollectionTokens(request.postData());
+        const setTokens = tokensForSet(tokens, 'base1');
+        if (setTokens.length === 0) {
+          await route.continue();
+          return;
+        }
+
+        const cardIds = [...new Set(setTokens.map(cardIdFromToken).filter(Boolean))];
+        if (firstCardId && cardIds.includes(firstCardId)) firstCardWriteCount += 1;
+
+        if (transferAttemptsForFirstCard === 0) {
+          firstCardId = cardIds[0] ?? '';
+          transferAttemptsForFirstCard = 1;
+          if (firstCardId) firstCardWriteCount += 1;
+          await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"E2E injected transient sync failure"}' });
+          return;
+        }
+
+        if (firstCardId && cardIds.includes(firstCardId) && transferAttemptsForFirstCard === 1) {
+          transferAttemptsForFirstCard = 2;
+          const response = await route.fetch();
+          const payload = await response.json() as RemoteWritePayload;
+          const acceptedTokens = payload.data?.tcgCollectionCards;
+          if (!response.ok() || !Array.isArray(acceptedTokens) || !acceptedTokens.some((entry) => typeof entry === 'string' && cardIdFromToken(entry) === firstCardId)) {
+            resolveCommittedWrite?.(payload);
+            await route.fulfill({ response, body: JSON.stringify(payload) });
+            return;
+          }
+          resolveCommittedWrite?.(payload);
+          await heldResponseGate;
+          try {
+            await route.fulfill({ response, body: JSON.stringify(payload) });
+          } catch {
+            // A reload intentionally cancels this client request after the server committed it.
+          }
+          return;
+        }
+
+        await route.continue();
+      });
+
+      const firstTransferButton = transferReview.getByRole('button', { name: 'Add 1 card to my collection', exact: true });
+      await firstTransferButton.click();
+      await expect(transferReview.getByRole('alert')).toContainText(/transfer was not confirmed/i, { timeout: 30_000 });
+      const retryTransferButton = transferReview.getByRole('button', { name: 'Retry synchronization', exact: true });
+      await expect(retryTransferButton).toBeEnabled();
+      await retryTransferButton.click();
+
+      const committed = await committedWrite;
+      const committedTokens = committed.data?.tcgCollectionCards;
+      expect(Array.isArray(committedTokens)).toBe(true);
+      expect((committedTokens as string[]).filter((token) => cardIdFromToken(token) === firstCardId)).toHaveLength(1);
+      expect(firstCardWriteCount).toBe(2);
+      expect(await page.evaluate(() => sessionStorage.getItem('primedex-tcg-demo-transfer-v1'))).not.toBeNull();
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      releaseHeldResponse?.();
+      await expect(page.getByRole('region', { name: 'Review demo progress', exact: true }).getByRole('status').filter({ hasText: 'Demo cards were added to your collection and confirmed by synchronization.' })).toBeVisible({ timeout: 30_000 });
+      await expect.poll(async () => page.evaluate(() => sessionStorage.getItem('primedex-tcg-demo-transfer-v1'))).toBeNull();
+
+      const firstRemoteState = await readRemoteUserState(page);
+      expect(firstRemoteState.accountId).toBe(firstAccountId);
+      const firstRemoteTokens = collectionCardTokens(firstRemoteState);
+      const firstSetTokens = tokensForSet(firstRemoteTokens, 'base1');
+      expect(firstSetTokens.filter((token) => cardIdFromToken(token) === firstCardId)).toHaveLength(1);
+      expect(new Set(firstRemoteTokens).size).toBe(firstRemoteTokens.length);
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const afterReloadTokens = collectionCardTokens(await readRemoteUserState(page));
+      expect(tokensForSet(afterReloadTokens, 'base1')).toEqual(firstSetTokens);
+
+      await signOutThroughDashboard(page);
+      const writesBeforeAllOwnedVerification = firstCardWriteCount;
+      await page.goto('/en/tcg/collection/en/base1');
+      const repeatedDemoLabel = await addDemoCard(page, 0);
+      expect(repeatedDemoLabel).toBe(firstDemoLabel);
+      await openDemoSignup(page);
+      await signInInOpenDialog(page, firstAccount);
+      await ensureSignedIn(page, firstAccount);
+      const duplicateReview = page.getByRole('region', { name: 'Review demo progress', exact: true });
+      await expect(duplicateReview).toContainText('0 new cards');
+      await expect(duplicateReview).toContainText('1 already in your collection');
+      await expect(duplicateReview.getByRole('status').filter({ hasText: 'Demo cards were added to your collection and confirmed by synchronization.' })).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(1_000);
+      expect(firstCardWriteCount).toBe(writesBeforeAllOwnedVerification);
+      const afterDuplicateState = await readRemoteUserState(page);
+      expect(afterDuplicateState.accountId).toBe(firstAccountId);
+      expect(tokensForSet(collectionCardTokens(afterDuplicateState), 'base1')).toEqual(firstSetTokens);
+
+      await signOutThroughDashboard(page);
+      await page.goto('/en/tcg/collection/en/base1');
+      const secondFirstDemoLabel = await addDemoCard(page, 0);
+      expect(secondFirstDemoLabel).toBe(firstDemoLabel);
+      const secondDemoLabel = await addDemoCard(page, 1, 2);
+      expect(secondDemoLabel).not.toBe(firstDemoLabel);
+      await openDemoSignup(page);
+      await signUpInOpenDialog(page, secondAccount, 'signup');
+      secondAccountCreated = true;
+      await ensureSignedIn(page, secondAccount);
+      const secondAccountId = await readAuthSessionUserId(page);
+      expect(secondAccountId).not.toBe(firstAccountId);
+
+      const secondTransferReview = page.getByRole('region', { name: 'Review demo progress', exact: true });
+      await expect(secondTransferReview).toBeVisible({ timeout: 30_000 });
+      await expect(secondTransferReview).toContainText('2 new cards');
+
+      const existingCardName = firstDemoLabel.replace(/^Demo: mark (.+) as owned$/, '$1');
+      await page.getByRole('button', { name: 'Add ' + existingCardName + ' to my collection', exact: true }).click();
+      const manageExistingCard = page.getByRole('button', { name: 'Manage ' + existingCardName + ' (1 owned)', exact: true });
+      await manageExistingCard.click();
+      const variantDialog = page.getByRole('dialog');
+      const existingVariantRow = variantDialog.locator('fieldset[data-variant]').first();
+      await expect(existingVariantRow).toBeVisible({ timeout: 20_000 });
+      await expect(existingVariantRow.locator('[aria-live="polite"]')).toHaveText('×1', { timeout: 20_000 });
+      const existingVariant = await existingVariantRow.getAttribute('data-variant');
+      if (!existingVariant) throw new Error('Existing card variant row did not expose its finish.');
+      await existingVariantRow.getByRole('button', { name: /^Increase / }).click();
+      await expect(existingVariantRow.locator('[aria-live="polite"]')).toHaveText('×2');
+      await variantDialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+      const existingCardId = firstCardId;
+      const preservedVariantToken = 'tcg2:en:base1|' + existingCardId + '|' + existingVariant + '|2';
+      await expect.poll(async () => collectionCardTokens(await readRemoteUserState(page)).includes(preservedVariantToken), { timeout: 45_000 }).toBe(true);
+      await expect(secondTransferReview).toContainText('1 new card');
+      await expect(secondTransferReview).toContainText('1 already in your collection');
+      await secondTransferReview.getByRole('button', { name: 'Add 1 card to my collection', exact: true }).click();
+      await expect(secondTransferReview.getByRole('status').filter({ hasText: 'Demo cards were added to your collection and confirmed by synchronization.' })).toBeVisible({ timeout: 45_000 });
+
+      const secondRemoteState = await readRemoteUserState(page);
+      expect(secondRemoteState.accountId).toBe(secondAccountId);
+      const secondSetTokens = tokensForSet(collectionCardTokens(secondRemoteState), 'base1');
+      expect(secondSetTokens).toHaveLength(2);
+      const secondCardId = cardIdFromToken(secondSetTokens.find((token) => cardIdFromToken(token) !== firstCardId) ?? '');
+      expect(secondCardId).not.toBe(firstCardId);
+      expect(secondSetTokens.filter((token) => cardIdFromToken(token) === firstCardId)).toEqual([preservedVariantToken]);
+      expect(secondSetTokens.filter((token) => cardIdFromToken(token) === secondCardId)).toHaveLength(1);
+      expect(tokensForSet(collectionCardTokens(firstRemoteState), 'base1')).toHaveLength(1);
+
+      await signOutThroughDashboard(page);
+      await page.goto('/en/tcg/collection/fr/base2');
+      await addDemoCard(page, 0);
+      await openDemoSignup(page);
+      await signInInOpenDialog(page, secondAccount);
+      await ensureSignedIn(page, secondAccount);
+      const frenchTransferReview = page.getByRole('region', { name: 'Review demo progress', exact: true });
+      await expect(frenchTransferReview).toBeVisible({ timeout: 30_000 });
+      await expect(frenchTransferReview).toContainText('1 new card');
+      await frenchTransferReview.getByRole('button', { name: 'Add 1 card to my collection', exact: true }).click();
+      await expect(frenchTransferReview.getByRole('status').filter({ hasText: 'Demo cards were added to your collection and confirmed by synchronization.' })).toBeVisible({ timeout: 45_000 });
+
+      const finalSecondState = await readRemoteUserState(page);
+      expect(finalSecondState.accountId).toBe(secondAccountId);
+      const finalSecondTokens = collectionCardTokens(finalSecondState);
+      expect(tokensForSet(finalSecondTokens, 'base1', 'en')).toEqual(secondSetTokens);
+      expect(tokensForSet(finalSecondTokens, 'base2', 'fr')).toHaveLength(1);
+      expect(new Set(finalSecondTokens).size).toBe(finalSecondTokens.length);
+      expect(telemetryHosts).toEqual([]);
+    } catch (error) {
+      primaryFailure = true;
+      throw error;
+    } finally {
+      releaseHeldResponse?.();
+      let cleanupSucceeded = true;
+      for (const [created, credentials] of [
+        [firstAccountCreated, firstAccount],
+        [secondAccountCreated, secondAccount],
+      ] as const) {
+        if (!created) continue;
+        try {
+          cleanupSucceeded = await deleteSyntheticAccountThroughUi(page, credentials) && cleanupSucceeded;
+        } catch {
+          cleanupSucceeded = false;
+        }
+      }
+      if (!cleanupSucceeded) {
+        test.info().annotations.push({ type: 'cleanup-failure', description: 'One or more generated @example.test accounts could not be deleted through their account UI.' });
+      }
+      await context.close();
+      if (!cleanupSucceeded && !primaryFailure) throw new Error('Generated synthetic test account cleanup failed.');
+    }
+  });
+
+  test('reconciles simultaneous collection edits while a committed transfer response is held', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const credentials = createSyntheticCredentials('concurrent-transfer');
+    const contextA: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const contextB: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const telemetryHostsA = await blockTelemetryRequests(contextA);
+    const telemetryHostsB = await blockTelemetryRequests(contextB);
+    const pageA = await contextA.newPage();
+    const pageB = await contextB.newPage();
+    let accountCreated = false;
+    let primaryFailure = false;
+    let firstCommittedToken = '';
+    let secondContextToken = '';
+    let staleConflictCountA = 0;
+    let staleConflictCountB = 0;
+    let firstResponseHeld = false;
+    let resolveFirstCommit: ((payload: RemoteWritePayload) => void) | null = null;
+    let resolveContextBAccepted: ((payload: RemoteWritePayload) => void) | null = null;
+    let resolveContextAAccepted: ((payload: RemoteWritePayload) => void) | null = null;
+    let releaseFirstResponse: (() => void) | null = null;
+    const firstCommit = new Promise<RemoteWritePayload>((resolve) => { resolveFirstCommit = resolve; });
+    const contextBAccepted = new Promise<RemoteWritePayload>((resolve) => { resolveContextBAccepted = resolve; });
+    const contextAAccepted = new Promise<RemoteWritePayload>((resolve) => { resolveContextAAccepted = resolve; });
+    const heldResponseGate = new Promise<void>((resolve) => { releaseFirstResponse = resolve; });
+    let baselineTokens: string[] = [];
+
+    try {
+      await pageA.goto('/en/tcg/collection/en/base1');
+      await rejectCookieBanner(pageA);
+      await pageA.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+      await pageA.getByRole('dialog').getByRole('heading', { name: 'Welcome back', exact: true }).waitFor();
+      await signUpInOpenDialog(pageA, credentials, 'signin');
+      accountCreated = true;
+      await ensureSignedIn(pageA, credentials);
+      const accountId = await readAuthSessionUserId(pageA);
+
+      await pageB.goto('/en/tcg/collection/en/base1');
+      await rejectCookieBanner(pageB);
+      await signInFromHeader(pageB, credentials);
+      expect(await readAuthSessionUserId(pageB)).toBe(accountId);
+
+      await pageA.goto('/en/tcg/collection/en/base1');
+      await pageB.goto('/en/tcg/collection/en/base1');
+      const initialA = await readRemoteUserState(pageA);
+      const initialB = await readRemoteUserState(pageB);
+      expect(initialA.accountId).toBe(accountId);
+      expect(initialB.accountId).toBe(accountId);
+      expect(initialB.updatedAt).toBe(initialA.updatedAt);
+      baselineTokens = existingCollectionTokens(initialA);
+      expect(existingCollectionTokens(initialB)).toEqual(baselineTokens);
+
+      const [labelsA, labelsB] = await Promise.all([
+        availableCollectionAddLabels(pageA),
+        availableCollectionAddLabels(pageB),
+      ]);
+      expect(new Set([labelsA[0], labelsA[1], labelsB[2]]).size).toBe(3);
+
+      await contextA.route('**/api/user-state', async (route) => {
+        if (route.request().method() !== 'PUT') {
+          await route.continue();
+          return;
+        }
+        const proposed = parseCollectionTokens(route.request().postData());
+        const additions = proposed.filter((token) => !baselineTokens.includes(token));
+        if (!firstResponseHeld && additions.length === 1) {
+          firstResponseHeld = true;
+          const response = await route.fetch();
+          const payload = await response.json() as RemoteWritePayload;
+          const committedTokens = payload.data?.tcgCollectionCards;
+          if (response.ok() && Array.isArray(committedTokens)) {
+            const committedAdditions = committedTokens.filter((token): token is string => typeof token === 'string' && !baselineTokens.includes(token));
+            firstCommittedToken = committedAdditions[0] ?? '';
+          }
+          resolveFirstCommit?.(payload);
+          await heldResponseGate;
+          await route.fulfill({ response, body: JSON.stringify(payload) });
+          return;
+        }
+
+        const response = await route.fetch();
+        if (response.status() === 409) staleConflictCountA += 1;
+        const payload = await response.json() as RemoteWritePayload;
+        const savedTokens = payload.data?.tcgCollectionCards;
+        if (response.ok() && Array.isArray(savedTokens)
+          && firstCommittedToken
+          && secondContextToken
+          && savedTokens.includes(firstCommittedToken)
+          && savedTokens.includes(secondContextToken)
+          && savedTokens.filter((token) => typeof token === 'string' && !baselineTokens.includes(token)).length === 3) {
+          resolveContextAAccepted?.(payload);
+        }
+        await route.fulfill({ response, body: JSON.stringify(payload) });
+      });
+
+      await pageA.getByRole('button', { name: labelsA[0], exact: true }).click();
+      const firstPayload = await firstCommit;
+      expect(firstCommittedToken).not.toBe('');
+      expect(firstPayload.data?.tcgCollectionCards).toContain(firstCommittedToken);
+
+      // This edit is local while the first server commit's response is still held.
+      await pageA.getByRole('button', { name: labelsA[1], exact: true }).click();
+      await expect(pageA.getByRole('button', { name: labelsA[1], exact: true })).toHaveCount(0, { timeout: 15_000 });
+
+      await contextB.route('**/api/user-state', async (route) => {
+        if (route.request().method() !== 'PUT') {
+          await route.continue();
+          return;
+        }
+        const proposed = parseCollectionTokens(route.request().postData());
+        const additions = proposed.filter((token) => !baselineTokens.includes(token));
+        const response = await route.fetch();
+        if (response.status() === 409) {
+          staleConflictCountB += 1;
+          secondContextToken = additions.find((token) => token !== firstCommittedToken) ?? secondContextToken;
+        }
+        const payload = await response.json() as RemoteWritePayload;
+        const savedTokens = payload.data?.tcgCollectionCards;
+        if (response.ok() && Array.isArray(savedTokens)
+          && firstCommittedToken
+          && secondContextToken
+          && savedTokens.includes(firstCommittedToken)
+          && savedTokens.includes(secondContextToken)) {
+          resolveContextBAccepted?.(payload);
+        }
+        await route.fulfill({ response, body: JSON.stringify(payload) });
+      });
+
+      await pageB.getByRole('button', { name: labelsB[2], exact: true }).click();
+      const contextBCommit = await contextBAccepted;
+      expect(staleConflictCountB).toBeGreaterThanOrEqual(1);
+      expect(secondContextToken).not.toBe('');
+      expect(contextBCommit.data?.tcgCollectionCards).toContain(firstCommittedToken);
+      expect(contextBCommit.data?.tcgCollectionCards).toContain(secondContextToken);
+
+      releaseFirstResponse?.();
+      const contextACommit = await contextAAccepted;
+      expect(staleConflictCountA).toBeGreaterThanOrEqual(1);
+      expect(contextACommit.data?.tcgCollectionCards).toContain(firstCommittedToken);
+      expect(contextACommit.data?.tcgCollectionCards).toContain(secondContextToken);
+
+      await expect.poll(async () => {
+        const state = await readRemoteUserState(pageA);
+        return collectionCardTokens(state).filter((token) => !baselineTokens.includes(token)).length;
+      }, { timeout: 45_000 }).toBe(3);
+      const finalStateA = await readRemoteUserState(pageA);
+      const finalStateB = await readRemoteUserState(pageB);
+      expect(finalStateA.accountId).toBe(accountId);
+      expect(finalStateB.accountId).toBe(accountId);
+      const finalTokens = collectionCardTokens(finalStateA);
+      const finalAdditions = finalTokens.filter((token) => !baselineTokens.includes(token));
+      expect(new Set(finalAdditions).size).toBe(3);
+      expect(finalAdditions).toContain(firstCommittedToken);
+      expect(finalAdditions).toContain(secondContextToken);
+      expect(new Set(finalTokens).size).toBe(finalTokens.length);
+      expect(collectionCardTokens(finalStateB)).toEqual(finalTokens);
+      expect(telemetryHostsA).toEqual([]);
+      expect(telemetryHostsB).toEqual([]);
+    } catch (error) {
+      primaryFailure = true;
+      throw error;
+    } finally {
+      releaseFirstResponse?.();
+      await contextB.close();
+      let cleanupSucceeded = !accountCreated;
+      if (accountCreated) {
+        try {
+          cleanupSucceeded = await deleteSyntheticAccountThroughUi(pageA, credentials);
+        } catch {
+          cleanupSucceeded = false;
+        }
+      }
+      if (!cleanupSucceeded) {
+        test.info().annotations.push({ type: 'cleanup-failure', description: 'The generated concurrent-edit @example.test account could not be deleted through its account UI.' });
+      }
+      await contextA.close();
+      if (!cleanupSucceeded && !primaryFailure) throw new Error('The generated synthetic test account cleanup failed.');
+    }
+  });
+});
