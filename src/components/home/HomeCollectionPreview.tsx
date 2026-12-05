@@ -47,7 +47,7 @@ export async function HomeCollectionPreview({ language }: { language: SupportedL
         <p>{t('lunidex_home.preview_count')}</p>
       </div>
       <Link href={localeHref('/tcg/start?source=home_cta', language)} className="home-inline-link">
-        {t('lunidex_home.preview_cta')} <ArrowRight size={16} aria-hidden="true" />
+        {t('tcg.demo.try_checklist')} <ArrowRight size={16} aria-hidden="true" />
       </Link>
     </section>
   );

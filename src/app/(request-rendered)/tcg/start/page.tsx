@@ -1,10 +1,16 @@
 import type { Metadata } from 'next';
+import { cache } from 'react';
 import { TCGStartPage } from './TCGStartPage';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
+import { getServerAuthUser } from '@/lib/neon/auth';
+
+const getTCGStartAuthUser = cache(getServerAuthUser);
 
 export async function generateMetadata(): Promise<Metadata> {
-  const [t, language] = await Promise.all([getServerT(), getServerLanguage()]);
-  const title = t('tcg.activation.start_title', { defaultValue: 'Start your collection' });
+  const [t, language, user] = await Promise.all([getServerT(), getServerLanguage(), getTCGStartAuthUser()]);
+  const title = t(user ? 'tcg.activation.start_title' : 'tcg.demo.start_title', {
+    defaultValue: user ? 'Start your collection' : 'Try a set checklist',
+  });
   const description = t('auth.signup_subtitle', { defaultValue: 'Sign in to save your Pokémon TCG collection online.' });
 
   return {
@@ -15,6 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function TCGStartRoute() {
-  return <TCGStartPage />;
+export default async function TCGStartRoute() {
+  const user = await getTCGStartAuthUser();
+  return <TCGStartPage initialAuthenticated={Boolean(user)} />;
 }
