@@ -15,6 +15,10 @@ vi.mock('@/lib/neon/auth', () => ({
 }));
 vi.mock('@/lib/api/observed-route', () => ({
   withObservedRouteHandler: (_route: string, _feature: string, handler: (...args: never[]) => unknown) => handler,
+  markObservedRouteFailure: <T extends Response>(response: T, error: unknown): T => {
+    void error;
+    return response;
+  },
 }));
 
 import { DELETE } from './route';
@@ -63,5 +67,19 @@ describe('owner TCG collection share controls', () => {
     expect(response.status).toBe(401);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(mocks.sql).not.toHaveBeenCalled();
+  });
+
+  it('keeps the existing generic response when a database failure is observed', async () => {
+    mocks.sql.mockRejectedValue(Object.assign(new Error('private SQL and credentials'), { code: '08006' }));
+    const request = new NextRequest(`https://lunidex.app/api/tcg/custom-collections/${collectionId}/share`, {
+      method: 'DELETE',
+      headers: { origin: 'https://lunidex.app' },
+    });
+
+    const response = await invokeDelete(request, { params: Promise.resolve({ collectionId }) });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    await expect(response.json()).resolves.toEqual({ error: 'Share could not be revoked' });
   });
 });

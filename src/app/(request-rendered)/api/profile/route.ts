@@ -4,7 +4,7 @@ import { ensureNeonUser, getNeonUserFromRequest } from '@/lib/neon/auth';
 import { isInactiveAccountError } from '@/lib/neon/errors';
 import { getNeonClient, type NeonSql } from '@/lib/neon/server';
 import { HANDLE_MAX_LENGTH, HANDLE_MIN_LENGTH, HANDLE_REGEX } from '@/types/dashboard';
-import { withObservedRouteHandler } from '@/lib/api/observed-route';
+import { markObservedRouteFailure, withObservedRouteHandler } from '@/lib/api/observed-route';
 
 interface ProfileSettingsRow {
   public_handle: string | null;
@@ -106,7 +106,10 @@ async function patchProfile(request: NextRequest): Promise<NextResponse> {
     if (isUniqueViolation(error)) {
       return NextResponse.json({ error: 'Handle already taken' }, { status: 409 });
     }
-    return NextResponse.json({ error: 'Failed to update profile' }, { status: 500 });
+    return markObservedRouteFailure(
+      NextResponse.json({ error: 'Failed to update profile' }, { status: 500 }),
+      error,
+    );
   }
 
   if (!updatedRows[0]) return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
@@ -143,12 +146,15 @@ async function patchProfile(request: NextRequest): Promise<NextResponse> {
       if (isInactiveAccountError(error)) {
         return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
       }
-      return NextResponse.json({ error: 'Failed to refresh profile' }, { status: 500 });
+      return markObservedRouteFailure(
+        NextResponse.json({ error: 'Failed to refresh profile' }, { status: 500 }),
+        error,
+      );
     }
   }
 
   return NextResponse.json({ profile: updatedRows[0] }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-export const GET = withObservedRouteHandler('/api/profile', 'profile', getProfile);
-export const PATCH = withObservedRouteHandler('/api/profile', 'profile', patchProfile);
+export const GET = withObservedRouteHandler('/api/profile', 'profile', getProfile, { safeFailureDiagnostics: true });
+export const PATCH = withObservedRouteHandler('/api/profile', 'profile', patchProfile, { safeFailureDiagnostics: true });
