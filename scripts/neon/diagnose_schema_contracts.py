@@ -246,7 +246,12 @@ def classify_sqlstate(sqlstate: Optional[str], stage: str) -> tuple[str, Optiona
     code = sqlstate.upper()
     if not re.fullmatch(r"[0-9A-Z]{5}", code):
         return "unexpected", None
-    startup_stages = {"tls", "connection", "client_tls_verification"}
+    startup_stages = {
+        "tls",
+        "connection",
+        "client_tls_verification",
+        "backend_tls_observation",
+    }
     if code == "08P01" or (code in {"22023", "42704"} and stage in startup_stages):
         return "startup_parameter", code
     if code.startswith("28"):

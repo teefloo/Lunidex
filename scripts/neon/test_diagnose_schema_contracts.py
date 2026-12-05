@@ -128,6 +128,12 @@ class ClassificationTests(unittest.TestCase):
             diagnostic.classify_sqlstate("42704", "tls"),
             ("startup_parameter", "42704"),
         )
+        for state in ("22023", "42704"):
+            with self.subTest(state=state, stage="backend_tls_observation"):
+                self.assertEqual(
+                    diagnostic.classify_sqlstate(state, "backend_tls_observation"),
+                    ("startup_parameter", state),
+                )
         self.assertEqual(
             diagnostic.classify_sqlstate("42704", "contracts"),
             ("sql", "42704"),
