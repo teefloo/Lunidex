@@ -23,4 +23,23 @@ describe('custom TCG collection translations', () => {
       zh: '已保存的手动卡牌顺序',
     });
   });
+
+  it('localizes every binder account and recovery message in all supported languages', () => {
+    const accessKeys = [
+      'account_required',
+      'account_checking',
+      'account_session_unavailable',
+      'account_sync_unavailable',
+      'account_sync_unconfigured',
+      'account_sign_in',
+      'account_retry_session',
+      'account_retry_sync',
+    ] as const satisfies readonly (keyof typeof tcgCustomCollectionsTranslations.en)[];
+
+    for (const [language, translations] of Object.entries(tcgCustomCollectionsTranslations)) {
+      for (const key of accessKeys) {
+        expect(translations[key].trim().length, `${language}.${key}`).toBeGreaterThan(0);
+      }
+    }
+  });
 });
