@@ -47,9 +47,12 @@ function CommandDialog({
   showCloseButton?: boolean
   children: React.ReactNode
 }) {
+  const isModal = props.modal === undefined || props.modal === true;
+
   return (
     <Dialog {...props}>
       <DialogContent
+        aria-modal={isModal ? true : undefined}
         className={cn(
           "top-1/3 translate-y-0 overflow-hidden p-0",
           className
