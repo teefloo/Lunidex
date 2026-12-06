@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { classifyEmptySchemaResult, READ_ONLY_EMPTY_SQL } from './lunidex-test-neon.mjs';
+import {
+  classifyEmptySchemaResult,
+  classifySyntheticAuthUserContract,
+  READ_ONLY_EMPTY_SQL,
+  READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL,
+} from './lunidex-test-neon.mjs';
 
 const testHost = process.env.LUNIDEX_SCHEMA_TEST_PGHOST;
 const allowedTestHosts = new Set(['127.0.0.1', 'localhost']);
@@ -77,6 +82,66 @@ test('classifies extension-only and non-empty schemas on a disposable PostgreSQL
 
     const connectionFailure = runDisposablePsql({ ...testConnection, port: '1' }, READ_ONLY_EMPTY_SQL);
     assert.equal(classifyEmptySchemaResult(connectionFailure), 'metadata-query-failed');
+  } finally {
+    const dropDatabase = runDisposablePsql(adminConnection, `drop database if exists "${database}"`);
+    assert.equal(dropDatabase.ok, true);
+  }
+});
+
+test('diagnoses synthetic Auth user contract states on disposable PostgreSQL without reading rows', {
+  skip: !testHost,
+}, () => {
+  const adminConnection = connectionFromTestEnvironment('postgres');
+  const database = `lunidex_auth_contract_${randomUUID().replaceAll('-', '')}`;
+  const testConnection = connectionFromTestEnvironment(database);
+
+  try {
+    const createDatabase = runDisposablePsql(adminConnection, `create database "${database}"`);
+    assert.equal(createDatabase.ok, true);
+
+    const readContract = () => {
+      const result = runDisposablePsql(testConnection, READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL);
+      assert.equal(result.ok, true);
+      return classifySyntheticAuthUserContract({ ...result, errorCategory: 'none' });
+    };
+
+    assert.deepEqual(readContract(), {
+      contractStatus: 'auth_relation_missing',
+      errorCategory: 'auth_relation_missing',
+    });
+
+    assert.equal(runDisposablePsql(testConnection, 'create schema neon_auth').ok, true);
+    assert.equal(
+      runDisposablePsql(
+        testConnection,
+        'create view neon_auth."user" as select null::text as id, null::text as email',
+      ).ok,
+      true,
+    );
+    assert.deepEqual(readContract(), {
+      contractStatus: 'auth_relation_kind_mismatch',
+      errorCategory: 'auth_relation_kind_mismatch',
+    });
+
+    assert.equal(runDisposablePsql(testConnection, 'drop view neon_auth."user"').ok, true);
+    assert.equal(
+      runDisposablePsql(testConnection, 'create table neon_auth."user" (id text primary key)').ok,
+      true,
+    );
+    assert.deepEqual(readContract(), {
+      contractStatus: 'auth_email_column_missing',
+      errorCategory: 'auth_email_column_missing',
+    });
+
+    assert.equal(runDisposablePsql(testConnection, 'drop table neon_auth."user"').ok, true);
+    assert.equal(
+      runDisposablePsql(
+        testConnection,
+        'create table neon_auth."user" (id text primary key, email text)',
+      ).ok,
+      true,
+    );
+    assert.deepEqual(readContract(), { contractStatus: 'ready', errorCategory: 'none' });
   } finally {
     const dropDatabase = runDisposablePsql(adminConnection, `drop database if exists "${database}"`);
     assert.equal(dropDatabase.ok, true);

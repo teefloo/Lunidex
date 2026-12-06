@@ -183,6 +183,13 @@ export function runPsql(connection, sql, options = {}) {
 const psqlErrorCategories = new Set([
   'none',
   'auth_contract_unverified',
+  'auth_relation_missing',
+  'auth_relation_kind_mismatch',
+  'auth_id_column_missing',
+  'auth_id_column_contract_mismatch',
+  'auth_email_column_missing',
+  'auth_email_column_type_mismatch',
+  'auth_primary_key_mismatch',
   'tls',
   'connection',
   'timeout',
@@ -190,7 +197,25 @@ const psqlErrorCategories = new Set([
   'authentication',
   'permissions',
   'parsing',
+  'residual_synthetic_accounts',
   'unknown',
+]);
+
+const authUserContractStatuses = new Set([
+  'auth_relation_missing',
+  'auth_relation_kind_mismatch',
+  'auth_id_column_missing',
+  'auth_id_column_contract_mismatch',
+  'auth_email_column_missing',
+  'auth_email_column_type_mismatch',
+  'auth_primary_key_mismatch',
+]);
+const authUserContractOutputStatuses = new Set([
+  'ready',
+  'unavailable',
+  'parsing',
+  'not-run',
+  ...authUserContractStatuses,
 ]);
 
 export function classifyPsqlErrorCategory(stderr, spawnErrorCode) {
@@ -204,6 +229,24 @@ export function classifyPsqlErrorCategory(stderr, spawnErrorCode) {
   if (/syntax error|relation .* does not exist|column .* does not exist|function .* does not exist|invalid input syntax|sqlstate|^(error|fatal):/.test(message)) return 'sql_error';
   if (spawnErrorCode === 'ENOENT' || spawnErrorCode === 'EACCES') return 'unknown';
   return 'unknown';
+}
+
+export function classifySyntheticAuthUserContract(result) {
+  if (!result.ok) {
+    const errorCategory = psqlErrorCategories.has(result.errorCategory) && result.errorCategory !== 'none'
+      ? result.errorCategory
+      : 'unknown';
+    return { contractStatus: 'unavailable', errorCategory };
+  }
+  if (result.output === 'ready') return { contractStatus: 'ready', errorCategory: 'none' };
+  if (authUserContractStatuses.has(result.output)) {
+    return { contractStatus: result.output, errorCategory: result.output };
+  }
+  return { contractStatus: 'parsing', errorCategory: 'parsing' };
+}
+
+export function isSyntheticAuthContractStatus(value) {
+  return authUserContractOutputStatuses.has(value);
 }
 
 export const READ_ONLY_READINESS_SQL = `
@@ -220,47 +263,67 @@ export const READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL = `
 begin read only;
 set local statement_timeout = '8s';
 set local lock_timeout = '2s';
-select case when exists (
-  select 1
-  from pg_catalog.pg_class c
-  join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-  where n.nspname = 'neon_auth'
-    and c.relname = 'user'
-    and c.relkind = 'r'
-    and exists (
-      select 1
-      from pg_catalog.pg_attribute a
-      join pg_catalog.pg_type t on t.oid = a.atttypid
-      where a.attrelid = c.oid
-        and a.attname = 'id'
-        and a.attnotnull
-        and not a.attisdropped
-        and t.typname = 'text'
-    )
-    and exists (
-      select 1
-      from pg_catalog.pg_attribute a
-      join pg_catalog.pg_type t on t.oid = a.atttypid
-      where a.attrelid = c.oid
-        and a.attname = 'email'
-        and not a.attisdropped
-        and t.typname = 'text'
-    )
-    and exists (
-      select 1
-      from pg_catalog.pg_index i
-      join pg_catalog.pg_attribute a
-        on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
-      where i.indrelid = c.oid
-        and i.indisprimary
-        and i.indisvalid
-        and i.indisready
-        and i.indnkeyatts = 1
-        and i.indnatts = 1
-        and a.attname = 'id'
-        and a.attnum = i.indkey[0]
-    )
-) then 'ready' else 'unverified' end;
+select case
+  when not exists (
+    select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'neon_auth' and c.relname = 'user'
+  ) then 'auth_relation_missing'
+  when not exists (
+    select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'neon_auth' and c.relname = 'user' and c.relkind = 'r'
+  ) then 'auth_relation_kind_mismatch'
+  when not exists (
+    select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_attribute a on a.attrelid = c.oid
+    where n.nspname = 'neon_auth' and c.relname = 'user'
+      and a.attname = 'id' and not a.attisdropped
+  ) then 'auth_id_column_missing'
+  when not exists (
+    select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_attribute a on a.attrelid = c.oid
+    join pg_catalog.pg_type t on t.oid = a.atttypid
+    where n.nspname = 'neon_auth' and c.relname = 'user'
+      and a.attname = 'id' and not a.attisdropped
+      and a.attnotnull and t.typname = 'text' and t.typnamespace = 'pg_catalog'::regnamespace
+  ) then 'auth_id_column_contract_mismatch'
+  when not exists (
+    select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_attribute a on a.attrelid = c.oid
+    where n.nspname = 'neon_auth' and c.relname = 'user'
+      and a.attname = 'email' and not a.attisdropped
+  ) then 'auth_email_column_missing'
+  when not exists (
+    select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_attribute a on a.attrelid = c.oid
+    join pg_catalog.pg_type t on t.oid = a.atttypid
+    where n.nspname = 'neon_auth' and c.relname = 'user'
+      and a.attname = 'email' and not a.attisdropped
+      and t.typname = 'text' and t.typnamespace = 'pg_catalog'::regnamespace
+  ) then 'auth_email_column_type_mismatch'
+  when not exists (
+    select 1
+    from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attname = 'id'
+    join pg_catalog.pg_index i on i.indrelid = c.oid
+    where n.nspname = 'neon_auth' and c.relname = 'user'
+      and not a.attisdropped and i.indisprimary and i.indisvalid and i.indisready
+      and i.indnkeyatts = 1 and i.indnatts = 1 and a.attnum = i.indkey[0]
+  ) then 'auth_primary_key_mismatch'
+  else 'ready'
+end;
 rollback;
 `;
 

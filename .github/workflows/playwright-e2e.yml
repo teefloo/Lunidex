@@ -183,20 +183,20 @@ jobs:
         if: >-
           always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status == 'verified_zero'
-        run: echo "::notice title=Synthetic account preflight::verified_zero error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }}"
+        run: echo "::notice title=Synthetic account preflight::verified_zero error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
       - name: Synthetic account preflight marker — residual synthetic accounts
         if: >-
           always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status == 'residual_synthetic_accounts'
-        run: echo "::notice title=Synthetic account preflight::residual_synthetic_accounts error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }}"
+        run: echo "::notice title=Synthetic account preflight::residual_synthetic_accounts error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
       - name: Synthetic account preflight marker — verification unavailable
         if: >-
           always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status != 'verified_zero' &&
           steps.synthetic_count_before.outputs.status != 'residual_synthetic_accounts'
-        run: echo "::notice title=Synthetic account preflight::verification_unavailable error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }}"
+        run: echo "::notice title=Synthetic account preflight::verification_unavailable error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
       - name: Require verified zero before authenticated Playwright
         if: >-
@@ -241,20 +241,20 @@ jobs:
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status == 'verified_zero'
-        run: echo "::notice title=Synthetic account cleanup::verified_zero error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }}"
+        run: echo "::notice title=Synthetic account cleanup::verified_zero error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
       - name: Synthetic account cleanup marker — residual synthetic accounts
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status == 'residual_synthetic_accounts'
-        run: echo "::notice title=Synthetic account cleanup::residual_synthetic_accounts error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }}"
+        run: echo "::notice title=Synthetic account cleanup::residual_synthetic_accounts error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
       - name: Synthetic account cleanup marker — verification unavailable
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status != 'verified_zero' &&
           steps.synthetic_count_after.outputs.status != 'residual_synthetic_accounts'
-        run: echo "::notice title=Synthetic account cleanup::verification_unavailable error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }}"
+        run: echo "::notice title=Synthetic account cleanup::verification_unavailable error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
       - name: Require verified zero after authenticated cleanup
         if: >-

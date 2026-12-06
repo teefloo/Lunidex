@@ -71,6 +71,8 @@ const allowedPhases = new Set([
   'telemetry-isolation-confirmed',
   'test-flow-completed',
   'test-body-failed',
+  'synthetic-auth-preflight',
+  'synthetic-auth-cleanup',
   'cleanup-started',
   'cleanup-account-removal-started',
   'cleanup-work-context-close-failed',
@@ -124,11 +126,26 @@ const errorCategories = new Set([
   'authentication',
   'synchronization',
   'timeout',
+  'tls',
+  'connection',
+  'sql_error',
+  'authentication',
+  'permissions',
+  'parsing',
   'assertion',
   'cleanup',
+  'auth_contract_unverified',
+  'auth_relation_missing',
+  'auth_relation_kind_mismatch',
+  'auth_id_column_missing',
+  'auth_id_column_contract_mismatch',
+  'auth_email_column_missing',
+  'auth_email_column_type_mismatch',
+  'auth_primary_key_mismatch',
+  'residual_synthetic_accounts',
   'unknown',
 ]);
-const cleanupStatuses = new Set(['not-needed', 'confirmed', 'unconfirmed']);
+const cleanupStatuses = new Set(['not-needed', 'not-run', 'confirmed', 'unconfirmed']);
 const phaseStatuses = new Set(['passed', 'failed']);
 
 export function classifySanitizedAuthFailure(lastCompletedPhase) {

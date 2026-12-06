@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { sanitizeSanitizedAuthAnnotation } from './sanitized-auth-report.mjs';
 import SanitizedAuthenticatedE2EReporter from './sanitized-auth-reporter.mjs';
 
 test('authenticated reporter emits status only and never inspects test details', () => {
@@ -91,4 +92,26 @@ test('other test statuses are reduced to a fixed enum', () => {
     '::notice title=Sanitized authenticated E2E report::{"phases":[],"outcome":"failed","errorCategory":"cleanup","cleanupStatus":"unconfirmed"}',
     '',
   ].join('\n'));
+});
+
+test('preflight annotations preserve only fixed metadata phases and enums', () => {
+  const annotation = sanitizeSanitizedAuthAnnotation({
+    phases: [
+      { phase: 'synthetic-auth-preflight', status: 'failed' },
+      { phase: 'account@example.test', status: 'failed' },
+    ],
+    outcome: 'failed',
+    errorCategory: 'auth_relation_missing',
+    cleanupStatus: 'not-run',
+    url: 'https://secret.example',
+  });
+
+  assert.deepEqual(annotation, {
+    phases: [{ phase: 'synthetic-auth-preflight', status: 'failed' }],
+    outcome: 'failed',
+    errorCategory: 'auth_relation_missing',
+    cleanupStatus: 'not-run',
+  });
+  assert.equal(JSON.stringify(annotation).includes('@example.test'), false);
+  assert.equal(JSON.stringify(annotation).includes('secret.example'), false);
 });

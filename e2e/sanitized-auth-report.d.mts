@@ -3,11 +3,23 @@ export type SanitizedErrorCategory =
   | 'authentication'
   | 'synchronization'
   | 'timeout'
+  | 'tls'
+  | 'connection'
+  | 'sql_error'
   | 'assertion'
   | 'cleanup'
+  | 'auth_contract_unverified'
+  | 'auth_relation_missing'
+  | 'auth_relation_kind_mismatch'
+  | 'auth_id_column_missing'
+  | 'auth_id_column_contract_mismatch'
+  | 'auth_email_column_missing'
+  | 'auth_email_column_type_mismatch'
+  | 'auth_primary_key_mismatch'
+  | 'residual_synthetic_accounts'
   | 'unknown';
 
-export type SanitizedCleanupStatus = 'not-needed' | 'confirmed' | 'unconfirmed';
+export type SanitizedCleanupStatus = 'not-needed' | 'not-run' | 'confirmed' | 'unconfirmed';
 
 export interface SanitizedAuthReport {
   phases: Array<{ phase: string; status: 'passed' | 'failed' }>;
