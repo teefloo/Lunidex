@@ -292,7 +292,7 @@ select case
     join pg_catalog.pg_type t on t.oid = a.atttypid
     where n.nspname = 'neon_auth' and c.relname = 'user'
       and a.attname = 'id' and not a.attisdropped
-      and a.attnotnull and t.typname = 'text' and t.typnamespace = 'pg_catalog'::regnamespace
+      and a.attnotnull and t.typname in ('text', 'uuid') and t.typnamespace = 'pg_catalog'::regnamespace
   ) then 'auth_id_column_contract_mismatch'
   when not exists (
     select 1

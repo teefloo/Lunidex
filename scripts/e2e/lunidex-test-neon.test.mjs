@@ -89,6 +89,7 @@ test('synthetic Auth account count requires a verified catalog contract and emit
   assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /set local lock_timeout = '2s'/i);
   assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /pg_catalog\.pg_class/i);
   assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /pg_catalog\.pg_attribute/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /t\.typname in \('text', 'uuid'\)/i);
   for (const diagnostic of [
     'auth_relation_missing',
     'auth_relation_kind_mismatch',

@@ -142,6 +142,28 @@ test('diagnoses synthetic Auth user contract states on disposable PostgreSQL wit
       true,
     );
     assert.deepEqual(readContract(), { contractStatus: 'ready', errorCategory: 'none' });
+    assert.equal(runDisposablePsql(testConnection, 'drop table neon_auth."user"').ok, true);
+    assert.equal(
+      runDisposablePsql(
+        testConnection,
+        'create table neon_auth."user" (id uuid primary key, email text not null)',
+      ).ok,
+      true,
+    );
+    assert.deepEqual(readContract(), { contractStatus: 'ready', errorCategory: 'none' });
+
+    assert.equal(runDisposablePsql(testConnection, 'drop table neon_auth."user"').ok, true);
+    assert.equal(
+      runDisposablePsql(
+        testConnection,
+        'create table neon_auth."user" (id integer primary key, email text)',
+      ).ok,
+      true,
+    );
+    assert.deepEqual(readContract(), {
+      contractStatus: 'auth_id_column_contract_mismatch',
+      errorCategory: 'auth_id_column_contract_mismatch',
+    });
   } finally {
     const dropDatabase = runDisposablePsql(adminConnection, `drop database if exists "${database}"`);
     assert.equal(dropDatabase.ok, true);
