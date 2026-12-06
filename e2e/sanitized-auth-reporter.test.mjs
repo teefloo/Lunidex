@@ -50,7 +50,7 @@ test('authenticated reporter emits status only and never inspects test details',
       },
     });
 
-    reporter.onBegin();
+    reporter.onBegin({}, { allTests: () => [] });
     reporter.onTestEnd(testCase, testResult);
     reporter.onEnd(runResult);
   } finally {
@@ -59,13 +59,45 @@ test('authenticated reporter emits status only and never inspects test details',
 
   assert.equal(output, [
     '[authenticated-e2e] run=started',
+    '[authenticated-e2e] tests-discovered=0',
     '[authenticated-e2e] test=failed',
     '[authenticated-e2e] run=failed',
-    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"signup-ui-completed","status":"passed"},{"phase":"account-session-check-started","status":"failed"}],"outcome":"failed","failurePhase":"account-session-check-started","errorCategory":"authentication","cleanupStatus":"unconfirmed"}',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"signup-ui-completed","status":"passed"},{"phase":"account-session-check-started","status":"failed"}],"outcome":"failed","failurePhase":"account-session-check-started","errorCategory":"authentication","cleanupStatus":"unconfirmed","discoveredTestCount":0}',
     '',
   ].join('\n'));
   assert.equal((output.match(/::notice/g) ?? []).length, 1);
   assert.doesNotMatch(output, /private-email|example\.test|secret text|lastFailedPhase|raw secret|password/i);
+});
+
+test('emits only the number of discovered tests without reading test details', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const testCase = new Proxy({}, {
+      get() {
+        throw new Error('test titles and details must not be read');
+      },
+    });
+    const config = new Proxy({}, {
+      get() {
+        throw new Error('configuration details must not be read');
+      },
+    });
+    reporter.onBegin(config, { allTests: () => [testCase, testCase] });
+    reporter.onEnd({ status: 'failed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /\[authenticated-e2e\] tests-discovered=2/);
+  assert.match(output, /"discoveredTestCount":2/);
+  assert.doesNotMatch(output, /test titles|configuration details/);
 });
 
 test('other test statuses are reduced to a fixed enum', () => {
@@ -89,7 +121,7 @@ test('other test statuses are reduced to a fixed enum', () => {
     '[authenticated-e2e] test=skipped',
     '[authenticated-e2e] test=failed',
     '[authenticated-e2e] run=failed',
-    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"playwright-test-started","status":"failed"}],"outcome":"failed","failurePhase":"playwright-test-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed"}',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"playwright-test-started","status":"failed"}],"outcome":"failed","failurePhase":"playwright-test-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed","discoveredTestCount":null}',
     '',
   ].join('\n'));
 });
@@ -184,7 +216,7 @@ test('failed runner with no test results gets only the fixed run-start fallback'
   }
 
   assert.match(output, /"phases":\[\{"phase":"playwright-run-started","status":"failed"\}\]/);
-  assert.match(output, /"failurePhase":"playwright-run-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed"/);
+  assert.match(output, /"failurePhase":"playwright-run-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed","discoveredTestCount":null/);
   assert.doesNotMatch(output, /arbitrary|secret-value|example\.test/i);
 });
 
@@ -198,6 +230,7 @@ test('global Playwright errors contribute only a classified enum to fallback rep
   };
 
   try {
+    reporter.onBegin({}, { allTests: () => [] });
     const globalError = new Proxy({}, {
       get(_target, key) {
         if (key === 'message') return 'Failed to load playwright.config.ts for private@example.test token=secret-value';
@@ -217,7 +250,7 @@ test('global Playwright errors contribute only a classified enum to fallback rep
   }
 
   assert.match(output, /"phase":"playwright-run-started","status":"failed"/);
-  assert.match(output, /"errorCategory":"playwright_config","cleanupStatus":"unconfirmed"/);
+  assert.match(output, /"errorCategory":"playwright_config","cleanupStatus":"unconfirmed","discoveredTestCount":0/);
   assert.doesNotMatch(output, /private@example\.test|secret-value|Failed to load/);
 });
 

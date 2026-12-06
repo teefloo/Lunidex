@@ -14,6 +14,16 @@ function safeTestStatus(status) {
   return 'failed';
 }
 
+function countDiscoveredTests(suite) {
+  try {
+    if (!suite || typeof suite !== 'object' || typeof suite.allTests !== 'function') return null;
+    const tests = suite.allTests();
+    return Array.isArray(tests) ? tests.length : null;
+  } catch {
+    return null;
+  }
+}
+
 function readSanitizedReport(result) {
   const attachments = Array.isArray(result.attachments) ? result.attachments : [];
   const attachment = attachments.find((item) => item
@@ -33,7 +43,7 @@ function escapeWorkflowData(value) {
   return value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
-function aggregateSanitizedReports(reports, testStatuses, runStatus) {
+function aggregateSanitizedReports(reports, testStatuses, runStatus, discoveredTestCount) {
   const hasCompleteReports = reports.length > 0 && reports.length === testStatuses.length;
   const allReportsPassed = hasCompleteReports && reports.every((report) => report.outcome === 'passed');
   const outcome = runStatus === 'passed' && allReportsPassed && testStatuses.every((status) => status !== 'failed')
@@ -51,6 +61,7 @@ function aggregateSanitizedReports(reports, testStatuses, runStatus) {
     failurePhase: reports.find((report) => report.failurePhase)?.failurePhase ?? null,
     errorCategory,
     cleanupStatus,
+    discoveredTestCount,
   };
 }
 
@@ -98,10 +109,13 @@ export default class SanitizedAuthenticatedE2EReporter {
     this.testStatuses = [];
     this.startedTestCount = 0;
     this.globalErrorCategory = null;
+    this.discoveredTestCount = null;
   }
 
-  onBegin() {
+  onBegin(_config, suite) {
+    this.discoveredTestCount = countDiscoveredTests(suite);
     process.stdout.write('[authenticated-e2e] run=started\n');
+    process.stdout.write(`[authenticated-e2e] tests-discovered=${this.discoveredTestCount}\n`);
   }
 
   onTestBegin() {
@@ -166,7 +180,12 @@ export default class SanitizedAuthenticatedE2EReporter {
         'unconfirmed',
       ))]
       : this.reports;
-    const annotation = aggregateSanitizedReports(reports, this.testStatuses, runStatus);
+    const annotation = aggregateSanitizedReports(
+      reports,
+      this.testStatuses,
+      runStatus,
+      this.discoveredTestCount,
+    );
     process.stdout.write(`::notice title=Sanitized authenticated E2E report::${escapeWorkflowData(JSON.stringify(annotation))}\n`);
   }
 }

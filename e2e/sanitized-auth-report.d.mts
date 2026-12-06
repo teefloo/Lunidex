@@ -42,6 +42,7 @@ export interface SanitizedAuthAnnotation {
   failurePhase: string | null;
   errorCategory: SanitizedErrorCategory;
   cleanupStatus: SanitizedCleanupStatus;
+  discoveredTestCount?: number | null;
 }
 
 export function classifySanitizedAuthFailure(lastCompletedPhase: string | null): SanitizedErrorCategory;
