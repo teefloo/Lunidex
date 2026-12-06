@@ -11,9 +11,14 @@ export interface SyntheticCredentials {
 export const SIGN_IN_DIALOG_TITLE = 'Sign in or create an account';
 
 export type AuthFlowPhase =
-  | 'session-dashboard-probe-started'
-  | 'session-dashboard-ready'
-  | 'session-dashboard-not-ready'
+  | 'session-api-confirmation-started'
+  | 'session-api-probe-retrying'
+  | 'session-api-confirmed'
+  | 'session-api-confirmation-timed-out'
+  | 'cleanup-session-identity-check-started'
+  | 'cleanup-session-identity-confirmed'
+  | 'cleanup-session-identity-mismatch'
+  | 'cleanup-signin-session-mismatch'
   | 'session-signin-trigger-wait-started'
   | 'session-signin-trigger-visible'
   | 'session-signin-dialog-wait-started'
@@ -22,7 +27,6 @@ export type AuthFlowPhase =
   | 'session-signin-submit-started'
   | 'session-signin-dialog-close-wait-started'
   | 'session-signin-dialog-closed'
-  | 'session-dashboard-restored'
   | 'cleanup-dashboard-navigation-started'
   | 'cleanup-dashboard-navigation-complete'
   | 'cleanup-account-email-probe-started'
@@ -48,6 +52,10 @@ export type AuthFlowPhase =
   | 'cleanup-deletion-incomplete';
 
 type PhaseReporter = (phase: AuthFlowPhase) => void;
+
+const isSyntheticAccountEmail = (email: string): boolean => (
+  /^lunidex-e2e\+[0-9a-f]{32}@example\.test$/.test(email)
+);
 
 export interface RemoteUserState {
   accountId?: string;
@@ -181,11 +189,14 @@ export async function signInFromHeader(
   page: Page,
   credentials: SyntheticCredentials,
   reportPhase: PhaseReporter = () => {},
-): Promise<void> {
-  const dashboard = page.getByRole('link', { name: 'Dashboard', exact: true });
-  if (await dashboard.isVisible().catch(() => false)) {
-    reportPhase('session-dashboard-ready');
-    return;
+): Promise<string> {
+  reportPhase('session-api-confirmation-started');
+  try {
+    const activeSessionId = await readAuthSessionUserId(page, 5_000);
+    reportPhase('session-api-confirmed');
+    return activeSessionId;
+  } catch {
+    // A public Dashboard link is not evidence of an authenticated session.
   }
 
   const openSignIn = page.getByRole('button', { name: 'Sign in', exact: true }).first();
@@ -206,17 +217,42 @@ export async function signInFromHeader(
   reportPhase('session-signin-dialog-close-wait-started');
   await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
   reportPhase('session-signin-dialog-closed');
-  await dashboard.waitFor({ state: 'visible', timeout: 30_000 });
-  reportPhase('session-dashboard-restored');
+  return ensureSignedIn(page, reportPhase);
 }
 
 /** Delete only an account created by this suite, through its normal account UI. */
+export function deleteSyntheticAccountThroughUi(
+  page: Page,
+  credentials: SyntheticCredentials,
+  reportPhase?: PhaseReporter,
+): Promise<boolean>;
+export function deleteSyntheticAccountThroughUi(
+  page: Page,
+  credentials: SyntheticCredentials,
+  expectedAccountId: string | null | undefined,
+  reportPhase?: PhaseReporter,
+): Promise<boolean>;
 export async function deleteSyntheticAccountThroughUi(
   page: Page,
   credentials: SyntheticCredentials,
-  reportPhase: PhaseReporter = () => {},
+  expectedAccountIdOrReporter?: string | null | PhaseReporter,
+  reportPhaseArgument: PhaseReporter = () => {},
 ): Promise<boolean> {
-  if (!credentials.email.startsWith('lunidex-e2e+') || !credentials.email.endsWith('@example.test')) return false;
+  const expectedAccountId = typeof expectedAccountIdOrReporter === 'function'
+    ? undefined
+    : expectedAccountIdOrReporter;
+  const reportPhase = typeof expectedAccountIdOrReporter === 'function'
+    ? expectedAccountIdOrReporter
+    : reportPhaseArgument;
+  if (!isSyntheticAccountEmail(credentials.email)) return false;
+
+  reportPhase('cleanup-session-identity-check-started');
+  const initialSessionId = await readAuthSessionUserId(page, 5_000).catch(() => null);
+  if (initialSessionId && (!expectedAccountId || initialSessionId !== expectedAccountId)) {
+    reportPhase('cleanup-session-identity-mismatch');
+    return false;
+  }
+  let verifiedSessionId = initialSessionId;
 
   reportPhase('cleanup-dashboard-navigation-started');
   await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded', timeout: 15_000 });
@@ -224,8 +260,9 @@ export async function deleteSyntheticAccountThroughUi(
   reportPhase('cleanup-account-email-probe-started');
   const accountEmail = page.getByText(credentials.email, { exact: true });
   await accountEmail.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
-  if (!await accountEmail.isVisible().catch(() => false)) {
-    reportPhase('cleanup-account-email-missing');
+  const accountEmailVisible = await accountEmail.isVisible().catch(() => false);
+  reportPhase(accountEmailVisible ? 'cleanup-account-email-visible' : 'cleanup-account-email-missing');
+  if (!accountEmailVisible || !expectedAccountId || !initialSessionId) {
     const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
     reportPhase('cleanup-signout-probe-started');
     await signOut.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
@@ -237,7 +274,12 @@ export async function deleteSyntheticAccountThroughUi(
       reportPhase('cleanup-signout-complete');
     }
     reportPhase('cleanup-login-started');
-    await signInFromHeader(page, credentials, reportPhase);
+    const signedInAccountId = await signInFromHeader(page, credentials, reportPhase);
+    if (expectedAccountId && signedInAccountId !== expectedAccountId) {
+      reportPhase('cleanup-signin-session-mismatch');
+      return false;
+    }
+    verifiedSessionId = signedInAccountId;
     reportPhase('cleanup-dashboard-reopen-started');
     await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded', timeout: 15_000 });
     reportPhase('cleanup-dashboard-reopened');
@@ -248,9 +290,15 @@ export async function deleteSyntheticAccountThroughUi(
       return false;
     }
     reportPhase('cleanup-account-email-restored');
-  } else {
-    reportPhase('cleanup-account-email-visible');
   }
+
+  const deletionSessionId = await readAuthSessionUserId(page, 5_000).catch(() => null);
+  if (!deletionSessionId
+    || (expectedAccountId ? deletionSessionId !== expectedAccountId : deletionSessionId !== verifiedSessionId)) {
+    reportPhase('cleanup-session-identity-mismatch');
+    return false;
+  }
+  reportPhase('cleanup-session-identity-confirmed');
 
   let promptCount = 0;
   const handlePrompt = async (dialog: import('@playwright/test').Dialog): Promise<void> => {
@@ -285,20 +333,42 @@ export async function deleteSyntheticAccountThroughUi(
   }
 }
 
+export function ensureSignedIn(page: Page, reportPhase?: PhaseReporter): Promise<string>;
+export function ensureSignedIn(
+  page: Page,
+  credentials: SyntheticCredentials | undefined,
+  reportPhase?: PhaseReporter,
+): Promise<string>;
 export async function ensureSignedIn(
   page: Page,
-  credentials: SyntheticCredentials,
-  reportPhase: PhaseReporter = () => {},
-): Promise<void> {
-  const dashboard = page.getByRole('link', { name: 'Dashboard', exact: true });
-  reportPhase('session-dashboard-probe-started');
-  try {
-    await dashboard.waitFor({ state: 'visible', timeout: 8_000 });
-    reportPhase('session-dashboard-ready');
-  } catch {
-    reportPhase('session-dashboard-not-ready');
-    await signInFromHeader(page, credentials, reportPhase);
+  credentialsOrReporter?: SyntheticCredentials | PhaseReporter,
+  reportPhaseArgument: PhaseReporter = () => {},
+): Promise<string> {
+  const reportPhase = typeof credentialsOrReporter === 'function'
+    ? credentialsOrReporter
+    : reportPhaseArgument;
+  reportPhase('session-api-confirmation-started');
+  const deadline = Date.now() + 30_000;
+  let reportedRetry = false;
+
+  while (Date.now() < deadline) {
+    const remaining = deadline - Date.now();
+    try {
+      const sessionUserId = await readAuthSessionUserId(page, Math.max(1, Math.min(5_000, remaining)));
+      reportPhase('session-api-confirmed');
+      return sessionUserId;
+    } catch {
+      if (!reportedRetry) {
+        reportPhase('session-api-probe-retrying');
+        reportedRetry = true;
+      }
+      const waitMs = Math.min(250, deadline - Date.now());
+      if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
   }
+
+  reportPhase('session-api-confirmation-timed-out');
+  throw new Error('Authenticated E2E did not confirm a session through the current browser context.');
 }
 
 export async function readRemoteUserState(page: Page): Promise<RemoteUserState> {
@@ -328,12 +398,12 @@ export async function readRemoteUserState(page: Page): Promise<RemoteUserState> 
   };
 }
 
-export async function readAuthSessionUserId(page: Page): Promise<string> {
+export async function readAuthSessionUserId(page: Page, timeoutMs = 15_000): Promise<string> {
   const baseUrl = getAuthTestBaseUrl();
   if (!baseUrl) throw new Error('Missing isolated authenticated E2E target.');
   const response = await page.context().request.get(new URL('/api/auth/get-session', baseUrl).toString(), {
     headers: { accept: 'application/json' },
-    timeout: 15_000,
+    timeout: timeoutMs,
   });
   if (!response.ok()) throw new Error('Synthetic test account session endpoint did not return a successful response.');
   const payload: unknown = await response.json();
