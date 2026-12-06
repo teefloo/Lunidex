@@ -8,12 +8,14 @@ const SCRIPT_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PROJECT_ROOT = resolve(SCRIPT_DIRECTORY, '../..');
 const DEFAULT_PLAYWRIGHT_CLI = resolve(DEFAULT_PROJECT_ROOT, 'node_modules/@playwright/test/cli.js');
 const SANITIZED_REPORTER = resolve(DEFAULT_PROJECT_ROOT, 'e2e/sanitized-auth-reporter.mjs');
-const LOCAL_AUTH_VARIABLES = [
-  'E2E_AUTH_TEST_NEON_DATABASE_URL',
-  'E2E_AUTH_TEST_NEON_AUTH_BASE_URL',
-  'E2E_AUTH_TEST_NEON_AUTH_JWKS_URL',
-  'E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET',
-];
+const DISCOVERY_ENVIRONMENT = Object.freeze({
+  E2E_AUTH_TESTS: '1',
+  E2E_AUTH_TEST_MODE: 'remote',
+  E2E_AUTH_TEST_BASE_URL: 'https://playwright-discovery.invalid',
+  E2E_AUTH_TEST_ENVIRONMENT: 'lunidex-test',
+  E2E_AUTH_TEST_TELEMETRY_DISABLED: '1',
+  E2E_AUTH_TEST_SCHEMA_READY: '1',
+});
 const categoryNames = new Set([
   'both_configs_found',
   'unexpected_test_count',
@@ -143,6 +145,7 @@ export function runPlaywrightDiscoveryProbe({
   let minimalRun = { status: null, stdout: '', stderr: '' };
   let setupFailed = false;
   let cleanupFailed = false;
+  let requiredEnvMissingCount = Object.keys(DISCOVERY_ENVIRONMENT).length;
   const specPresent = existsSync(join(root, 'e2e/tcg-authenticated-binder.spec.ts'));
 
   try {
@@ -160,31 +163,15 @@ export function runPlaywrightDiscoveryProbe({
     ].join('\n');
     writeFileSync(temporaryConfigPath, temporaryConfig, { mode: 0o600 });
 
-    const requiredEnvMissingCount = LOCAL_AUTH_VARIABLES.filter((name) => !sourceEnvironment[name]).length;
-    const placeholders = {
-      E2E_AUTH_TEST_NEON_DATABASE_URL: 'postgresql://discovery:discovery@localhost:5432/discovery_only',
-      E2E_AUTH_TEST_NEON_AUTH_BASE_URL: 'https://auth.invalid',
-      E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: 'https://auth.invalid/.well-known/jwks.json',
-      E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET: 'discovery-only-placeholder',
-    };
-    const safeLocalAuthEnvironment = Object.fromEntries(LOCAL_AUTH_VARIABLES.map((name) => [
-      name,
-      sourceEnvironment[name] ? placeholders[name] : '',
-    ]));
-    const realEnvironment = allowlistedEnvironment({
-      E2E_AUTH_TESTS: '1',
-      E2E_AUTH_TEST_MODE: 'remote',
-      E2E_AUTH_TEST_LOCAL: '1',
-      E2E_AUTH_TEST_ENVIRONMENT: 'lunidex-test',
-      E2E_AUTH_TEST_TELEMETRY_DISABLED: '1',
-      E2E_AUTH_TEST_SCHEMA_READY: '1',
-      ...safeLocalAuthEnvironment,
-    }, sourceEnvironment);
+    const realEnvironment = allowlistedEnvironment(DISCOVERY_ENVIRONMENT, sourceEnvironment);
+    requiredEnvMissingCount = Object.entries(DISCOVERY_ENVIRONMENT)
+      .filter(([name, value]) => realEnvironment[name] !== value)
+      .length;
     const minimalEnvironment = { ...realEnvironment };
 
     realRun = runList(
       playwrightCliPath,
-      ['tcg-authenticated-binder.spec.ts'],
+      ['e2e/tcg-authenticated-binder.spec.ts'],
       root,
       realEnvironment,
       join(temporaryDirectory, 'real-results'),
@@ -192,7 +179,7 @@ export function runPlaywrightDiscoveryProbe({
     );
     minimalRun = runList(
       playwrightCliPath,
-      ['--config', temporaryConfigPath],
+      ['--config', temporaryConfigPath, 'e2e/tcg-authenticated-binder.spec.ts'],
       root,
       minimalEnvironment,
       join(temporaryDirectory, 'minimal-results'),
@@ -211,7 +198,6 @@ export function runPlaywrightDiscoveryProbe({
   }
 
   const summary = summarizeDiscoveryRuns(realRun, minimalRun);
-  const requiredEnvMissingCount = LOCAL_AUTH_VARIABLES.filter((name) => !sourceEnvironment[name]).length;
   if (setupFailed || cleanupFailed) return { ...summary, category: 'probe_failed', requiredEnvMissingCount, specPresent };
   return { ...summary, requiredEnvMissingCount, specPresent };
 }
