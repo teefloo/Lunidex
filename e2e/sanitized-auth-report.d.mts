@@ -4,6 +4,11 @@ export type SanitizedErrorCategory =
   | 'synchronization'
   | 'test_setup'
   | 'browser_setup'
+  | 'playwright_config'
+  | 'test_configuration'
+  | 'test_discovery'
+  | 'web_server_startup'
+  | 'module_resolution'
   | 'timeout'
   | 'tls'
   | 'connection'
@@ -40,6 +45,8 @@ export interface SanitizedAuthAnnotation {
 }
 
 export function classifySanitizedAuthFailure(lastCompletedPhase: string | null): SanitizedErrorCategory;
+
+export function classifyPlaywrightGlobalError(message: unknown): SanitizedErrorCategory;
 
 export function parseSanitizedAuthPhaseLine(line: string): string | null;
 

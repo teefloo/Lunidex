@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildSanitizedAuthReport,
   classifySanitizedAuthFailure,
+  classifyPlaywrightGlobalError,
   parseSanitizedAuthPhaseLine,
 } from './sanitized-auth-report.mjs';
 
@@ -20,6 +21,16 @@ test('classifies only static phases into a bounded category enum', () => {
   assert.equal(classifySanitizedAuthFailure('playwright-run-started'), 'test_setup');
   assert.equal(classifySanitizedAuthFailure('cleanup-not-confirmed'), 'cleanup');
   assert.equal(classifySanitizedAuthFailure('lunidex-e2e+0123456789abcdef0123456789abcdef@example.test'), 'unknown');
+});
+
+test('classifies global Playwright errors into fixed categories without retaining messages', () => {
+  assert.equal(classifyPlaywrightGlobalError('Error in playwright.config.ts'), 'playwright_config');
+  assert.equal(classifyPlaywrightGlobalError('Unknown option in test configuration'), 'test_configuration');
+  assert.equal(classifyPlaywrightGlobalError('Error: No tests found.'), 'test_discovery');
+  assert.equal(classifyPlaywrightGlobalError('Process from config.webServer was not able to start'), 'web_server_startup');
+  assert.equal(classifyPlaywrightGlobalError('Error [ERR_MODULE_NOT_FOUND]: Cannot find package'), 'module_resolution');
+  assert.equal(classifyPlaywrightGlobalError('private@example.test token=secret-value'), 'test_setup');
+  assert.equal(classifyPlaywrightGlobalError(null), 'test_setup');
 });
 
 test('setup phase markers are retained as fixed labels and arbitrary text is discarded', () => {

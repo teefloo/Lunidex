@@ -155,6 +155,11 @@ const errorCategories = new Set([
   'synchronization',
   'test_setup',
   'browser_setup',
+  'playwright_config',
+  'test_configuration',
+  'test_discovery',
+  'web_server_startup',
+  'module_resolution',
   'timeout',
   'tls',
   'connection',
@@ -188,6 +193,26 @@ export function classifySanitizedAuthFailure(lastCompletedPhase) {
   if (testSetupPhases.has(lastCompletedPhase)) return 'test_setup';
   if (browserSetupPhases.has(lastCompletedPhase)) return 'browser_setup';
   return 'assertion';
+}
+
+export function classifyPlaywrightGlobalError(message) {
+  if (typeof message !== 'string') return 'test_setup';
+  if (/\b(?:err_module_not_found|module_not_found)\b|cannot find (?:the )?(?:module|package)|cannot resolve (?:the )?(?:module|package)|failed to resolve (?:the )?(?:module|package)/i.test(message)) {
+    return 'module_resolution';
+  }
+  if (/\bweb server\b|\bwebserver\b|server (?:was )?(?:not able|unable|failed) to start|timed out waiting (?:for )?(?:the )?(?:web server|server|port)/i.test(message)) {
+    return 'web_server_startup';
+  }
+  if (/no tests? found|no tests? to run|did not find any tests?|could not find any tests?/i.test(message)) {
+    return 'test_discovery';
+  }
+  if (/unknown (?:test )?option|unsupported (?:test )?option|test configuration|invalid (?:playwright )?test config(?:uration)?|testDir.{0,80}(?:must|does not|not valid)|testMatch.{0,80}(?:invalid|not valid)/i.test(message)) {
+    return 'test_configuration';
+  }
+  if (/playwright\.config|failed to load.*config(?:uration)?|error in config(?:uration)? file|config(?:uration)? file.*(?:failed|invalid|error)/i.test(message)) {
+    return 'playwright_config';
+  }
+  return 'test_setup';
 }
 
 export function parseSanitizedAuthPhaseLine(line) {

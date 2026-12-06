@@ -188,6 +188,39 @@ test('failed runner with no test results gets only the fixed run-start fallback'
   assert.doesNotMatch(output, /arbitrary|secret-value|example\.test/i);
 });
 
+test('global Playwright errors contribute only a classified enum to fallback reports', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const globalError = new Proxy({}, {
+      get(_target, key) {
+        if (key === 'message') return 'Failed to load playwright.config.ts for private@example.test token=secret-value';
+        throw new Error('only the message may be inspected');
+      },
+    });
+    reporter.onError(globalError);
+    const runResult = new Proxy({ status: 'failed' }, {
+      get(target, key) {
+        if (key === 'status') return target.status;
+        throw new Error('runner details must not be read');
+      },
+    });
+    reporter.onEnd(runResult);
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"phase":"playwright-run-started","status":"failed"/);
+  assert.match(output, /"errorCategory":"playwright_config","cleanupStatus":"unconfirmed"/);
+  assert.doesNotMatch(output, /private@example\.test|secret-value|Failed to load/);
+});
+
 test('failed run with a test result but no phase report gets a test-start fallback', () => {
   const reporter = new SanitizedAuthenticatedE2EReporter();
   const originalWrite = process.stdout.write;

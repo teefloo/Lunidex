@@ -1,6 +1,7 @@
 import {
   buildSanitizedAuthReport,
   classifySanitizedAuthFailure,
+  classifyPlaywrightGlobalError,
   extractSanitizedAuthPhases,
   sanitizeSanitizedAuthAnnotation,
 } from './sanitized-auth-report.mjs';
@@ -96,6 +97,7 @@ export default class SanitizedAuthenticatedE2EReporter {
     this.reports = [];
     this.testStatuses = [];
     this.startedTestCount = 0;
+    this.globalErrorCategory = null;
   }
 
   onBegin() {
@@ -137,6 +139,22 @@ export default class SanitizedAuthenticatedE2EReporter {
     if (report) this.reports.push(report);
   }
 
+  onError(error) {
+    let message = '';
+    try {
+      if (error && typeof error === 'object' && typeof error.message === 'string') {
+        message = error.message;
+      }
+    } catch {
+      // Ignore inaccessible error data; only a fixed fallback category may be published.
+    }
+
+    const category = classifyPlaywrightGlobalError(message);
+    if (this.globalErrorCategory === null || category !== 'test_setup') {
+      this.globalErrorCategory = category;
+    }
+  }
+
   onEnd(result) {
     const runStatus = result.status === 'passed' ? 'passed' : 'failed';
     process.stdout.write(`[authenticated-e2e] run=${runStatus}\n`);
@@ -144,7 +162,7 @@ export default class SanitizedAuthenticatedE2EReporter {
       ? [sanitizeSanitizedAuthAnnotation(buildSanitizedAuthReport(
         [this.testStatuses.length > 0 ? 'playwright-test-started' : 'playwright-run-started'],
         this.testStatuses.length > 0 ? 'playwright-test-started' : 'playwright-run-started',
-        'test_setup',
+        this.globalErrorCategory ?? 'test_setup',
         'unconfirmed',
       ))]
       : this.reports;
