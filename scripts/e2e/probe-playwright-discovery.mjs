@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,26 +23,56 @@ const categoryNames = new Set([
   'counts_differ',
   'probe_failed',
 ]);
+const errorCategoryNames = new Set([
+  'none',
+  'no_tests_found',
+  'dependency_error',
+  'test_registration_error',
+  'spec_load_error',
+  'playwright_config_error',
+  'runner_error',
+  'process_not_started',
+]);
 
 function outputText(value) {
   if (typeof value === 'string') return value;
   return Buffer.isBuffer(value) ? value.toString('utf8') : '';
 }
 
-export function parseDiscoveredTestCount(stdout, stderr) {
+export function parseDiscoveryMetrics(stdout, stderr) {
   const combinedOutput = `${outputText(stdout)}\n${outputText(stderr)}`;
-  const safeMarker = combinedOutput.match(/^\[authenticated-e2e\] tests-discovered=(\d+)\s*$/m);
-  const cliCount = safeMarker
-    ? safeMarker[1]
-    : [...combinedOutput.matchAll(/^\s*Total:\s*(\d+)\s+tests?\b[^\r\n]*$/gim)].at(-1)?.[1];
-  if (!cliCount) return null;
-  const count = Number(cliCount);
-  return Number.isSafeInteger(count) ? count : null;
+  const marker = combinedOutput.match(/^\[authenticated-e2e\] tests-discovered=(\d+)\s*$/m)?.[1];
+  const cli = [...combinedOutput.matchAll(/^\s*Total:\s*(\d+)\s+tests?\b[^\r\n]*$/gim)].at(-1)?.[1];
+  const parse = (value) => {
+    if (typeof value !== 'string') return null;
+    const count = Number(value);
+    return Number.isSafeInteger(count) ? count : null;
+  };
+  return { reporterCount: parse(marker), cliCount: parse(cli) };
+}
+
+export function parseDiscoveredTestCount(stdout, stderr) {
+  const { reporterCount, cliCount } = parseDiscoveryMetrics(stdout, stderr);
+  return cliCount ?? reporterCount;
+}
+
+function classifyDiscoveryError(run) {
+  if (!Number.isInteger(run?.status)) return 'process_not_started';
+  if (run.status === 0) return 'none';
+  const combinedOutput = `${outputText(run?.stdout)}\n${outputText(run?.stderr)}`;
+  if (/No tests found|Total:\s*0\s+tests?\b/i.test(combinedOutput)) return 'no_tests_found';
+  if (/Cannot find (?:module|package)|ERR_MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/i.test(combinedOutput)) return 'dependency_error';
+  if (/did not expect test\(|test\(\) can only be called|test\(\).*outside.*test file/i.test(combinedOutput)) return 'test_registration_error';
+  if (/SyntaxError|ReferenceError|TypeError/i.test(combinedOutput)) return 'spec_load_error';
+  if (/testDir|testMatch|testIgnore|playwright\.config|config file/i.test(combinedOutput)) return 'playwright_config_error';
+  return 'runner_error';
 }
 
 export function summarizeDiscoveryRuns(realRun, minimalRun) {
-  const realCount = parseDiscoveredTestCount(realRun?.stdout, realRun?.stderr);
-  const minimalCount = parseDiscoveredTestCount(minimalRun?.stdout, minimalRun?.stderr);
+  const realMetrics = parseDiscoveryMetrics(realRun?.stdout, realRun?.stderr);
+  const minimalMetrics = parseDiscoveryMetrics(minimalRun?.stdout, minimalRun?.stderr);
+  const realCount = realMetrics.cliCount ?? realMetrics.reporterCount;
+  const minimalCount = minimalMetrics.cliCount ?? minimalMetrics.reporterCount;
   let category = 'probe_failed';
 
   if (realCount !== null && minimalCount !== null) {
@@ -57,14 +87,25 @@ export function summarizeDiscoveryRuns(realRun, minimalRun) {
   return {
     realCount: realCount ?? -1,
     minimalCount: minimalCount ?? -1,
+    realReporterCount: realMetrics.reporterCount ?? -1,
+    realCliCount: realMetrics.cliCount ?? -1,
+    realExitCode: Number.isInteger(realRun?.status) ? realRun.status : -1,
+    realErrorCategory: classifyDiscoveryError(realRun),
+    minimalReporterCount: minimalMetrics.reporterCount ?? -1,
+    minimalCliCount: minimalMetrics.cliCount ?? -1,
+    minimalExitCode: Number.isInteger(minimalRun?.status) ? minimalRun.status : -1,
+    minimalErrorCategory: classifyDiscoveryError(minimalRun),
     category,
   };
 }
 
 export function formatDiscoverySummary(summary) {
   const safeCount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : -1;
+  const safeExitCode = (value) => Number.isInteger(value) ? value : -1;
   const category = categoryNames.has(summary?.category) ? summary.category : 'probe_failed';
-  return `::notice title=Sanitized Playwright discovery probe::expected_count=1 real_count=${safeCount(summary?.realCount)} minimal_count=${safeCount(summary?.minimalCount)} required_env_missing_count=${safeCount(summary?.requiredEnvMissingCount)} category=${category}\n`;
+  const errorCategory = (value) => errorCategoryNames.has(value) ? value : 'process_not_started';
+  const specPresent = summary?.specPresent === true ? 'true' : summary?.specPresent === false ? 'false' : 'unknown';
+  return `::notice title=Sanitized Playwright discovery probe::expected_count=1 spec_present=${specPresent} real_count=${safeCount(summary?.realCount)} real_reporter_count=${safeCount(summary?.realReporterCount)} real_cli_count=${safeCount(summary?.realCliCount)} real_exit_code=${safeExitCode(summary?.realExitCode)} real_error_category=${errorCategory(summary?.realErrorCategory)} minimal_count=${safeCount(summary?.minimalCount)} minimal_reporter_count=${safeCount(summary?.minimalReporterCount)} minimal_cli_count=${safeCount(summary?.minimalCliCount)} minimal_exit_code=${safeExitCode(summary?.minimalExitCode)} minimal_error_category=${errorCategory(summary?.minimalErrorCategory)} required_env_missing_count=${safeCount(summary?.requiredEnvMissingCount)} category=${category}\n`;
 }
 
 function allowlistedEnvironment(overrides = {}, sourceEnvironment = process.env) {
@@ -102,6 +143,7 @@ export function runPlaywrightDiscoveryProbe({
   let minimalRun = { status: null, stdout: '', stderr: '' };
   let setupFailed = false;
   let cleanupFailed = false;
+  const specPresent = existsSync(join(root, 'e2e/tcg-authenticated-binder.spec.ts'));
 
   try {
     temporaryDirectory = mkdtempSync(join(tmpdir(), 'lunidex-playwright-discovery-'));
@@ -170,8 +212,8 @@ export function runPlaywrightDiscoveryProbe({
 
   const summary = summarizeDiscoveryRuns(realRun, minimalRun);
   const requiredEnvMissingCount = LOCAL_AUTH_VARIABLES.filter((name) => !sourceEnvironment[name]).length;
-  if (setupFailed || cleanupFailed) return { ...summary, category: 'probe_failed', requiredEnvMissingCount };
-  return { ...summary, requiredEnvMissingCount };
+  if (setupFailed || cleanupFailed) return { ...summary, category: 'probe_failed', requiredEnvMissingCount, specPresent };
+  return { ...summary, requiredEnvMissingCount, specPresent };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

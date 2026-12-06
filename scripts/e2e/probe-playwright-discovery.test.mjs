@@ -64,15 +64,24 @@ test('differential probe publishes only counts and an enum, and removes its temp
   assert.deepEqual(result, {
     realCount: 0,
     minimalCount: 3,
+    realReporterCount: 0,
+    realCliCount: 0,
+    realExitCode: 1,
+    realErrorCategory: 'no_tests_found',
+    minimalReporterCount: 3,
+    minimalCliCount: -1,
+    minimalExitCode: 0,
+    minimalErrorCategory: 'none',
     category: 'real_config_empty_minimal_found',
     requiredEnvMissingCount: 0,
+    specPresent: true,
   });
   assert.equal(calls.length, 2);
   assert.equal(calls[0].args.includes('--list'), true);
   assert.equal(calls[1].args.includes('--list'), true);
   assert.equal(existsSync(temporaryConfigPath), false);
   const summary = formatDiscoverySummary(result);
-  assert.equal(summary, '::notice title=Sanitized Playwright discovery probe::expected_count=1 real_count=0 minimal_count=3 required_env_missing_count=0 category=real_config_empty_minimal_found\n');
+  assert.equal(summary, '::notice title=Sanitized Playwright discovery probe::expected_count=1 spec_present=true real_count=0 real_reporter_count=0 real_cli_count=0 real_exit_code=1 real_error_category=no_tests_found minimal_count=3 minimal_reporter_count=3 minimal_cli_count=-1 minimal_exit_code=0 minimal_error_category=none required_env_missing_count=0 category=real_config_empty_minimal_found\n');
   assert.doesNotMatch(summary, /PRIVATE TEST TITLE|private-worktree|account@example\.test|failure detail/);
 });
 
@@ -82,8 +91,20 @@ test('summarizer classifies an empty suite in both configurations without retain
     { status: 1, stdout: '[authenticated-e2e] tests-discovered=0\n', stderr: '/private/path/test.spec.ts' },
   );
 
-  assert.deepEqual(result, { realCount: 0, minimalCount: 0, category: 'both_configs_empty' });
-  assert.equal(formatDiscoverySummary(result), '::notice title=Sanitized Playwright discovery probe::expected_count=1 real_count=0 minimal_count=0 required_env_missing_count=-1 category=both_configs_empty\n');
+  assert.deepEqual(result, {
+    realCount: 0,
+    minimalCount: 0,
+    realReporterCount: -1,
+    realCliCount: 0,
+    realExitCode: 1,
+    realErrorCategory: 'no_tests_found',
+    minimalReporterCount: 0,
+    minimalCliCount: -1,
+    minimalExitCode: 1,
+    minimalErrorCategory: 'runner_error',
+    category: 'both_configs_empty',
+  });
+  assert.equal(formatDiscoverySummary(result), '::notice title=Sanitized Playwright discovery probe::expected_count=1 spec_present=unknown real_count=0 real_reporter_count=-1 real_cli_count=0 real_exit_code=1 real_error_category=no_tests_found minimal_count=0 minimal_reporter_count=0 minimal_cli_count=-1 minimal_exit_code=1 minimal_error_category=runner_error required_env_missing_count=-1 category=both_configs_empty\n');
 });
 
 test('unavailable counts use a numeric sentinel and a fixed probe failure category', () => {
@@ -92,8 +113,20 @@ test('unavailable counts use a numeric sentinel and a fixed probe failure catego
     { status: 0, stdout: 'no structured count here', stderr: '' },
   );
 
-  assert.deepEqual(result, { realCount: -1, minimalCount: -1, category: 'probe_failed' });
-  assert.equal(formatDiscoverySummary(result), '::notice title=Sanitized Playwright discovery probe::expected_count=1 real_count=-1 minimal_count=-1 required_env_missing_count=-1 category=probe_failed\n');
+  assert.deepEqual(result, {
+    realCount: -1,
+    minimalCount: -1,
+    realReporterCount: -1,
+    realCliCount: -1,
+    realExitCode: -1,
+    realErrorCategory: 'process_not_started',
+    minimalReporterCount: -1,
+    minimalCliCount: -1,
+    minimalExitCode: 0,
+    minimalErrorCategory: 'none',
+    category: 'probe_failed',
+  });
+  assert.equal(formatDiscoverySummary(result), '::notice title=Sanitized Playwright discovery probe::expected_count=1 spec_present=unknown real_count=-1 real_reporter_count=-1 real_cli_count=-1 real_exit_code=-1 real_error_category=process_not_started minimal_count=-1 minimal_reporter_count=-1 minimal_cli_count=-1 minimal_exit_code=0 minimal_error_category=none required_env_missing_count=-1 category=probe_failed\n');
 });
 
 test('only the single binder test is accepted as the exact expected discovery result', () => {
@@ -106,8 +139,43 @@ test('only the single binder test is accepted as the exact expected discovery re
     { status: 0, stdout: 'Total: 2 tests in 1 file\n', stderr: '' },
   );
 
-  assert.deepEqual(expected, { realCount: 1, minimalCount: 1, category: 'both_configs_found' });
-  assert.deepEqual(extra, { realCount: 2, minimalCount: 2, category: 'unexpected_test_count' });
-  assert.equal(formatDiscoverySummary(expected), '::notice title=Sanitized Playwright discovery probe::expected_count=1 real_count=1 minimal_count=1 required_env_missing_count=-1 category=both_configs_found\n');
-  assert.equal(formatDiscoverySummary(extra), '::notice title=Sanitized Playwright discovery probe::expected_count=1 real_count=2 minimal_count=2 required_env_missing_count=-1 category=unexpected_test_count\n');
+  assert.equal(expected.realCount, 1);
+  assert.equal(expected.minimalCount, 1);
+  assert.equal(expected.realCliCount, 1);
+  assert.equal(expected.minimalCliCount, 1);
+  assert.equal(expected.category, 'both_configs_found');
+  assert.equal(extra.realCount, 2);
+  assert.equal(extra.minimalCount, 2);
+  assert.equal(extra.category, 'unexpected_test_count');
+  assert.match(formatDiscoverySummary(expected), /real_count=1 .*real_cli_count=1 .*minimal_count=1 .*minimal_cli_count=1 .*category=both_configs_found/);
+  assert.match(formatDiscoverySummary(extra), /real_count=2 .*minimal_count=2 .*category=unexpected_test_count/);
+});
+
+test('reports only how many required test variables are absent', () => {
+  const result = runPlaywrightDiscoveryProbe({
+    projectRoot: resolve(new URL('../..', import.meta.url).pathname),
+    sourceEnvironment: { PATH: '/runner/bin' },
+    spawnSyncImpl(_command, args) {
+      assert.equal(args.includes('--list'), true);
+      return { status: 0, stdout: '[authenticated-e2e] tests-discovered=1\n', stderr: '' };
+    },
+  });
+
+  assert.deepEqual(result, {
+    realCount: 1,
+    minimalCount: 1,
+    realReporterCount: 1,
+    realCliCount: -1,
+    realExitCode: 0,
+    realErrorCategory: 'none',
+    minimalReporterCount: 1,
+    minimalCliCount: -1,
+    minimalExitCode: 0,
+    minimalErrorCategory: 'none',
+    category: 'both_configs_found',
+    requiredEnvMissingCount: 4,
+    specPresent: true,
+  });
+  assert.equal(formatDiscoverySummary(result), '::notice title=Sanitized Playwright discovery probe::expected_count=1 spec_present=true real_count=1 real_reporter_count=1 real_cli_count=-1 real_exit_code=0 real_error_category=none minimal_count=1 minimal_reporter_count=1 minimal_cli_count=-1 minimal_exit_code=0 minimal_error_category=none required_env_missing_count=4 category=both_configs_found\n');
+  assert.doesNotMatch(formatDiscoverySummary(result), /secret|token|password|url|private/i);
 });
