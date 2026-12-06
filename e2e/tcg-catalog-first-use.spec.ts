@@ -50,7 +50,7 @@ test('the French checklist suggests French card data without changing it until c
   });
   const page = await context.newPage();
 
-  await page.goto('/fr/tcg/start', { waitUntil: 'domcontentloaded' });
+  await page.goto('/fr/tcg/start?source=initial&campaign=initial#checklist', { waitUntil: 'domcontentloaded' });
   const language = page.getByRole('combobox', { name: 'Langue des cartes' });
   const suggestion = page.getByTestId('tcg-card-language-suggestion');
 
@@ -61,22 +61,63 @@ test('the French checklist suggests French card data without changing it until c
   await expect(suggestion).toContainText('français');
   expect(new URL(page.url()).searchParams.has('tcgLang')).toBe(false);
 
-  await suggestion.click();
-  await expect(language).toHaveValue('fr');
-  await expect.poll(() => new URL(page.url()).searchParams.get('tcgLang')).toBe('fr');
+  let releasePendingNavigation = (): void => {};
+  let serverNavigationRequested = false;
+  const pendingNavigation = new Promise<void>((resolve) => {
+    releasePendingNavigation = resolve;
+  });
+  await page.route('**/fr/tcg/start**', async (route) => {
+    const requestUrl = new URL(route.request().url());
+    if (route.request().resourceType() === 'fetch' && requestUrl.searchParams.get('tcgLang') === 'fr') {
+      serverNavigationRequested = true;
+      await pendingNavigation;
+    }
+    await route.continue();
+  });
 
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(language).toHaveValue('fr');
-  await expect.poll(() => new URL(page.url()).searchParams.get('tcgLang')).toBe('fr');
+  try {
+    const frenchSetsRequest = page.waitForRequest((request) => {
+      const requestUrl = new URL(request.url());
+      return requestUrl.pathname === '/api/tcg/sets' && requestUrl.searchParams.get('tcgLang') === 'fr';
+    }, { timeout: 10_000 });
+    await suggestion.evaluate((element) => {
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.set('source', 'checkout');
+      currentUrl.searchParams.set('campaign', 'latest');
+      currentUrl.searchParams.set('utm_content', 'at-click');
+      currentUrl.hash = 'current-step';
+      window.history.replaceState(
+        null,
+        '',
+        `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
+      );
+      (element as HTMLButtonElement).click();
+    });
+    await expect(language).toHaveValue('fr');
+    await expect.poll(() => new URL(page.url()).searchParams.get('tcgLang'), { timeout: 1_000 }).toBe('fr');
+    const updatedUrl = new URL(page.url());
+    expect(updatedUrl.searchParams.get('source')).toBe('checkout');
+    expect(updatedUrl.searchParams.get('campaign')).toBe('latest');
+    expect(updatedUrl.searchParams.get('utm_content')).toBe('at-click');
+    expect(updatedUrl.hash).toBe('#current-step');
+    await frenchSetsRequest;
+    expect(serverNavigationRequested, 'the client-only language preference must not wait on a route response').toBe(false);
 
-  await page.goto('/fr/tcg/start', { waitUntil: 'domcontentloaded' });
-  await expect(language).toHaveValue('fr');
-  expect(new URL(page.url()).searchParams.has('tcgLang')).toBe(false);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(language).toHaveValue('fr');
+    await expect.poll(() => new URL(page.url()).searchParams.get('tcgLang')).toBe('fr');
 
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(language).toHaveValue('fr');
-  expect(new URL(page.url()).searchParams.has('tcgLang')).toBe(false);
-  await context.close();
+    await page.goto('/fr/tcg/start', { waitUntil: 'domcontentloaded' });
+    await expect(language).toHaveValue('fr');
+    expect(new URL(page.url()).searchParams.has('tcgLang')).toBe(false);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(language).toHaveValue('fr');
+    expect(new URL(page.url()).searchParams.has('tcgLang')).toBe(false);
+  } finally {
+    releasePendingNavigation();
+    await context.close();
+  }
 });
 
 test('an invalid tcgLang query keeps the existing English fallback and offers a voluntary French choice', async ({ browser }) => {

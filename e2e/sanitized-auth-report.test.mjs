@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildSanitizedAuthReport, classifySanitizedAuthFailure } from './sanitized-auth-report.mjs';
+
+test('classifies only static phases into a bounded category enum', () => {
+  assert.equal(classifySanitizedAuthFailure('signup-ui-completed'), 'authentication');
+  assert.equal(classifySanitizedAuthFailure('session-api-confirmation-timed-out'), 'timeout');
+  assert.equal(classifySanitizedAuthFailure('transient-sync-failure-observed'), 'synchronization');
+  assert.equal(classifySanitizedAuthFailure('binder-form-opened'), 'assertion');
+  assert.equal(classifySanitizedAuthFailure('lunidex-e2e+0123456789abcdef0123456789abcdef@example.test'), 'unknown');
+});
+
+test('sanitized report retains known phases and exposes only enum status fields', () => {
+  const report = buildSanitizedAuthReport(
+    [
+      'signup-ui-completed',
+      'session-api-confirmation-started',
+      'user@example.test',
+      'https://secret.example/path',
+      'test-body-failed',
+      'cleanup-not-confirmed',
+    ],
+    'session-api-confirmation-started',
+    'authentication',
+    'unconfirmed',
+  );
+
+  assert.deepEqual(report, {
+    phases: [
+      { phase: 'signup-ui-completed', status: 'passed' },
+      { phase: 'session-api-confirmation-started', status: 'failed' },
+    ],
+    outcome: 'failed',
+    lastFailedPhase: 'session-api-confirmation-started',
+    errorCategory: 'authentication',
+    cleanupStatus: 'unconfirmed',
+  });
+  assert.equal(JSON.stringify(report).includes('@example.test'), false);
+  assert.deepEqual(Object.keys(report), [
+    'phases',
+    'outcome',
+    'lastFailedPhase',
+    'errorCategory',
+    'cleanupStatus',
+  ]);
+  assert.deepEqual(Object.keys(report.phases[0]), ['phase', 'status']);
+});
+
+test('defaults invalid categories and cleanup statuses without retaining caller text', () => {
+  const report = buildSanitizedAuthReport(
+    ['secret-email-value'],
+    null,
+    'raw database error text',
+    'email@example.test',
+  );
+
+  assert.deepEqual(report, {
+    phases: [],
+    outcome: 'failed',
+    lastFailedPhase: null,
+    errorCategory: 'cleanup',
+    cleanupStatus: 'unconfirmed',
+  });
+});
+
+test('marks a completed test with confirmed cleanup as no error', () => {
+  assert.deepEqual(
+    buildSanitizedAuthReport(['test-flow-completed', 'cleanup-confirmed'], null, null, 'confirmed'),
+    {
+      phases: [{ phase: 'test-flow-completed', status: 'passed' }],
+      outcome: 'passed',
+      lastFailedPhase: null,
+      errorCategory: 'none',
+      cleanupStatus: 'confirmed',
+    },
+  );
+});
