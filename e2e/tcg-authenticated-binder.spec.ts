@@ -12,6 +12,7 @@ import {
   rejectCookieBanner,
   SIGN_IN_DIALOG_TITLE,
   ensureSignedIn,
+  signInFromHeader,
   signUpInOpenDialog,
   type SyntheticCredentials,
 } from './lunidex-auth-test-env';
@@ -225,7 +226,7 @@ test.describe('authenticated custom binder lifecycle', () => {
       markPhase('reload-started');
       await page.reload();
       await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible({ timeout: 30_000 });
-      expect(await readAuthSessionUserId(page)).toBe(accountId);
+      expect((await readAuthSessionUserId(page)) === accountId, 'Session remained on the expected synthetic account').toBe(true);
       await expect(page.getByRole('list', { name: 'Custom collections' }).getByRole('heading', { name: binderName, exact: true })).toBeVisible({ timeout: 30_000 });
       const remoteAfterReload = await readRemoteUserState(page);
       expect(remoteAfterReload.data.tcgCustomCollections).toEqual(remoteAfterSave.data.tcgCustomCollections);
@@ -239,14 +240,9 @@ test.describe('authenticated custom binder lifecycle', () => {
       await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor({ state: 'visible' });
       markPhase('signed-out');
       markPhase('sign-in-again-started');
-      await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
-      const signInDialog = getAuthDialog(page);
-      await signInDialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible' });
-      await signInDialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email);
-      await signInDialog.getByLabel('Password', { exact: true }).fill(credentials.password);
-      await signInDialog.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+      await signInFromHeader(page, credentials, markPhase);
       await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible({ timeout: 30_000 });
-      expect(await readAuthSessionUserId(page)).toBe(accountId);
+      expect((await readAuthSessionUserId(page)) === accountId, 'Session returned to the expected synthetic account').toBe(true);
       markPhase('session-restored');
       markPhase('reconnect-verification-started');
       await page.goto('/en/tcg/collection?view=custom');

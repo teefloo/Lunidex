@@ -42,6 +42,7 @@ export type AuthFlowPhase =
   | 'cleanup-delete-button-visible'
   | 'cleanup-deletion-request-started'
   | 'cleanup-deletion-prompt-received'
+  | 'cleanup-deletion-prompt-accept-failed'
   | 'cleanup-deletion-result-wait-started'
   | 'cleanup-deletion-confirmed'
   | 'cleanup-deletion-incomplete';
@@ -135,31 +136,44 @@ export function getAuthDialog(page: Page): Locator {
   });
 }
 
+/** Keeps synthetic credential values out of Playwright's action error logs. */
+async function fillSyntheticField(
+  locator: Locator,
+  value: string,
+  field: 'name' | 'email' | 'password',
+): Promise<void> {
+  try {
+    await locator.fill(value, { timeout: 10_000 });
+  } catch {
+    throw new Error('Authenticated E2E could not fill the synthetic ' + field + ' field.');
+  }
+}
+
 export async function signUpInOpenDialog(
   page: Page,
   credentials: SyntheticCredentials,
   initialMode: 'signin' | 'signup',
 ): Promise<void> {
   const dialog = getAuthDialog(page);
-  await dialog.waitFor({ state: 'visible' });
+  await dialog.waitFor({ state: 'visible', timeout: 20_000 });
   if (initialMode === 'signin') {
-    await dialog.getByRole('button', { name: 'Create account', exact: true }).last().click();
+    await dialog.getByRole('button', { name: 'Create account', exact: true }).last().click({ timeout: 10_000 });
   }
-  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(credentials.name);
-  await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email);
-  await dialog.getByLabel('Password', { exact: true }).fill(credentials.password);
-  await dialog.getByRole('button', { name: 'Create account', exact: true }).first().click();
+  await fillSyntheticField(dialog.getByRole('textbox', { name: 'Name', exact: true }), credentials.name, 'name');
+  await fillSyntheticField(dialog.getByRole('textbox', { name: 'Email', exact: true }), credentials.email, 'email');
+  await fillSyntheticField(dialog.getByLabel('Password', { exact: true }), credentials.password, 'password');
+  await dialog.getByRole('button', { name: 'Create account', exact: true }).first().click({ timeout: 10_000 });
   await dialog.waitFor({ state: 'hidden', timeout: 20_000 });
 }
 
 export async function signInInOpenDialog(page: Page, credentials: SyntheticCredentials): Promise<void> {
   const dialog = getAuthDialog(page);
-  await dialog.waitFor({ state: 'visible' });
-  await dialog.getByRole('button', { name: 'Sign in', exact: true }).last().click();
-  await dialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible' });
-  await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email);
-  await dialog.getByLabel('Password', { exact: true }).fill(credentials.password);
-  await dialog.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+  await dialog.waitFor({ state: 'visible', timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).last().click({ timeout: 10_000 });
+  await dialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  await fillSyntheticField(dialog.getByRole('textbox', { name: 'Email', exact: true }), credentials.email, 'email');
+  await fillSyntheticField(dialog.getByLabel('Password', { exact: true }), credentials.password, 'password');
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).first().click({ timeout: 10_000 });
   await dialog.waitFor({ state: 'hidden', timeout: 20_000 });
 }
 
@@ -185,8 +199,8 @@ export async function signInFromHeader(
   reportPhase('session-signin-dialog-visible');
   await dialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
   reportPhase('session-signin-form-visible');
-  await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email, { timeout: 10_000 });
-  await dialog.getByLabel('Password', { exact: true }).fill(credentials.password, { timeout: 10_000 });
+  await fillSyntheticField(dialog.getByRole('textbox', { name: 'Email', exact: true }), credentials.email, 'email');
+  await fillSyntheticField(dialog.getByLabel('Password', { exact: true }), credentials.password, 'password');
   reportPhase('session-signin-submit-started');
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).first().click({ timeout: 10_000 });
   reportPhase('session-signin-dialog-close-wait-started');
@@ -246,7 +260,12 @@ export async function deleteSyntheticAccountThroughUi(
     }
     promptCount += 1;
     reportPhase('cleanup-deletion-prompt-received');
-    await dialog.accept(promptCount === 1 ? 'DELETE' : credentials.password);
+    try {
+      await dialog.accept(promptCount === 1 ? 'DELETE' : credentials.password);
+    } catch {
+      reportPhase('cleanup-deletion-prompt-accept-failed');
+      throw new Error('Authenticated E2E could not confirm synthetic account deletion.');
+    }
   };
   page.on('dialog', handlePrompt);
   try {
