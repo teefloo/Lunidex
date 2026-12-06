@@ -1,0 +1,178 @@
+const allowedPhases = new Set([
+  'session-api-confirmation-started',
+  'session-api-probe-retrying',
+  'session-api-confirmed',
+  'session-api-confirmation-timed-out',
+  'cleanup-session-identity-check-started',
+  'cleanup-session-identity-confirmed',
+  'cleanup-session-identity-mismatch',
+  'cleanup-signin-session-mismatch',
+  'session-signin-trigger-wait-started',
+  'session-signin-trigger-visible',
+  'session-signin-dialog-wait-started',
+  'session-signin-dialog-visible',
+  'session-signin-form-visible',
+  'session-signin-submit-started',
+  'session-signin-dialog-close-wait-started',
+  'session-signin-dialog-closed',
+  'cleanup-dashboard-navigation-started',
+  'cleanup-dashboard-navigation-complete',
+  'cleanup-account-email-probe-started',
+  'cleanup-account-email-visible',
+  'cleanup-account-email-missing',
+  'cleanup-signout-probe-started',
+  'cleanup-signout-visible',
+  'cleanup-signout-started',
+  'cleanup-signout-complete',
+  'cleanup-login-started',
+  'cleanup-dashboard-reopen-started',
+  'cleanup-dashboard-reopened',
+  'cleanup-account-email-recheck-started',
+  'cleanup-account-email-restored',
+  'cleanup-account-email-still-missing',
+  'cleanup-delete-button-wait-started',
+  'cleanup-delete-button-visible',
+  'cleanup-deletion-request-started',
+  'cleanup-deletion-prompt-received',
+  'cleanup-deletion-prompt-accept-failed',
+  'cleanup-deletion-result-wait-started',
+  'cleanup-deletion-confirmed',
+  'cleanup-deletion-incomplete',
+  'browser-context-created',
+  'binder-page-navigation-started',
+  'guest-custom-view-ready',
+  'binder-form-opened',
+  'draft-entered',
+  'sign-in-requested',
+  'auth-dialog-wait-started',
+  'auth-form-visible',
+  'auth-dialog-opened',
+  'signup-attempt-started',
+  'signup-ui-completed',
+  'account-session-check-started',
+  'account-session-ready',
+  'draft-resume-check-started',
+  'draft-resumed',
+  'failure-injection-installed',
+  'first-save-started',
+  'transient-sync-failure-observed',
+  'sync-error-visible',
+  'retry-save-started',
+  'retry-save-confirmed',
+  'remote-state-after-save-confirmed',
+  'reload-started',
+  'reload-persistence-confirmed',
+  'sign-out-started',
+  'signed-out',
+  'sign-in-again-started',
+  'session-restored',
+  'reconnect-verification-started',
+  'reconnect-persistence-confirmed',
+  'telemetry-isolation-confirmed',
+  'test-flow-completed',
+  'test-body-failed',
+  'cleanup-started',
+  'cleanup-account-removal-started',
+  'cleanup-work-context-close-failed',
+  'cleanup-context-close-failed',
+  'cleanup-ui-operation-threw',
+  'cleanup-confirmed',
+  'cleanup-not-needed',
+  'cleanup-not-confirmed',
+]);
+
+const authenticationPhases = new Set([
+  'auth-dialog-wait-started',
+  'auth-form-visible',
+  'auth-dialog-opened',
+  'signup-attempt-started',
+  'signup-ui-completed',
+  'account-session-check-started',
+  'session-api-confirmation-started',
+  'session-api-probe-retrying',
+  'account-session-ready',
+  'session-signin-trigger-wait-started',
+  'session-signin-trigger-visible',
+  'session-signin-dialog-wait-started',
+  'session-signin-dialog-visible',
+  'session-signin-form-visible',
+  'session-signin-submit-started',
+  'session-signin-dialog-close-wait-started',
+  'session-signin-dialog-closed',
+  'sign-out-started',
+  'signed-out',
+  'sign-in-again-started',
+  'session-restored',
+]);
+
+const synchronizationPhases = new Set([
+  'failure-injection-installed',
+  'first-save-started',
+  'transient-sync-failure-observed',
+  'sync-error-visible',
+  'retry-save-started',
+  'retry-save-confirmed',
+  'remote-state-after-save-confirmed',
+  'reload-started',
+  'reload-persistence-confirmed',
+  'reconnect-verification-started',
+  'reconnect-persistence-confirmed',
+]);
+
+const errorCategories = new Set([
+  'none',
+  'authentication',
+  'synchronization',
+  'timeout',
+  'assertion',
+  'cleanup',
+  'unknown',
+]);
+const cleanupStatuses = new Set(['not-needed', 'confirmed', 'unconfirmed']);
+
+export function classifySanitizedAuthFailure(lastCompletedPhase) {
+  if (!lastCompletedPhase || !allowedPhases.has(lastCompletedPhase)) return 'unknown';
+  if (lastCompletedPhase === 'session-api-confirmation-timed-out') return 'timeout';
+  if (authenticationPhases.has(lastCompletedPhase)) return 'authentication';
+  if (synchronizationPhases.has(lastCompletedPhase)) return 'synchronization';
+  return 'assertion';
+}
+
+export function buildSanitizedAuthReport(phases, failedPhase, failureCategory, cleanupStatus) {
+  const safePhaseNames = Array.isArray(phases)
+    ? phases.filter((phase) => typeof phase === 'string'
+      && allowedPhases.has(phase)
+      && !phase.startsWith('cleanup-')
+      && phase !== 'test-body-failed')
+    : [];
+  const safeCleanupStatus = cleanupStatuses.has(cleanupStatus) ? cleanupStatus : 'unconfirmed';
+  const safeFailedPhase = typeof failedPhase === 'string'
+    && allowedPhases.has(failedPhase)
+    && !failedPhase.startsWith('cleanup-')
+    && failedPhase !== 'test-body-failed'
+    ? failedPhase
+    : null;
+  const failedPhaseIndex = safeFailedPhase ? safePhaseNames.lastIndexOf(safeFailedPhase) : -1;
+  const safePhases = safePhaseNames.map((phase, index) => ({
+    phase,
+    status: index === failedPhaseIndex ? 'failed' : 'passed',
+  }));
+  const safeFailureCategory = errorCategories.has(failureCategory)
+    ? failureCategory
+    : (safeCleanupStatus === 'unconfirmed'
+      ? 'cleanup'
+      : (safePhaseNames.includes('test-flow-completed') ? 'none' : 'unknown'));
+  const outcome = safePhaseNames.includes('test-flow-completed')
+    && safeCleanupStatus !== 'unconfirmed'
+    && (safeFailureCategory === 'none')
+    ? 'passed'
+    : 'failed';
+
+  return {
+    phases: safePhases,
+    outcome,
+    lastFailedPhase: safeFailedPhase,
+    errorCategory: safeFailureCategory,
+    cleanupStatus: safeCleanupStatus,
+  };
+}

@@ -6,12 +6,16 @@ import test from 'node:test';
 import {
   assertMigrationSetAndBuildSql,
   classifyEmptySchemaResult,
+  classifySyntheticAuthAccountCount,
   EXPECTED_AUTH_HOST,
   EXPECTED_ENDPOINT_ID,
   MIGRATION_FILES,
   parseAndValidateTestTargets,
   postgresClientEnvironment,
+  READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL,
+  READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL,
   runPsql,
+  syntheticAuthCountIsZero,
 } from './lunidex-test-neon.mjs';
 
 const databaseUrl = `postgresql://test-role:test-password@${EXPECTED_ENDPOINT_ID}-pooler.c-10.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require`;
@@ -70,6 +74,45 @@ test('distinguishes empty schema, non-extension objects, and metadata query fail
   assert.equal(classifyEmptySchemaResult({ ok: true, output: 'not-empty' }), 'non-extension-schema-objects-present');
   assert.equal(classifyEmptySchemaResult({ ok: false, output: '' }), 'metadata-query-failed');
   assert.equal(classifyEmptySchemaResult({ ok: true, output: '' }), 'unexpected-metadata-result');
+});
+
+test('synthetic Auth account count requires a verified catalog contract and emits only an aggregate', () => {
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /^\s*begin read only;/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /set local statement_timeout = '8s'/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /set local lock_timeout = '2s'/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /pg_catalog\.pg_class/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL, /pg_catalog\.pg_attribute/i);
+
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL, /^\s*begin read only;/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL, /set local statement_timeout = '8s'/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL, /set local lock_timeout = '2s'/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL, /select count\(\*\)::text/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL, /\^lunidex-e2e\[\+\]\[0-9a-f\]\{32\}@example\[\.\]test\$/);
+  assert.doesNotMatch(READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL, /select\s+(?:email|id|\*)/i);
+
+  assert.deepEqual(
+    classifySyntheticAuthAccountCount({ ok: true, output: 'ready' }, { ok: true, output: '2' }),
+    { status: 'verified', count: '2' },
+  );
+  assert.equal(syntheticAuthCountIsZero({ status: 'verified', count: '0' }), true);
+  assert.equal(syntheticAuthCountIsZero({ status: 'verified', count: '2' }), false);
+  assert.equal(syntheticAuthCountIsZero({ status: 'unverified' }), false);
+  assert.deepEqual(
+    classifySyntheticAuthAccountCount({ ok: true, output: 'unverified' }, { ok: true, output: '2' }),
+    { status: 'unverified' },
+  );
+  assert.deepEqual(
+    classifySyntheticAuthAccountCount({ ok: false, output: '' }, { ok: true, output: '2' }),
+    { status: 'unverified' },
+  );
+  assert.deepEqual(
+    classifySyntheticAuthAccountCount({ ok: true, output: 'ready' }, { ok: false, output: '' }),
+    { status: 'unverified' },
+  );
+  assert.deepEqual(
+    classifySyntheticAuthAccountCount({ ok: true, output: 'ready' }, { ok: true, output: 'email@example.test' }),
+    { status: 'unverified' },
+  );
 });
 
 test('psql scalar output is a bare marker for exact preflight classification', () => {

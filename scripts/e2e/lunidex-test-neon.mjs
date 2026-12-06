@@ -185,6 +185,76 @@ select case when (${READINESS_EXPRESSION}) then 'ready' else 'not-ready' end;
 rollback;
 `;
 
+// First inspect only PostgreSQL catalog metadata. The account count query is
+// allowed only after this exact relation/column/key contract is confirmed.
+export const READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL = `
+begin read only;
+set local statement_timeout = '8s';
+set local lock_timeout = '2s';
+select case when exists (
+  select 1
+  from pg_catalog.pg_class c
+  join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'neon_auth'
+    and c.relname = 'user'
+    and c.relkind = 'r'
+    and exists (
+      select 1
+      from pg_catalog.pg_attribute a
+      join pg_catalog.pg_type t on t.oid = a.atttypid
+      where a.attrelid = c.oid
+        and a.attname = 'id'
+        and a.attnotnull
+        and not a.attisdropped
+        and t.typname = 'text'
+    )
+    and exists (
+      select 1
+      from pg_catalog.pg_attribute a
+      join pg_catalog.pg_type t on t.oid = a.atttypid
+      where a.attrelid = c.oid
+        and a.attname = 'email'
+        and not a.attisdropped
+        and t.typname = 'text'
+    )
+    and exists (
+      select 1
+      from pg_catalog.pg_index i
+      join pg_catalog.pg_attribute a
+        on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+      where i.indrelid = c.oid
+        and i.indisprimary
+        and i.indisvalid
+        and i.indisready
+        and i.indnkeyatts = 1
+        and i.indnatts = 1
+        and a.attname = 'id'
+        and a.attnum = i.indkey[0]
+    )
+) then 'ready' else 'unverified' end;
+rollback;
+`;
+
+export const READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL = `
+begin read only;
+set local statement_timeout = '8s';
+set local lock_timeout = '2s';
+select count(*)::text
+from neon_auth."user"
+where email ~ '^lunidex-e2e[+][0-9a-f]{32}@example[.]test$';
+rollback;
+`;
+
+export function classifySyntheticAuthAccountCount(contractResult, countResult) {
+  if (!contractResult.ok || contractResult.output !== 'ready') return { status: 'unverified' };
+  if (!countResult.ok || !/^(?:0|[1-9]\d*)$/.test(countResult.output)) return { status: 'unverified' };
+  return { status: 'verified', count: countResult.output };
+}
+
+export function syntheticAuthCountIsZero(result) {
+  return result.status === 'verified' && result.count === '0';
+}
+
 export const APPLICATION_SCHEMAS_ARE_EMPTY_EXPRESSION = `
   not exists (
     select 1 from pg_catalog.pg_class c

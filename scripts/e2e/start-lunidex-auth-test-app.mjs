@@ -86,7 +86,9 @@ const env = {
 
 const child = spawn('npm', ['run', 'dev', '--', '--hostname', '127.0.0.1', '--port', '3000'], {
   env,
-  stdio: 'inherit',
+  // The app is submitted synthetic credentials; do not forward development
+  // server or browser-facing error output to the Actions log.
+  stdio: 'ignore',
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

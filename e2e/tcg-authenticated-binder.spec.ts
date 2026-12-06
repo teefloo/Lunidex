@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
+import { appendFile } from 'node:fs/promises';
 import {
   authE2EEnabled,
   authE2ESkipReason,
@@ -16,6 +17,12 @@ import {
   signUpInOpenDialog,
   type SyntheticCredentials,
 } from './lunidex-auth-test-env';
+import {
+  buildSanitizedAuthReport,
+  classifySanitizedAuthFailure,
+  type SanitizedCleanupStatus,
+  type SanitizedErrorCategory,
+} from './sanitized-auth-report.mjs';
 
 type BinderPhase = AuthFlowPhase
   | 'browser-context-created'
@@ -67,7 +74,43 @@ interface PendingBinderCleanup {
 }
 
 function markPhase(phase: BinderPhase): void {
+  phaseHistory.push(phase);
   console.info(`[authenticated-binder-e2e] phase=${phase}`);
+}
+
+let phaseHistory: BinderPhase[] = [];
+let failureCategory: SanitizedErrorCategory | null = null;
+let failedPhase: BinderPhase | null = null;
+
+async function publishSanitizedReport(cleanupStatus: SanitizedCleanupStatus): Promise<void> {
+  const report = buildSanitizedAuthReport(phaseHistory, failedPhase, failureCategory, cleanupStatus);
+  const json = JSON.stringify(report, null, 2);
+  let published = false;
+
+  try {
+    await test.info().attach('sanitized-authenticated-e2e-report.json', {
+      body: Buffer.from(json),
+      contentType: 'application/json',
+    });
+    published = true;
+  } catch {
+    // Keep diagnostics static; never serialize Playwright or browser errors.
+  }
+
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryPath) {
+    try {
+      await appendFile(summaryPath, `### Sanitized authenticated E2E report\n\n\`\`\`json\n${json}\n\`\`\`\n`);
+      published = true;
+    } catch {
+      // The attachment remains available if writing the step summary fails.
+    }
+  }
+
+  if (!published) {
+    console.warn('[authenticated-binder-e2e] sanitized-report-publish-failed');
+    throw new Error('Sanitized authenticated E2E report could not be published.');
+  }
 }
 
 test.describe('authenticated custom binder lifecycle', () => {
@@ -76,63 +119,71 @@ test.describe('authenticated custom binder lifecycle', () => {
   let pendingCleanup: PendingBinderCleanup | null = null;
 
   test.afterEach(async ({ browser }) => {
+    let cleanupStatus: SanitizedCleanupStatus = 'not-needed';
     const cleanup = pendingCleanup;
     pendingCleanup = null;
-    if (!cleanup) return;
-
-    markPhase('cleanup-started');
-    try {
-      await cleanup.context.close();
-    } catch {
-      markPhase('cleanup-work-context-close-failed');
-    }
-
-    let cleanupConfirmed = !cleanup.accountMayExist;
-    if (cleanup.accountMayExist) {
-      markPhase('cleanup-account-removal-started');
-      let cleanupContext: BrowserContext | null = null;
+    let cleanupConfirmed = true;
+    if (cleanup) {
+      markPhase('cleanup-started');
       try {
-        cleanupContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-        await blockTelemetryRequests(cleanupContext);
-        const cleanupPage = await cleanupContext.newPage();
-        cleanupConfirmed = await deleteSyntheticAccountThroughUi(cleanupPage, cleanup.credentials, markPhase);
+        await cleanup.context.close();
       } catch {
-        markPhase('cleanup-ui-operation-threw');
-        cleanupConfirmed = false;
-      } finally {
-        if (cleanupContext) {
-          try {
-            await cleanupContext.close();
-          } catch {
-            markPhase('cleanup-context-close-failed');
+        markPhase('cleanup-work-context-close-failed');
+      }
+
+      cleanupConfirmed = !cleanup.accountMayExist;
+      if (cleanup.accountMayExist) {
+        markPhase('cleanup-account-removal-started');
+        let cleanupContext: BrowserContext | null = null;
+        try {
+          cleanupContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+          await blockTelemetryRequests(cleanupContext);
+          const cleanupPage = await cleanupContext.newPage();
+          cleanupConfirmed = await deleteSyntheticAccountThroughUi(cleanupPage, cleanup.credentials, markPhase);
+        } catch {
+          markPhase('cleanup-ui-operation-threw');
+          cleanupConfirmed = false;
+        } finally {
+          if (cleanupContext) {
+            try {
+              await cleanupContext.close();
+            } catch {
+              markPhase('cleanup-context-close-failed');
+            }
           }
         }
       }
+
+      if (cleanupConfirmed) {
+        cleanupStatus = cleanup.accountMayExist ? 'confirmed' : 'not-needed';
+        markPhase(cleanup.accountMayExist ? 'cleanup-confirmed' : 'cleanup-not-needed');
+        test.info().annotations.push({
+          type: 'synthetic-account-cleanup',
+          description: cleanup.accountMayExist
+            ? 'Deletion was confirmed through the normal account UI.'
+            : 'No signup attempt reached the account-creation phase.',
+        });
+      } else {
+        cleanupStatus = 'unconfirmed';
+        markPhase('cleanup-not-confirmed');
+        test.info().annotations.push({
+          type: 'synthetic-account-cleanup',
+          description: 'Deletion of the generated @example.test identity could not be confirmed through the normal account UI; the run is not clean.',
+        });
+      }
     }
 
-    if (cleanupConfirmed) {
-      markPhase(cleanup.accountMayExist ? 'cleanup-confirmed' : 'cleanup-not-needed');
-      test.info().annotations.push({
-        type: 'synthetic-account-cleanup',
-        description: cleanup.accountMayExist
-          ? 'Deletion was confirmed through the normal account UI.'
-          : 'No signup attempt reached the account-creation phase.',
-      });
-      return;
-    }
-
-    markPhase('cleanup-not-confirmed');
-    test.info().annotations.push({
-      type: 'synthetic-account-cleanup',
-      description: 'Deletion of the generated @example.test identity could not be confirmed through the normal account UI; the run is not clean.',
-    });
-    if (test.info().status === 'passed' || test.info().status === undefined) {
+    await publishSanitizedReport(cleanupStatus);
+    if (!cleanupConfirmed && (test.info().status === 'passed' || test.info().status === undefined)) {
       throw new Error('Synthetic test account cleanup was not confirmed.');
     }
   });
 
   test('signs up from the binder form, recovers a transient sync failure, and resumes the remote binder session', async ({ browser }) => {
     test.setTimeout(420_000);
+    phaseHistory = [];
+    failureCategory = null;
+    failedPhase = null;
     const credentials = createSyntheticCredentials('binder');
     const binderName = 'E2E binder ' + credentials.name.slice(-8);
     const binderDescription = 'Synthetic regression record for authenticated binder recovery.';
@@ -256,6 +307,8 @@ test.describe('authenticated custom binder lifecycle', () => {
       markPhase('telemetry-isolation-confirmed');
       markPhase('test-flow-completed');
     } catch (error) {
+      failedPhase = phaseHistory.at(-1) ?? null;
+      failureCategory = classifySanitizedAuthFailure(failedPhase);
       markPhase('test-body-failed');
       throw error;
     }

@@ -169,10 +169,19 @@ jobs:
           E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
         run: node scripts/e2e/check-lunidex-test-schema-readiness.mjs
 
+      - name: Count exact synthetic Auth accounts before PR #99 (read only)
+        if: inputs.manual_target == 'codex/tcg-binder-access-prerequisite'
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/count-synthetic-auth-accounts.mjs before
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
       - name: Run PR #99 authenticated binder regression
+        id: authenticated_binder
         if: inputs.manual_target == 'codex/tcg-binder-access-prerequisite'
         env:
           E2E_AUTH_TESTS: '1'
@@ -185,6 +194,16 @@ jobs:
           E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET: ${{ secrets.NEON_AUTH_COOKIE_SECRET }}
           NEXT_TELEMETRY_DISABLED: '1'
         run: npm run test:e2e:auth:binder
+
+      - name: Count exact synthetic Auth accounts after PR #99 cleanup (read only)
+        if: >-
+          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped'
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/count-synthetic-auth-accounts.mjs after
 
       - name: Run PR #100 authenticated demo transfer regression
         if: inputs.manual_target == 'codex/tcg-demo-account-transfer'
