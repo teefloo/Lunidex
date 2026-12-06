@@ -17,6 +17,13 @@ export interface SanitizedAuthReport {
   cleanupStatus: SanitizedCleanupStatus;
 }
 
+export interface SanitizedAuthAnnotation {
+  phases: Array<{ phase: string; status: 'passed' | 'failed' }>;
+  outcome: 'passed' | 'failed';
+  errorCategory: SanitizedErrorCategory;
+  cleanupStatus: SanitizedCleanupStatus;
+}
+
 export function classifySanitizedAuthFailure(lastCompletedPhase: string | null): SanitizedErrorCategory;
 
 export function buildSanitizedAuthReport(
@@ -25,3 +32,5 @@ export function buildSanitizedAuthReport(
   failureCategory: SanitizedErrorCategory | null,
   cleanupStatus: SanitizedCleanupStatus,
 ): SanitizedAuthReport;
+
+export function sanitizeSanitizedAuthAnnotation(value: unknown): SanitizedAuthAnnotation;

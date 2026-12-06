@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   assertMigrationSetAndBuildSql,
   classifyEmptySchemaResult,
+  classifyPsqlErrorCategory,
   classifySyntheticAuthAccountCount,
   EXPECTED_AUTH_HOST,
   EXPECTED_ENDPOINT_ID,
@@ -14,7 +17,9 @@ import {
   postgresClientEnvironment,
   READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL,
   READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL,
+  isSyntheticAuthErrorCategory,
   runPsql,
+  syntheticAuthAccountCountStatus,
   syntheticAuthCountIsZero,
 } from './lunidex-test-neon.mjs';
 
@@ -97,6 +102,9 @@ test('synthetic Auth account count requires a verified catalog contract and emit
   assert.equal(syntheticAuthCountIsZero({ status: 'verified', count: '0' }), true);
   assert.equal(syntheticAuthCountIsZero({ status: 'verified', count: '2' }), false);
   assert.equal(syntheticAuthCountIsZero({ status: 'unverified' }), false);
+  assert.equal(syntheticAuthAccountCountStatus({ status: 'verified', count: '0' }), 'verified_zero');
+  assert.equal(syntheticAuthAccountCountStatus({ status: 'verified', count: '2' }), 'residual_synthetic_accounts');
+  assert.equal(syntheticAuthAccountCountStatus({ status: 'unverified' }), 'verification_unavailable');
   assert.deepEqual(
     classifySyntheticAuthAccountCount({ ok: true, output: 'unverified' }, { ok: true, output: '2' }),
     { status: 'unverified' },
@@ -113,6 +121,93 @@ test('synthetic Auth account count requires a verified catalog contract and emit
     classifySyntheticAuthAccountCount({ ok: true, output: 'ready' }, { ok: true, output: 'email@example.test' }),
     { status: 'unverified' },
   );
+});
+
+test('diagnostic categorization exposes only bounded enums', () => {
+  assert.equal(classifyPsqlErrorCategory('SSL certificate verify failed during handshake'), 'tls');
+  assert.equal(classifyPsqlErrorCategory('could not connect to server: connection refused'), 'connection');
+  assert.equal(classifyPsqlErrorCategory('canceling statement due to statement timeout'), 'timeout');
+  assert.equal(classifyPsqlErrorCategory('ERROR: permission denied for table user'), 'permissions');
+  assert.equal(classifyPsqlErrorCategory('FATAL: password authentication failed'), 'authentication');
+  assert.equal(classifyPsqlErrorCategory('ERROR: syntax error near SELECT'), 'sql_error');
+  assert.equal(classifyPsqlErrorCategory('unexpected process output'), 'unknown');
+  for (const category of ['none', 'auth_contract_unverified', 'tls', 'connection', 'timeout', 'sql_error', 'authentication', 'permissions', 'parsing', 'unknown']) {
+    assert.equal(isSyntheticAuthErrorCategory(category), true);
+  }
+  assert.equal(isSyntheticAuthErrorCategory('password=secret'), false);
+});
+
+test('count runner writes only fixed status and aggregate metadata, and fails closed', () => {
+  const workspace = mkdtempSync(path.join(os.tmpdir(), 'lunidex-synthetic-account-status-'));
+  const fakePsql = path.join(workspace, 'psql');
+  const fakeModePath = path.join(workspace, 'fake-mode.txt');
+  const fakeCountPath = path.join(workspace, 'fake-count.txt');
+  const outputPath = path.join(workspace, 'github-output.txt');
+  const summaryPath = path.join(workspace, 'github-summary.md');
+  const scriptPath = fileURLToPath(new URL('./count-synthetic-auth-accounts.mjs', import.meta.url));
+  const fakePsqlSource = `#!${process.execPath}\nconst fs = require('node:fs');\nconst path = require('node:path');\nconst args = process.argv.slice(2);\nconst sql = args[args.indexOf('--command') + 1] ?? '';\nconst mode = fs.readFileSync(path.join(__dirname, 'fake-mode.txt'), 'utf8');\nif (mode === 'contract-failure') { process.stderr.write('ERROR: permission denied for table user\\n'); process.exit(17); }\nif (sql.includes('pg_catalog.pg_class')) process.stdout.write(mode === 'contract-unverified' ? 'unverified\\n' : 'ready\\n');\nelse process.stdout.write(fs.readFileSync(path.join(__dirname, 'fake-count.txt'), 'utf8') + '\\n');\n`;
+  try {
+    writeFileSync(fakePsql, fakePsqlSource);
+    chmodSync(fakePsql, 0o700);
+
+    const baseEnvironment = {
+      PATH: workspace + path.delimiter + (process.env.PATH ?? '/usr/bin:/bin'),
+      ...(process.env.HOME ? { HOME: process.env.HOME } : {}),
+      GITHUB_ACTIONS: 'true',
+      GITHUB_OUTPUT: outputPath,
+      GITHUB_STEP_SUMMARY: summaryPath,
+      E2E_AUTH_TEST_NEON_DATABASE_URL: `postgresql://synthetic-role:synthetic-password@${EXPECTED_ENDPOINT_ID}-pooler.c-10.eu-central-1.aws.neon.tech/testdb?sslmode=require&channel_binding=require`,
+      E2E_AUTH_TEST_NEON_AUTH_BASE_URL: authUrl,
+      E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: authUrl,
+    };
+
+    const invoke = ({ mode = '', count = '0' } = {}) => {
+      writeFileSync(fakeModePath, mode);
+      writeFileSync(fakeCountPath, count);
+      writeFileSync(outputPath, '');
+      writeFileSync(summaryPath, '');
+      return spawnSync(process.execPath, [scriptPath, 'before'], {
+        env: baseEnvironment,
+        encoding: 'utf8',
+      });
+    };
+
+    const zeroCount = invoke({ count: '0' });
+    assert.equal(zeroCount.status, 0);
+    assert.equal(zeroCount.stdout, 'synthetic_auth_account_count_status=verified_zero\n');
+    assert.equal(readFileSync(outputPath, 'utf8'), 'status=verified_zero\ncount=0\nerror_category=none\n');
+    assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (before)\n\nstatus: `verified_zero`\nerror category: `none`\n\n');
+
+    const residualCount = invoke({ count: '3' });
+    assert.equal(residualCount.status, 1);
+    assert.equal(residualCount.stdout, 'synthetic_auth_account_count_status=residual_synthetic_accounts\n');
+    assert.equal(readFileSync(outputPath, 'utf8'), 'status=residual_synthetic_accounts\ncount=3\nerror_category=none\n');
+    assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (before)\n\nstatus: `residual_synthetic_accounts`\nerror category: `none`\n\n');
+
+    const unavailable = invoke({ mode: 'contract-failure' });
+    assert.equal(unavailable.status, 1);
+    assert.equal(unavailable.stdout, 'synthetic_auth_account_count_status=verification_unavailable\n');
+    assert.equal(readFileSync(outputPath, 'utf8'), 'status=verification_unavailable\ncount=unverified\nerror_category=permissions\n');
+    assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (before)\n\nstatus: `verification_unavailable`\nerror category: `permissions`\n\n');
+
+    const contractUnverified = invoke({ mode: 'contract-unverified' });
+    assert.equal(contractUnverified.status, 1);
+    assert.equal(readFileSync(outputPath, 'utf8'), 'status=verification_unavailable\ncount=unverified\nerror_category=auth_contract_unverified\n');
+    assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (before)\n\nstatus: `verification_unavailable`\nerror category: `auth_contract_unverified`\n\n');
+
+    const malformedCount = invoke({ count: 'not-a-count' });
+    assert.equal(malformedCount.status, 1);
+    assert.equal(readFileSync(outputPath, 'utf8'), 'status=verification_unavailable\ncount=unverified\nerror_category=parsing\n');
+    assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (before)\n\nstatus: `verification_unavailable`\nerror category: `parsing`\n\n');
+    for (const output of [zeroCount.stdout, residualCount.stdout, unavailable.stdout, contractUnverified.stdout, malformedCount.stdout]) {
+      assert.doesNotMatch(output, /synthetic-password|synthetic-role|neonauth|testdb/i);
+    }
+    for (const invocation of [zeroCount, residualCount, unavailable, contractUnverified, malformedCount]) {
+      assert.equal(invocation.stderr, '');
+    }
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
 });
 
 test('psql scalar output is a bare marker for exact preflight classification', () => {

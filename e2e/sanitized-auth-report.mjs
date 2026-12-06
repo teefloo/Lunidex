@@ -129,6 +129,7 @@ const errorCategories = new Set([
   'unknown',
 ]);
 const cleanupStatuses = new Set(['not-needed', 'confirmed', 'unconfirmed']);
+const phaseStatuses = new Set(['passed', 'failed']);
 
 export function classifySanitizedAuthFailure(lastCompletedPhase) {
   if (!lastCompletedPhase || !allowedPhases.has(lastCompletedPhase)) return 'unknown';
@@ -175,4 +176,41 @@ export function buildSanitizedAuthReport(phases, failedPhase, failureCategory, c
     errorCategory: safeFailureCategory,
     cleanupStatus: safeCleanupStatus,
   };
+}
+
+export function sanitizeSanitizedAuthAnnotation(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {
+      phases: [],
+      outcome: 'failed',
+      errorCategory: 'unknown',
+      cleanupStatus: 'unconfirmed',
+    };
+  }
+
+  const candidate = value;
+  const phases = Array.isArray(candidate.phases)
+    ? candidate.phases.flatMap((event) => {
+      if (!event || typeof event !== 'object' || Array.isArray(event)) return [];
+      if (typeof event.phase !== 'string'
+        || !allowedPhases.has(event.phase)
+        || event.phase.startsWith('cleanup-')
+        || event.phase === 'test-body-failed'
+        || !phaseStatuses.has(event.status)) return [];
+      return [{ phase: event.phase, status: event.status }];
+    })
+    : [];
+  const errorCategory = errorCategories.has(candidate.errorCategory)
+    ? candidate.errorCategory
+    : 'unknown';
+  const cleanupStatus = cleanupStatuses.has(candidate.cleanupStatus)
+    ? candidate.cleanupStatus
+    : 'unconfirmed';
+  const outcome = candidate.outcome === 'passed'
+    && errorCategory === 'none'
+    && cleanupStatus !== 'unconfirmed'
+    ? 'passed'
+    : 'failed';
+
+  return { phases, outcome, errorCategory, cleanupStatus };
 }

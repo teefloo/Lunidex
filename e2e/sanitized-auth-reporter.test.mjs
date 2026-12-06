@@ -13,9 +13,32 @@ test('authenticated reporter emits status only and never inspects test details',
 
   try {
     const testCase = new Proxy({}, { get: () => { throw new Error('test details must not be read'); } });
-    const testResult = new Proxy({ status: 'failed' }, {
+    const reportBody = Buffer.from(JSON.stringify({
+      phases: [
+        { phase: 'signup-ui-completed', status: 'passed' },
+        { phase: 'account-session-check-started', status: 'failed' },
+        { phase: 'test-body-failed', status: 'failed' },
+        { phase: 'email@example.test', status: 'failed' },
+      ],
+      outcome: 'failed',
+      lastFailedPhase: 'email@example.test',
+      errorCategory: 'authentication',
+      cleanupStatus: 'unconfirmed',
+      error: 'raw secret text must be ignored',
+    }));
+    const testResult = new Proxy({
+      status: 'failed',
+      attachments: [
+        { name: 'private-email@example.test', get body() { throw new Error('unapproved attachment must not be read'); } },
+        {
+          name: 'sanitized-authenticated-e2e-report.json',
+          contentType: 'application/json',
+          body: reportBody,
+        },
+      ],
+    }, {
       get(target, key) {
-        if (key === 'status') return target.status;
+        if (key === 'status' || key === 'attachments') return target[key];
         throw new Error('errors and attachments must not be read');
       },
     });
@@ -37,9 +60,11 @@ test('authenticated reporter emits status only and never inspects test details',
     '[authenticated-e2e] run=started',
     '[authenticated-e2e] test=failed',
     '[authenticated-e2e] run=failed',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"signup-ui-completed","status":"passed"},{"phase":"account-session-check-started","status":"failed"}],"outcome":"failed","errorCategory":"authentication","cleanupStatus":"unconfirmed"}',
     '',
   ].join('\n'));
-  assert.doesNotMatch(output, /title|secret|email|password|attachment|error text/i);
+  assert.equal((output.match(/::notice/g) ?? []).length, 1);
+  assert.doesNotMatch(output, /private-email|example\.test|secret text|lastFailedPhase|raw secret|password/i);
 });
 
 test('other test statuses are reduced to a fixed enum', () => {
@@ -63,6 +88,7 @@ test('other test statuses are reduced to a fixed enum', () => {
     '[authenticated-e2e] test=skipped',
     '[authenticated-e2e] test=failed',
     '[authenticated-e2e] run=failed',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[],"outcome":"failed","errorCategory":"cleanup","cleanupStatus":"unconfirmed"}',
     '',
   ].join('\n'));
 });

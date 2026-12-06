@@ -170,12 +170,42 @@ jobs:
         run: node scripts/e2e/check-lunidex-test-schema-readiness.mjs
 
       - name: Count exact synthetic Auth accounts before PR #99 (read only)
+        id: synthetic_count_before
         if: inputs.manual_target == 'codex/tcg-binder-access-prerequisite'
+        continue-on-error: true
         env:
           E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
           E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
         run: node scripts/e2e/count-synthetic-auth-accounts.mjs before
+
+      - name: Synthetic account preflight marker — verified zero
+        if: >-
+          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          steps.synthetic_count_before.outputs.status == 'verified_zero'
+        run: echo "::notice title=Synthetic account preflight::verified_zero error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }}"
+
+      - name: Synthetic account preflight marker — residual synthetic accounts
+        if: >-
+          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          steps.synthetic_count_before.outputs.status == 'residual_synthetic_accounts'
+        run: echo "::notice title=Synthetic account preflight::residual_synthetic_accounts error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }}"
+
+      - name: Synthetic account preflight marker — verification unavailable
+        if: >-
+          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          steps.synthetic_count_before.outputs.status != 'verified_zero' &&
+          steps.synthetic_count_before.outputs.status != 'residual_synthetic_accounts'
+        run: echo "::notice title=Synthetic account preflight::verification_unavailable error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }}"
+
+      - name: Require verified zero before authenticated Playwright
+        if: >-
+          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          (steps.synthetic_count_before.outcome != 'success' ||
+          steps.synthetic_count_before.outputs.status != 'verified_zero')
+        run: |
+          echo "::error title=Authenticated E2E blocked::Synthetic account preflight did not verify zero matching accounts."
+          exit 1
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
@@ -196,14 +226,44 @@ jobs:
         run: npm run test:e2e:auth:binder
 
       - name: Count exact synthetic Auth accounts after PR #99 cleanup (read only)
+        id: synthetic_count_after
         if: >-
           always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
           steps.authenticated_binder.outcome != 'skipped'
+        continue-on-error: true
         env:
           E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
           E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
         run: node scripts/e2e/count-synthetic-auth-accounts.mjs after
+
+      - name: Synthetic account cleanup marker — verified zero
+        if: >-
+          always() && steps.authenticated_binder.outcome != 'skipped' &&
+          steps.synthetic_count_after.outputs.status == 'verified_zero'
+        run: echo "::notice title=Synthetic account cleanup::verified_zero error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }}"
+
+      - name: Synthetic account cleanup marker — residual synthetic accounts
+        if: >-
+          always() && steps.authenticated_binder.outcome != 'skipped' &&
+          steps.synthetic_count_after.outputs.status == 'residual_synthetic_accounts'
+        run: echo "::notice title=Synthetic account cleanup::residual_synthetic_accounts error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }}"
+
+      - name: Synthetic account cleanup marker — verification unavailable
+        if: >-
+          always() && steps.authenticated_binder.outcome != 'skipped' &&
+          steps.synthetic_count_after.outputs.status != 'verified_zero' &&
+          steps.synthetic_count_after.outputs.status != 'residual_synthetic_accounts'
+        run: echo "::notice title=Synthetic account cleanup::verification_unavailable error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }}"
+
+      - name: Require verified zero after authenticated cleanup
+        if: >-
+          always() && steps.authenticated_binder.outcome != 'skipped' &&
+          (steps.synthetic_count_after.outcome != 'success' ||
+          steps.synthetic_count_after.outputs.status != 'verified_zero')
+        run: |
+          echo "::error title=Authenticated E2E cleanup unverified::Synthetic account count was nonzero or unavailable after cleanup."
+          exit 1
 
       - name: Run PR #100 authenticated demo transfer regression
         if: inputs.manual_target == 'codex/tcg-demo-account-transfer'

@@ -174,7 +174,36 @@ export function runPsql(connection, sql, options = {}) {
   return {
     ok: result.status === 0 && !result.error,
     output: typeof result.stdout === 'string' ? result.stdout.trim() : '',
+    errorCategory: result.status === 0 && !result.error
+      ? 'none'
+      : classifyPsqlErrorCategory(result.stderr, result.error?.code),
   };
+}
+
+const psqlErrorCategories = new Set([
+  'none',
+  'auth_contract_unverified',
+  'tls',
+  'connection',
+  'timeout',
+  'sql_error',
+  'authentication',
+  'permissions',
+  'parsing',
+  'unknown',
+]);
+
+export function classifyPsqlErrorCategory(stderr, spawnErrorCode) {
+  if (typeof stderr !== 'string' && typeof spawnErrorCode !== 'string') return 'unknown';
+  const message = (typeof stderr === 'string' ? stderr : '').toLowerCase();
+  if (/permission denied|insufficient privilege|must be owner|not authorized/.test(message)) return 'permissions';
+  if (/ssl|tls|certificate|handshake|hostname mismatch|root certificate/.test(message)) return 'tls';
+  if (/statement timeout|lock timeout|canceling statement due to statement|canceling statement due to lock|timed out|timeout expired/.test(message)) return 'timeout';
+  if (/could not connect|connection refused|no route to host|network is unreachable|server closed the connection/.test(message)) return 'connection';
+  if (/password authentication failed|authentication failed|invalid authorization specification|no pg_hba\.conf entry|role .* does not exist|database .* does not exist/.test(message)) return 'authentication';
+  if (/syntax error|relation .* does not exist|column .* does not exist|function .* does not exist|invalid input syntax|sqlstate|^(error|fatal):/.test(message)) return 'sql_error';
+  if (spawnErrorCode === 'ENOENT' || spawnErrorCode === 'EACCES') return 'unknown';
+  return 'unknown';
 }
 
 export const READ_ONLY_READINESS_SQL = `
@@ -253,6 +282,15 @@ export function classifySyntheticAuthAccountCount(contractResult, countResult) {
 
 export function syntheticAuthCountIsZero(result) {
   return result.status === 'verified' && result.count === '0';
+}
+
+export function syntheticAuthAccountCountStatus(result) {
+  if (result.status !== 'verified' || !/^\d+$/.test(result.count)) return 'verification_unavailable';
+  return result.count === '0' ? 'verified_zero' : 'residual_synthetic_accounts';
+}
+
+export function isSyntheticAuthErrorCategory(value) {
+  return psqlErrorCategories.has(value);
 }
 
 export const APPLICATION_SCHEMAS_ARE_EMPTY_EXPRESSION = `
