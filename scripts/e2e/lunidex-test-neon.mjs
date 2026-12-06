@@ -163,6 +163,7 @@ export function postgresClientEnvironment(connection) {
 export function runPsql(connection, sql, options = {}) {
   const result = spawnSync('psql', [
     '-X', '--no-password', '--quiet', '--set=ON_ERROR_STOP=1',
+    '--tuples-only', '--no-align',
     ...(options.singleTransaction ? ['--single-transaction'] : []),
     '--command', sql,
   ], {
@@ -184,27 +185,62 @@ select case when (${READINESS_EXPRESSION}) then 'ready' else 'not-ready' end;
 rollback;
 `;
 
+export const APPLICATION_SCHEMAS_ARE_EMPTY_EXPRESSION = `
+  not exists (
+    select 1 from pg_catalog.pg_class c
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname in ('public', 'app', 'analytics')
+      and c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+      and not exists (
+        select 1 from pg_catalog.pg_depend d
+        where d.classid = 'pg_catalog.pg_class'::regclass
+          and d.objid = c.oid
+          and d.objsubid = 0
+          and d.refclassid = 'pg_catalog.pg_extension'::regclass
+          and d.deptype = 'e'
+      )
+  )
+  and not exists (
+    select 1 from pg_catalog.pg_proc p
+    join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'app', 'analytics')
+      and not exists (
+        select 1 from pg_catalog.pg_depend d
+        where d.classid = 'pg_catalog.pg_proc'::regclass
+          and d.objid = p.oid
+          and d.refclassid = 'pg_catalog.pg_extension'::regclass
+          and d.deptype = 'e'
+      )
+  )
+  and not exists (
+    select 1 from pg_catalog.pg_type t
+    join pg_catalog.pg_namespace n on n.oid = t.typnamespace
+    where n.nspname in ('public', 'app', 'analytics')
+      and t.typtype <> 'p'
+      and not exists (
+        select 1 from pg_catalog.pg_depend d
+        where d.classid = 'pg_catalog.pg_type'::regclass
+          and d.objid = t.oid
+          and d.refclassid = 'pg_catalog.pg_extension'::regclass
+          and d.deptype = 'e'
+      )
+  )
+`;
+
 export const READ_ONLY_EMPTY_SQL = `
 begin read only;
 set local statement_timeout = '8s';
 set local lock_timeout = '2s';
-select case when not (
-  exists (
-    select 1 from pg_catalog.pg_class c
-    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-    where n.nspname in ('public', 'app', 'analytics') and c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
-  ) or exists (
-    select 1 from pg_catalog.pg_proc p
-    join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'app', 'analytics')
-  ) or exists (
-    select 1 from pg_catalog.pg_type t
-    join pg_catalog.pg_namespace n on n.oid = t.typnamespace
-    where n.nspname in ('public', 'app', 'analytics') and t.typtype <> 'p'
-  )
-) then 'empty' else 'not-empty' end;
+select case when (${APPLICATION_SCHEMAS_ARE_EMPTY_EXPRESSION}) then 'empty' else 'not-empty' end;
 rollback;
 `;
+
+export function classifyEmptySchemaResult(result) {
+  if (!result.ok) return 'metadata-query-failed';
+  if (result.output === 'empty') return 'empty';
+  if (result.output === 'not-empty') return 'non-extension-schema-objects-present';
+  return 'unexpected-metadata-result';
+}
 
 export function assertMigrationSetAndBuildSql(masterRoot, repairRoot) {
   const contents = [];
@@ -244,20 +280,8 @@ export function assertMigrationSetAndBuildSql(masterRoot, repairRoot) {
     "set local lock_timeout = '5s';",
     "set local idle_in_transaction_session_timeout = '60s';",
     `do $$ begin
-      if exists (
-        select 1 from pg_catalog.pg_class c
-        join pg_catalog.pg_namespace n on n.oid = c.relnamespace
-        where n.nspname in ('public', 'app', 'analytics') and c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
-      ) or exists (
-        select 1 from pg_catalog.pg_proc p
-        join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-        where n.nspname in ('public', 'app', 'analytics')
-      ) or exists (
-        select 1 from pg_catalog.pg_type t
-        join pg_catalog.pg_namespace n on n.oid = t.typnamespace
-        where n.nspname in ('public', 'app', 'analytics') and t.typtype <> 'p'
-      ) then
-        raise exception 'application schemas are not empty';
+      if not (${APPLICATION_SCHEMAS_ARE_EMPTY_EXPRESSION}) then
+        raise exception 'non-extension application schema objects are present';
       end if;
     end $$;`,
     ...contents,

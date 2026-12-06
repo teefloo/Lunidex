@@ -76,6 +76,55 @@ jobs:
       - name: Run the TCG catalog first-use spec
         run: npx playwright test e2e/tcg-catalog-first-use.spec.ts
 
+  postgres-schema-classification:
+    name: Disposable PostgreSQL schema preflight checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: lunidex-ci-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out the workflow revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
+          fi
+
+      - name: Verify extension ownership and failure classification
+        env:
+          LUNIDEX_SCHEMA_TEST_PGHOST: 127.0.0.1
+          LUNIDEX_SCHEMA_TEST_PGPORT: '5432'
+          LUNIDEX_SCHEMA_TEST_PGUSER: postgres
+          LUNIDEX_SCHEMA_TEST_PGPASSWORD: lunidex-ci-only
+        run: >-
+          node --test
+          scripts/e2e/lunidex-test-neon.test.mjs
+          scripts/e2e/lunidex-test-empty-schema-postgres.test.mjs
+
   authenticated-e2e:
     name: Authenticated E2E on lunidex-test
     if: >-

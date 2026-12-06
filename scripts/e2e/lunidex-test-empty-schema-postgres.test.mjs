@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { classifyEmptySchemaResult, READ_ONLY_EMPTY_SQL } from './lunidex-test-neon.mjs';
+
+const testHost = process.env.LUNIDEX_SCHEMA_TEST_PGHOST;
+const allowedTestHosts = new Set(['127.0.0.1', 'localhost']);
+
+function connectionFromTestEnvironment(database) {
+  const required = {
+    host: process.env.LUNIDEX_SCHEMA_TEST_PGHOST,
+    port: process.env.LUNIDEX_SCHEMA_TEST_PGPORT,
+    user: process.env.LUNIDEX_SCHEMA_TEST_PGUSER,
+    password: process.env.LUNIDEX_SCHEMA_TEST_PGPASSWORD,
+  };
+  if (!required.host || !allowedTestHosts.has(required.host)
+    || !required.port || !required.user || !required.password) {
+    throw new Error('Disposable PostgreSQL test requires a complete local-only connection environment.');
+  }
+  return { ...required, database };
+}
+
+function runDisposablePsql(connection, sql) {
+  const result = spawnSync('psql', [
+    '-X', '--no-password', '--quiet', '--tuples-only', '--no-align',
+    '--set=ON_ERROR_STOP=1', '--command', sql,
+  ], {
+    env: {
+      PATH: process.env.PATH ?? '/usr/bin:/bin',
+      PGHOST: connection.host,
+      PGPORT: connection.port,
+      PGUSER: connection.user,
+      PGPASSWORD: connection.password,
+      PGDATABASE: connection.database,
+      PGSSLMODE: 'disable',
+      PGCONNECT_TIMEOUT: '2',
+      PGAPPNAME: 'lunidex-disposable-schema-test',
+    },
+    encoding: 'utf8',
+    maxBuffer: 1024 * 1024,
+  });
+  return {
+    ok: result.status === 0 && !result.error,
+    output: typeof result.stdout === 'string' ? result.stdout.trim() : '',
+  };
+}
+
+test('classifies extension-only and non-empty schemas on a disposable PostgreSQL database', {
+  skip: !testHost,
+}, () => {
+  const adminConnection = connectionFromTestEnvironment('postgres');
+  const database = `lunidex_schema_probe_${randomUUID().replaceAll('-', '')}`;
+  const testConnection = connectionFromTestEnvironment(database);
+  const createDatabase = runDisposablePsql(adminConnection, `create database "${database}"`);
+  assert.equal(createDatabase.ok, true);
+
+  try {
+    assert.equal(classifyEmptySchemaResult(runDisposablePsql(testConnection, READ_ONLY_EMPTY_SQL)), 'empty');
+
+    const createExtension = runDisposablePsql(testConnection, 'create extension pgcrypto with schema public');
+    assert.equal(createExtension.ok, true);
+    assert.equal(classifyEmptySchemaResult(runDisposablePsql(testConnection, READ_ONLY_EMPTY_SQL)), 'empty');
+
+    const createApplicationTable = runDisposablePsql(
+      testConnection,
+      'create table public.lunidex_non_extension_probe (id integer primary key)',
+    );
+    assert.equal(createApplicationTable.ok, true);
+    assert.equal(
+      classifyEmptySchemaResult(runDisposablePsql(testConnection, READ_ONLY_EMPTY_SQL)),
+      'non-extension-schema-objects-present',
+    );
+
+    const sqlFailure = runDisposablePsql(testConnection, 'select * from public.lunidex_missing_probe_relation');
+    assert.equal(classifyEmptySchemaResult(sqlFailure), 'metadata-query-failed');
+
+    const connectionFailure = runDisposablePsql({ ...testConnection, port: '1' }, READ_ONLY_EMPTY_SQL);
+    assert.equal(classifyEmptySchemaResult(connectionFailure), 'metadata-query-failed');
+  } finally {
+    const dropDatabase = runDisposablePsql(adminConnection, `drop database if exists "${database}"`);
+    assert.equal(dropDatabase.ok, true);
+  }
+});
