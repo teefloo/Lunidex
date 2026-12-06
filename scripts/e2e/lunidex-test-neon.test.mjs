@@ -262,19 +262,19 @@ test('count runner writes only fixed status and aggregate metadata, and fails cl
 
     const residualCount = invoke({ count: '3' });
     assert.equal(residualCount.status, 1);
-    assert.equal(residualCount.stdout, 'synthetic_auth_account_count_status=residual_synthetic_accounts\n::notice title=Sanitized synthetic account preflight::{"phases":[{"phase":"synthetic-auth-preflight","status":"failed"}],"outcome":"failed","errorCategory":"residual_synthetic_accounts","cleanupStatus":"not-run"}\n');
+    assert.equal(residualCount.stdout, 'synthetic_auth_account_count_status=residual_synthetic_accounts\n::notice title=Sanitized synthetic account preflight::{"phases":[{"phase":"synthetic-auth-preflight","status":"failed"}],"outcome":"failed","failurePhase":"synthetic-auth-preflight","errorCategory":"residual_synthetic_accounts","cleanupStatus":"not-run"}\n');
     assert.equal(readFileSync(outputPath, 'utf8'), 'status=residual_synthetic_accounts\ncount=3\nerror_category=residual_synthetic_accounts\ncontract_status=ready\n');
     assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (before)\n\nstatus: `residual_synthetic_accounts`\nerror category: `residual_synthetic_accounts`\ncontract status: `ready`\n\n');
 
     const unavailable = invoke({ mode: 'contract-failure' });
     assert.equal(unavailable.status, 1);
-    assert.equal(unavailable.stdout, 'synthetic_auth_account_count_status=verification_unavailable\n::notice title=Sanitized synthetic account preflight::{"phases":[{"phase":"synthetic-auth-preflight","status":"failed"}],"outcome":"failed","errorCategory":"permissions","cleanupStatus":"not-run"}\n');
+    assert.equal(unavailable.stdout, 'synthetic_auth_account_count_status=verification_unavailable\n::notice title=Sanitized synthetic account preflight::{"phases":[{"phase":"synthetic-auth-preflight","status":"failed"}],"outcome":"failed","failurePhase":"synthetic-auth-preflight","errorCategory":"permissions","cleanupStatus":"not-run"}\n');
     assert.equal(readFileSync(outputPath, 'utf8'), 'status=verification_unavailable\ncount=unverified\nerror_category=permissions\ncontract_status=unavailable\n');
     assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (before)\n\nstatus: `verification_unavailable`\nerror category: `permissions`\ncontract status: `unavailable`\n\n');
 
     const contractUnverified = invoke({ mode: 'contract-unverified' });
     assert.equal(contractUnverified.status, 1);
-    assert.equal(contractUnverified.stdout, 'synthetic_auth_account_count_status=verification_unavailable\n::notice title=Sanitized synthetic account preflight::{"phases":[{"phase":"synthetic-auth-preflight","status":"failed"}],"outcome":"failed","errorCategory":"auth_relation_missing","cleanupStatus":"not-run"}\n');
+    assert.equal(contractUnverified.stdout, 'synthetic_auth_account_count_status=verification_unavailable\n::notice title=Sanitized synthetic account preflight::{"phases":[{"phase":"synthetic-auth-preflight","status":"failed"}],"outcome":"failed","failurePhase":"synthetic-auth-preflight","errorCategory":"auth_relation_missing","cleanupStatus":"not-run"}\n');
     assert.equal(readFileSync(outputPath, 'utf8'), 'status=verification_unavailable\ncount=unverified\nerror_category=auth_relation_missing\ncontract_status=auth_relation_missing\n');
     assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (before)\n\nstatus: `verification_unavailable`\nerror category: `auth_relation_missing`\ncontract status: `auth_relation_missing`\n\n');
 
@@ -285,7 +285,7 @@ test('count runner writes only fixed status and aggregate metadata, and fails cl
 
     const afterResidual = invoke({ count: '1', run: 'after' });
     assert.equal(afterResidual.status, 1);
-    assert.equal(afterResidual.stdout, 'synthetic_auth_account_count_status=residual_synthetic_accounts\n::notice title=Sanitized synthetic account cleanup::{"phases":[{"phase":"synthetic-auth-cleanup","status":"failed"}],"outcome":"failed","errorCategory":"residual_synthetic_accounts","cleanupStatus":"unconfirmed"}\n');
+    assert.equal(afterResidual.stdout, 'synthetic_auth_account_count_status=residual_synthetic_accounts\n::notice title=Sanitized synthetic account cleanup::{"phases":[{"phase":"synthetic-auth-cleanup","status":"failed"}],"outcome":"failed","failurePhase":"synthetic-auth-cleanup","errorCategory":"residual_synthetic_accounts","cleanupStatus":"unconfirmed"}\n');
     assert.equal(readFileSync(outputPath, 'utf8'), 'status=residual_synthetic_accounts\ncount=1\nerror_category=residual_synthetic_accounts\ncontract_status=ready\n');
     assert.equal(readFileSync(summaryPath, 'utf8'), '### Synthetic Auth account check (after)\n\nstatus: `residual_synthetic_accounts`\nerror category: `residual_synthetic_accounts`\ncontract status: `ready`\n\n');
     for (const output of [zeroCount.stdout, residualCount.stdout, unavailable.stdout, contractUnverified.stdout, malformedCount.stdout]) {

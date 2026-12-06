@@ -105,16 +105,18 @@ test('fallback report recovers static phases from test output when its attachmen
 
   try {
     const testCase = {};
-    reporter.onStdOut(Buffer.from([
+    const stdout = [Buffer.from([
       '[authenticated-binder-e2e] phase=browser-context-created',
-      '[authenticated-binder-e2e] phase=auth-form-visible',
+      '[authenticated-binder-e2e] ph',
+    ].join('\n')), Buffer.from([
+      'ase=auth-form-visible',
       '[authenticated-binder-e2e] phase=account-session-check-started',
       '[authenticated-binder-e2e] phase=test-body-failed',
       '[authenticated-binder-e2e] phase=cleanup-started',
       '[authenticated-binder-e2e] phase=cleanup-not-confirmed',
       'arbitrary output must not enter the sanitized report',
-    ].join('\n')), testCase);
-    reporter.onTestEnd(testCase, { status: 'failed', attachments: [] });
+    ].join('\n'))];
+    reporter.onTestEnd(testCase, { status: 'failed', attachments: [], stdout });
     reporter.onEnd({ status: 'failed' });
   } finally {
     process.stdout.write = originalWrite;
@@ -137,12 +139,12 @@ test('fallback report identifies a cleanup failure without exposing cleanup text
 
   try {
     const testCase = {};
-    reporter.onStdOut(Buffer.from([
+    const stdout = Buffer.from([
       '[authenticated-binder-e2e] phase=test-flow-completed',
       '[authenticated-binder-e2e] phase=cleanup-started',
       '[authenticated-binder-e2e] phase=cleanup-not-confirmed',
-    ].join('\n')), testCase);
-    reporter.onTestEnd(testCase, { status: 'failed', attachments: [] });
+    ].join('\n'));
+    reporter.onTestEnd(testCase, { status: 'failed', attachments: [], stdout: [stdout] });
     reporter.onEnd({ status: 'failed' });
   } finally {
     process.stdout.write = originalWrite;
@@ -162,12 +164,12 @@ test('fallback report confirms a completed flow when its attachment is unavailab
 
   try {
     const testCase = {};
-    reporter.onStdOut(Buffer.from([
+    const stdout = Buffer.from([
       '[authenticated-binder-e2e] phase=test-flow-completed',
       '[authenticated-binder-e2e] phase=cleanup-started',
       '[authenticated-binder-e2e] phase=cleanup-confirmed',
-    ].join('\n')), testCase);
-    reporter.onTestEnd(testCase, { status: 'passed', attachments: [] });
+    ].join('\n'));
+    reporter.onTestEnd(testCase, { status: 'passed', attachments: [], stdout: [stdout] });
     reporter.onEnd({ status: 'passed' });
   } finally {
     process.stdout.write = originalWrite;

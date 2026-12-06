@@ -164,6 +164,43 @@ export function parseSanitizedAuthPhaseLine(line) {
   return match && allowedPhases.has(match[1]) ? match[1] : null;
 }
 
+const PHASE_LOG_PREFIX = '[authenticated-binder-e2e] phase=';
+
+function isPossibleSanitizedPhasePrefix(line) {
+  if (!line) return false;
+  if (PHASE_LOG_PREFIX.startsWith(line)) return true;
+  const candidate = line.startsWith(PHASE_LOG_PREFIX)
+    ? line.slice(PHASE_LOG_PREFIX.length).replace(/\r$/, '')
+    : null;
+  return candidate !== null
+    && candidate.length <= 64
+    && [...allowedPhases].some((phase) => phase.startsWith(candidate));
+}
+
+/** Reads only fixed phase markers from Playwright's completed TestResult.stdout. */
+export function extractSanitizedAuthPhases(stdout) {
+  if (!Array.isArray(stdout)) return [];
+
+  const phases = [];
+  let pending = '';
+  for (const chunk of stdout) {
+    const text = typeof chunk === 'string'
+      ? chunk
+      : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : '';
+    const lines = (pending + text).split('\n');
+    pending = lines.pop() ?? '';
+    for (const line of lines) {
+      const phase = parseSanitizedAuthPhaseLine(line.replace(/\r$/, ''));
+      if (phase) phases.push(phase);
+    }
+    if (!isPossibleSanitizedPhasePrefix(pending)) pending = '';
+  }
+
+  const finalPhase = parseSanitizedAuthPhaseLine(pending.replace(/\r$/, ''));
+  if (finalPhase) phases.push(finalPhase);
+  return phases;
+}
+
 export function buildSanitizedAuthReport(phases, failedPhase, failureCategory, cleanupStatus) {
   const safePhaseNames = Array.isArray(phases)
     ? phases.filter((phase) => typeof phase === 'string'

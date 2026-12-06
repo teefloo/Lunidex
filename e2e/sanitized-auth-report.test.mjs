@@ -1,13 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildSanitizedAuthReport, classifySanitizedAuthFailure } from './sanitized-auth-report.mjs';
+import {
+  buildSanitizedAuthReport,
+  classifySanitizedAuthFailure,
+  parseSanitizedAuthPhaseLine,
+} from './sanitized-auth-report.mjs';
 
 test('classifies only static phases into a bounded category enum', () => {
   assert.equal(classifySanitizedAuthFailure('signup-ui-completed'), 'authentication');
   assert.equal(classifySanitizedAuthFailure('session-api-confirmation-timed-out'), 'timeout');
   assert.equal(classifySanitizedAuthFailure('transient-sync-failure-observed'), 'synchronization');
   assert.equal(classifySanitizedAuthFailure('binder-form-opened'), 'assertion');
+  assert.equal(classifySanitizedAuthFailure('cleanup-not-confirmed'), 'cleanup');
   assert.equal(classifySanitizedAuthFailure('lunidex-e2e+0123456789abcdef0123456789abcdef@example.test'), 'unknown');
+});
+
+test('phase output parser accepts only known phase labels and never retains other text', () => {
+  assert.equal(
+    parseSanitizedAuthPhaseLine('[authenticated-binder-e2e] phase=account-session-check-started'),
+    'account-session-check-started',
+  );
+  assert.equal(parseSanitizedAuthPhaseLine('[authenticated-binder-e2e] phase=account@example.test'), null);
+  assert.equal(parseSanitizedAuthPhaseLine('arbitrary output that may contain private values'), null);
 });
 
 test('sanitized report retains known phases and exposes only enum status fields', () => {

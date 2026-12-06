@@ -1,7 +1,7 @@
 import {
   buildSanitizedAuthReport,
   classifySanitizedAuthFailure,
-  parseSanitizedAuthPhaseLine,
+  extractSanitizedAuthPhases,
   sanitizeSanitizedAuthAnnotation,
 } from './sanitized-auth-report.mjs';
 
@@ -53,8 +53,6 @@ function aggregateSanitizedReports(reports, testStatuses, runStatus) {
   };
 }
 
-const PHASE_LOG_PREFIX = '[authenticated-binder-e2e] phase=';
-
 function safeCleanupStatus(phases) {
   if (phases.includes('cleanup-not-confirmed')
     || phases.includes('cleanup-ui-operation-threw')
@@ -64,7 +62,9 @@ function safeCleanupStatus(phases) {
   return 'not-run';
 }
 
-function fallbackReport(phases, testStatus) {
+function fallbackReport(stdout, testStatus) {
+  const phases = extractSanitizedAuthPhases(stdout);
+  if (phases.length === 0) return null;
   const bodyFailureIndex = phases.lastIndexOf('test-body-failed');
   const cleanupFailed = phases.includes('cleanup-not-confirmed')
     || phases.includes('cleanup-ui-operation-threw')
@@ -90,38 +90,15 @@ function fallbackReport(phases, testStatus) {
   ));
 }
 
-function appendOutputChunk(state, chunk) {
-  const text = typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : '';
-  const combined = state.pending + text;
-  const lines = combined.split(/\r?\n/);
-  state.pending = lines.pop() ?? '';
-  for (const line of lines) {
-    const phase = parseSanitizedAuthPhaseLine(line);
-    if (phase) state.phases.push(phase);
-  }
-
-  if (state.pending.startsWith(PHASE_LOG_PREFIX) && state.pending.length <= 96) return;
-  if (PHASE_LOG_PREFIX.startsWith(state.pending) && state.pending.length <= PHASE_LOG_PREFIX.length) return;
-  state.pending = '';
-}
-
 /** Publishes only fixed status enums and the exact sanitized test attachment. */
 export default class SanitizedAuthenticatedE2EReporter {
   constructor() {
     this.reports = [];
     this.testStatuses = [];
-    this.outputByTest = new Map();
   }
 
   onBegin() {
     process.stdout.write('[authenticated-e2e] run=started\n');
-  }
-
-  onStdOut(chunk, test) {
-    if (!test || typeof test !== 'object') return;
-    const state = this.outputByTest.get(test) ?? { pending: '', phases: [] };
-    appendOutputChunk(state, chunk);
-    this.outputByTest.set(test, state);
   }
 
   onTestEnd(test, result) {
@@ -133,15 +110,9 @@ export default class SanitizedAuthenticatedE2EReporter {
     if (report) {
       this.reports.push(report);
     } else {
-      const state = this.outputByTest.get(test) ?? { pending: '', phases: [] };
-      if (state.pending.startsWith(PHASE_LOG_PREFIX)) {
-        const phase = parseSanitizedAuthPhaseLine(state.pending);
-        if (phase) state.phases.push(phase);
-      }
-      const fallback = fallbackReport(state.phases, status);
-      if (state.phases.length > 0) this.reports.push(fallback);
+      const fallback = fallbackReport(result.stdout, status);
+      if (fallback) this.reports.push(fallback);
     }
-    this.outputByTest.delete(test);
   }
 
   onEnd(result) {

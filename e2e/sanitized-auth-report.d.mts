@@ -41,6 +41,8 @@ export function classifySanitizedAuthFailure(lastCompletedPhase: string | null):
 
 export function parseSanitizedAuthPhaseLine(line: string): string | null;
 
+export function extractSanitizedAuthPhases(stdout: unknown): string[];
+
 export function buildSanitizedAuthReport(
   phases: unknown,
   failedPhase: string | null,
