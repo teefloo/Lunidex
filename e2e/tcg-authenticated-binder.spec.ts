@@ -5,9 +5,11 @@ import {
   blockTelemetryRequests,
   createSyntheticCredentials,
   deleteSyntheticAccountThroughUi,
+  getAuthDialog,
   readAuthSessionUserId,
   readRemoteUserState,
   rejectCookieBanner,
+  SIGN_IN_DIALOG_TITLE,
   ensureSignedIn,
   signUpInOpenDialog,
   type SyntheticCredentials,
@@ -21,6 +23,7 @@ type BinderPhase =
   | 'draft-entered'
   | 'sign-in-requested'
   | 'auth-dialog-wait-started'
+  | 'auth-form-visible'
   | 'auth-dialog-opened'
   | 'signup-attempt-started'
   | 'signup-ui-completed'
@@ -160,9 +163,11 @@ test.describe('authenticated custom binder lifecycle', () => {
       markPhase('sign-in-requested');
       await binderDialog.getByRole('button', { name: 'Sign in to save this binder', exact: true }).click();
 
-      const authDialog = page.getByRole('dialog');
+      const authDialog = getAuthDialog(page);
       markPhase('auth-dialog-wait-started');
-      await authDialog.getByRole('heading', { name: 'Welcome back', exact: true }).waitFor({ state: 'visible' });
+      await authDialog.getByRole('textbox', { name: 'Email', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+      markPhase('auth-form-visible');
+      await authDialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
       markPhase('auth-dialog-opened');
       cleanup.accountMayExist = true;
       markPhase('signup-attempt-started');
@@ -232,8 +237,8 @@ test.describe('authenticated custom binder lifecycle', () => {
       markPhase('signed-out');
       markPhase('sign-in-again-started');
       await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
-      const signInDialog = page.getByRole('dialog');
-      await signInDialog.getByRole('heading', { name: 'Welcome back', exact: true }).waitFor({ state: 'visible' });
+      const signInDialog = getAuthDialog(page);
+      await signInDialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible' });
       await signInDialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email);
       await signInDialog.getByLabel('Password', { exact: true }).fill(credentials.password);
       await signInDialog.getByRole('button', { name: 'Sign in', exact: true }).first().click();

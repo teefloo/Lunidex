@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 
 export interface SyntheticCredentials {
   name: string;
   email: string;
   password: string;
 }
+
+/** English auth dialog title rendered by AuthModal for the /en E2E routes. */
+export const SIGN_IN_DIALOG_TITLE = 'Sign in or create an account';
 
 export interface RemoteUserState {
   accountId?: string;
@@ -87,12 +90,19 @@ export async function rejectCookieBanner(page: Page): Promise<void> {
   if (await reject.isVisible().catch(() => false)) await reject.click();
 }
 
+/** Finds the auth modal by its form, even while another dialog remains open. */
+export function getAuthDialog(page: Page): Locator {
+  return page.getByRole('dialog').filter({
+    has: page.getByRole('textbox', { name: 'Email', exact: true }),
+  });
+}
+
 export async function signUpInOpenDialog(
   page: Page,
   credentials: SyntheticCredentials,
   initialMode: 'signin' | 'signup',
 ): Promise<void> {
-  const dialog = page.getByRole('dialog');
+  const dialog = getAuthDialog(page);
   await dialog.waitFor({ state: 'visible' });
   if (initialMode === 'signin') {
     await dialog.getByRole('button', { name: 'Create account', exact: true }).last().click();
@@ -105,10 +115,10 @@ export async function signUpInOpenDialog(
 }
 
 export async function signInInOpenDialog(page: Page, credentials: SyntheticCredentials): Promise<void> {
-  const dialog = page.getByRole('dialog');
+  const dialog = getAuthDialog(page);
   await dialog.waitFor({ state: 'visible' });
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).last().click();
-  await dialog.getByRole('heading', { name: 'Welcome back', exact: true }).waitFor({ state: 'visible' });
+  await dialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible' });
   await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email);
   await dialog.getByLabel('Password', { exact: true }).fill(credentials.password);
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).first().click();
@@ -121,8 +131,8 @@ export async function signInFromHeader(page: Page, credentials: SyntheticCredent
 
   const openSignIn = page.getByRole('button', { name: 'Sign in', exact: true }).first();
   await openSignIn.click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('heading', { name: 'Welcome back', exact: true }).waitFor({ state: 'visible' });
+  const dialog = getAuthDialog(page);
+  await dialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible' });
   await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email);
   await dialog.getByLabel('Password', { exact: true }).fill(credentials.password);
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).first().click();
