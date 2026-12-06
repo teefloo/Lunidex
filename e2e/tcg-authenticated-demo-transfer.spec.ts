@@ -37,6 +37,7 @@ interface PendingAccountCleanup {
   slot: CleanupAccountSlot;
   credentials: ReturnType<typeof createSyntheticCredentials>;
   mayExist: boolean;
+  accountId: string | null;
 }
 
 interface PendingTransferCleanup {
@@ -254,7 +255,12 @@ test.describe('authenticated TCG demo transfer', () => {
         const cleanupPage = await cleanupContext.newPage();
         cleanupPage.setDefaultTimeout(15_000);
         cleanupPage.setDefaultNavigationTimeout(20_000);
-        accountRemoved = await deleteSyntheticAccountThroughUi(cleanupPage, account.credentials, markPhase);
+        accountRemoved = await deleteSyntheticAccountThroughUi(
+          cleanupPage,
+          account.credentials,
+          account.accountId,
+          markPhase,
+        );
       } catch {
         markPhase('cleanup-ui-operation-threw');
       } finally {
@@ -296,8 +302,12 @@ test.describe('authenticated TCG demo transfer', () => {
     const firstAccount = createSyntheticCredentials('transfer-a');
     const secondAccount = createSyntheticCredentials('transfer-b');
     const cleanup: PendingTransferCleanup = { contexts: [], accounts: [], releaseHeldResponses: [] };
-    const firstAccountCleanup: PendingAccountCleanup = { slot: 'primary', credentials: firstAccount, mayExist: false };
-    const secondAccountCleanup: PendingAccountCleanup = { slot: 'secondary', credentials: secondAccount, mayExist: false };
+    const firstAccountCleanup: PendingAccountCleanup = {
+      slot: 'primary', credentials: firstAccount, mayExist: false, accountId: null,
+    };
+    const secondAccountCleanup: PendingAccountCleanup = {
+      slot: 'secondary', credentials: secondAccount, mayExist: false, accountId: null,
+    };
     cleanup.accounts.push(firstAccountCleanup, secondAccountCleanup);
     pendingCleanup = cleanup;
     const context: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -337,9 +347,9 @@ test.describe('authenticated TCG demo transfer', () => {
       markPhase('signup-attempt-started');
       await signUpInOpenDialog(page, firstAccount, 'signup');
       markPhase('signup-ui-completed');
-      await ensureSignedIn(page, firstAccount, markPhase);
+      const firstAccountId = await ensureSignedIn(page, markPhase);
+      firstAccountCleanup.accountId = firstAccountId;
       markPhase('session-restored');
-      const firstAccountId = await readAuthSessionUserId(page);
       markPhase('first-account-session-confirmed');
 
       const transferReview = page.getByRole('region', { name: 'Review demo progress', exact: true });
@@ -442,7 +452,8 @@ test.describe('authenticated TCG demo transfer', () => {
       await openDemoSignup(page);
       markPhase('repeat-transfer-check-started');
       await signInInOpenDialog(page, firstAccount);
-      await ensureSignedIn(page, firstAccount, markPhase);
+      const repeatedSessionId = await ensureSignedIn(page, markPhase);
+      expectSameSyntheticAccount(repeatedSessionId, firstAccountId);
       const duplicateReview = page.getByRole('region', { name: 'Review demo progress', exact: true });
       await expect(duplicateReview).toContainText('0 new cards');
       await expect(duplicateReview).toContainText('1 already in your collection');
@@ -471,9 +482,9 @@ test.describe('authenticated TCG demo transfer', () => {
       markPhase('signup-attempt-started');
       await signUpInOpenDialog(page, secondAccount, 'signup');
       markPhase('signup-ui-completed');
-      await ensureSignedIn(page, secondAccount, markPhase);
+      const secondAccountId = await ensureSignedIn(page, markPhase);
+      secondAccountCleanup.accountId = secondAccountId;
       markPhase('session-restored');
-      const secondAccountId = await readAuthSessionUserId(page);
       markPhase('second-account-session-confirmed');
       expectDifferentSyntheticAccounts(secondAccountId, firstAccountId);
       markPhase('account-switch-confirmed');
@@ -521,7 +532,7 @@ test.describe('authenticated TCG demo transfer', () => {
       await addDemoCard(page, 0);
       await openDemoSignup(page);
       await signInInOpenDialog(page, secondAccount);
-      await ensureSignedIn(page, secondAccount, markPhase);
+      expectSameSyntheticAccount(await ensureSignedIn(page, markPhase), secondAccountId);
       const frenchTransferReview = page.getByRole('region', { name: 'Review demo progress', exact: true });
       await expect(frenchTransferReview).toBeVisible({ timeout: 30_000 });
       await expect(frenchTransferReview).toContainText('1 new card');
@@ -546,7 +557,9 @@ test.describe('authenticated TCG demo transfer', () => {
     test.setTimeout(240_000);
     const credentials = createSyntheticCredentials('concurrent-transfer');
     const cleanup: PendingTransferCleanup = { contexts: [], accounts: [], releaseHeldResponses: [] };
-    const accountCleanup: PendingAccountCleanup = { slot: 'concurrent', credentials, mayExist: false };
+    const accountCleanup: PendingAccountCleanup = {
+      slot: 'concurrent', credentials, mayExist: false, accountId: null,
+    };
     cleanup.accounts.push(accountCleanup);
     pendingCleanup = cleanup;
     const contextA: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -595,15 +608,15 @@ test.describe('authenticated TCG demo transfer', () => {
       markPhase('concurrent-signup-attempt-started');
       await signUpInOpenDialog(pageA, credentials, 'signin');
       markPhase('concurrent-signup-ui-completed');
-      await ensureSignedIn(pageA, credentials, markPhase);
+      const accountId = await ensureSignedIn(pageA, markPhase);
+      accountCleanup.accountId = accountId;
       markPhase('session-restored');
-      const accountId = await readAuthSessionUserId(pageA);
       markPhase('concurrent-session-confirmed');
 
       await pageB.goto('/en/tcg/collection/en/base1');
       await rejectCookieBanner(pageB);
       markPhase('context-b-signin-started');
-      await signInFromHeader(pageB, credentials, markPhase);
+      expectSameSyntheticAccount(await signInFromHeader(pageB, credentials, markPhase), accountId);
       expectSameSyntheticAccount(await readAuthSessionUserId(pageB), accountId);
       markPhase('context-b-session-confirmed');
 
