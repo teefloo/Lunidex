@@ -38,6 +38,11 @@ on:
           - codex/tcg-demo-account-transfer
           - lunidex-test-preflight
           - lunidex-test-bootstrap
+      discovery_only:
+        description: Run sanitized Playwright discovery only; do not run authenticated tests or connect to a database
+        required: false
+        default: false
+        type: boolean
       schema_confirmation:
         description: For bootstrap only, type the exact phrase from docs/testing/authenticated-e2e.md
         required: false
@@ -81,6 +86,7 @@ jobs:
 
   postgres-schema-classification:
     name: Disposable PostgreSQL schema preflight checks
+    if: inputs.discovery_only != true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
@@ -131,10 +137,45 @@ jobs:
           e2e/sanitized-auth-report.test.mjs
           e2e/sanitized-auth-reporter.test.mjs
 
+  authenticated-playwright-discovery:
+    name: Authenticated Playwright discovery only
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.discovery_only == true &&
+      inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+      github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: lunidex-test
+    steps:
+      - name: Check out the selected PR branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run sanitized Playwright test discovery only
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET: ${{ secrets.NEON_AUTH_COOKIE_SECRET }}
+        run: node scripts/e2e/probe-playwright-discovery.mjs
+
   authenticated-e2e:
     name: Authenticated E2E on lunidex-test
     if: >-
       (github.event_name == 'workflow_dispatch' &&
+       inputs.discovery_only != true &&
       ((inputs.manual_target == 'codex/tcg-binder-access-prerequisite' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
        (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
