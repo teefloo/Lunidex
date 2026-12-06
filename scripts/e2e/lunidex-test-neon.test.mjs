@@ -31,6 +31,21 @@ import {
 const databaseUrl = `postgresql://test-role:test-password@${EXPECTED_ENDPOINT_ID}-pooler.c-10.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require`;
 const authUrl = `https://${EXPECTED_AUTH_HOST}/auth`;
 
+test('PR #99 workflow marks schema readiness only on the gated binder E2E step', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/playwright-e2e.yml', import.meta.url), 'utf8');
+  const stepIndex = workflow.indexOf('      - name: Run PR #99 authenticated binder regression');
+  const stepEndIndex = workflow.indexOf('\n      - name: ', stepIndex + 1);
+  const step = workflow.slice(stepIndex, stepEndIndex);
+  const schemaCheckIndex = workflow.indexOf('      - name: Verify the exact test endpoint and schema metadata (read only)');
+  const zeroGateIndex = workflow.indexOf('      - name: Require verified zero before authenticated Playwright');
+
+  assert.notEqual(stepIndex, -1);
+  assert.notEqual(stepEndIndex, -1);
+  assert.ok(schemaCheckIndex < zeroGateIndex && zeroGateIndex < stepIndex);
+  assert.match(step, /E2E_AUTH_TEST_SCHEMA_READY: '1'/);
+  assert.equal((workflow.match(/E2E_AUTH_TEST_SCHEMA_READY:/g) ?? []).length, 1);
+});
+
 test('accepts only the pinned test database and Neon Auth hosts', () => {
   const parsed = parseAndValidateTestTargets(databaseUrl, authUrl, authUrl);
   assert.equal(parsed.host.split('.')[0], `${EXPECTED_ENDPOINT_ID}-pooler`);

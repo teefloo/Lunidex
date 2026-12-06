@@ -95,19 +95,19 @@ export default class SanitizedAuthenticatedE2EReporter {
   constructor() {
     this.reports = [];
     this.testStatuses = [];
-    this.startedTests = new WeakSet();
+    this.startedTestCount = 0;
   }
 
   onBegin() {
     process.stdout.write('[authenticated-e2e] run=started\n');
   }
 
-  onTestBegin(test) {
-    if (test && typeof test === 'object') this.startedTests.add(test);
+  onTestBegin() {
+    this.startedTestCount += 1;
     process.stdout.write('[authenticated-e2e] test=started\n');
   }
 
-  onTestEnd(test, result) {
+  onTestEnd(_test, result) {
     const status = safeTestStatus(result.status);
     this.testStatuses.push(status);
     process.stdout.write(`[authenticated-e2e] test=${status}\n`);
@@ -124,7 +124,7 @@ export default class SanitizedAuthenticatedE2EReporter {
       return;
     }
 
-    if (status === 'failed' && this.startedTests.has(test)) {
+    if (status === 'failed' && this.startedTestCount > 0) {
       this.reports.push(sanitizeSanitizedAuthAnnotation(buildSanitizedAuthReport(
         ['playwright-test-started'],
         'playwright-test-started',
@@ -140,7 +140,15 @@ export default class SanitizedAuthenticatedE2EReporter {
   onEnd(result) {
     const runStatus = result.status === 'passed' ? 'passed' : 'failed';
     process.stdout.write(`[authenticated-e2e] run=${runStatus}\n`);
-    const annotation = aggregateSanitizedReports(this.reports, this.testStatuses, runStatus);
+    const reports = runStatus === 'failed' && this.reports.length === 0
+      ? [sanitizeSanitizedAuthAnnotation(buildSanitizedAuthReport(
+        [this.testStatuses.length > 0 ? 'playwright-test-started' : 'playwright-run-started'],
+        this.testStatuses.length > 0 ? 'playwright-test-started' : 'playwright-run-started',
+        'test_setup',
+        'unconfirmed',
+      ))]
+      : this.reports;
+    const annotation = aggregateSanitizedReports(reports, this.testStatuses, runStatus);
     process.stdout.write(`::notice title=Sanitized authenticated E2E report::${escapeWorkflowData(JSON.stringify(annotation))}\n`);
   }
 }

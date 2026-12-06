@@ -17,6 +17,7 @@ test('classifies only static phases into a bounded category enum', () => {
   assert.equal(classifySanitizedAuthFailure('page-create-started'), 'browser_setup');
   assert.equal(classifySanitizedAuthFailure('test-body-started'), 'assertion');
   assert.equal(classifySanitizedAuthFailure('playwright-test-started'), 'test_setup');
+  assert.equal(classifySanitizedAuthFailure('playwright-run-started'), 'test_setup');
   assert.equal(classifySanitizedAuthFailure('cleanup-not-confirmed'), 'cleanup');
   assert.equal(classifySanitizedAuthFailure('lunidex-e2e+0123456789abcdef0123456789abcdef@example.test'), 'unknown');
 });

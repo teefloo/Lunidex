@@ -38,6 +38,7 @@ const allowedPhases = new Set([
   'cleanup-deletion-result-wait-started',
   'cleanup-deletion-confirmed',
   'cleanup-deletion-incomplete',
+  'playwright-run-started',
   'playwright-test-started',
   'test-setup-started',
   'synthetic-credentials-create-started',
@@ -132,6 +133,7 @@ const synchronizationPhases = new Set([
 ]);
 
 const testSetupPhases = new Set([
+  'playwright-run-started',
   'playwright-test-started',
   'test-setup-started',
   'synthetic-credentials-create-started',

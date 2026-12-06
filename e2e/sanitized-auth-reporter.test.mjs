@@ -89,7 +89,7 @@ test('other test statuses are reduced to a fixed enum', () => {
     '[authenticated-e2e] test=skipped',
     '[authenticated-e2e] test=failed',
     '[authenticated-e2e] run=failed',
-    '::notice title=Sanitized authenticated E2E report::{"phases":[],"outcome":"failed","failurePhase":null,"errorCategory":"unknown","cleanupStatus":"unconfirmed"}',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"playwright-test-started","status":"failed"}],"outcome":"failed","failurePhase":"playwright-test-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed"}',
     '',
   ].join('\n'));
 });
@@ -104,9 +104,8 @@ test('failed test with no phase data gets only the fixed Playwright start fallba
   };
 
   try {
-    const testCase = {};
-    reporter.onTestBegin(testCase);
-    reporter.onTestEnd(testCase, {
+    reporter.onTestBegin({});
+    reporter.onTestEnd({}, {
       status: 'failed',
       attachments: [{
         name: 'sanitized-authenticated-e2e-report.json',
@@ -161,6 +160,53 @@ test('Playwright start fallback is not added when a failed result already has te
   assert.match(output, /"phases":\[\{"phase":"telemetry-routing-install-started","status":"failed"\}\]/);
   assert.doesNotMatch(output, /playwright-test-started/);
   assert.match(output, /"failurePhase":"telemetry-routing-install-started","errorCategory":"browser_setup"/);
+});
+
+test('failed runner with no test results gets only the fixed run-start fallback', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const runResult = new Proxy({ status: 'failed' }, {
+      get(target, key) {
+        if (key === 'status') return target.status;
+        throw new Error('runner details must not be read');
+      },
+    });
+    reporter.onEnd(runResult);
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"phases":\[\{"phase":"playwright-run-started","status":"failed"\}\]/);
+  assert.match(output, /"failurePhase":"playwright-run-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed"/);
+  assert.doesNotMatch(output, /arbitrary|secret-value|example\.test/i);
+});
+
+test('failed run with a test result but no phase report gets a test-start fallback', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    reporter.onTestEnd({}, { status: 'failed', attachments: [], stdout: [] });
+    reporter.onEnd({ status: 'failed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"phases":\[\{"phase":"playwright-test-started","status":"failed"\}\]/);
+  assert.match(output, /"failurePhase":"playwright-test-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed"/);
+  assert.doesNotMatch(output, /unknown|example\.test|secret/);
 });
 
 test('fallback report recovers static phases from test output when its attachment is unavailable', () => {

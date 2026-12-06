@@ -245,6 +245,7 @@ jobs:
         if: env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite'
         env:
           E2E_AUTH_TESTS: '1'
+          E2E_AUTH_TEST_SCHEMA_READY: '1'
           E2E_AUTH_TEST_LOCAL: '1'
           E2E_AUTH_TEST_ENVIRONMENT: lunidex-test
           E2E_AUTH_TEST_TELEMETRY_DISABLED: '1'
