@@ -151,6 +151,9 @@ describe('TCGCustomCollectionFormDialog access prerequisite', () => {
 
     await change('#custom-collection-name', 'Trade binder');
     await change('#custom-collection-description', 'Cards to trade this month');
+    await submit();
+    expect(mocks.createCollection).not.toHaveBeenCalled();
+    expect(mocks.waitForSyncChange).not.toHaveBeenCalled();
     const prompt = vi.fn();
     const unsubscribe = onSyncAccessRequired(prompt);
     try {
