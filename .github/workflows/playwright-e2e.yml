@@ -1,6 +1,9 @@
-name: Playwright E2E â TCG catalog
+name: Playwright E2E — TCG catalog
 
 on:
+  push:
+    branches:
+      - codex/tcg-binder-access-prerequisite
   pull_request:
     branches:
       - master
@@ -131,9 +134,10 @@ jobs:
   authenticated-e2e:
     name: Authenticated E2E on lunidex-test
     if: >-
-      github.event_name == 'workflow_dispatch' &&
+      (github.event_name == 'workflow_dispatch' &&
       ((inputs.manual_target == 'codex/tcg-binder-access-prerequisite' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
-       (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))
+       (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: lunidex-test
@@ -144,7 +148,7 @@ jobs:
       - name: Check out only the selected PR branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ inputs.manual_target }}
+          ref: ${{ inputs.manual_target || github.ref }}
           persist-credentials: false
 
       - name: Set up Node.js 22
@@ -174,7 +178,7 @@ jobs:
 
       - name: Clean exact-pattern synthetic Auth leftovers before PR #99
         id: synthetic_cleanup_before
-        if: inputs.manual_target == 'codex/tcg-binder-access-prerequisite'
+        if: (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite'))
         continue-on-error: true
         env:
           E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
@@ -185,7 +189,7 @@ jobs:
       - name: Count exact synthetic Auth accounts before PR #99 (read only)
         id: synthetic_count_before
         if: >-
-          inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
           steps.synthetic_cleanup_before.outputs.cleanup_status == 'confirmed'
         continue-on-error: true
         env:
@@ -194,28 +198,28 @@ jobs:
           E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
         run: node scripts/e2e/count-synthetic-auth-accounts.mjs before
 
-      - name: Synthetic account preflight marker â verified zero
+      - name: Synthetic account preflight marker — verified zero
         if: >-
-          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
           steps.synthetic_count_before.outputs.status == 'verified_zero'
         run: echo "::notice title=Synthetic account preflight::verified_zero error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
-      - name: Synthetic account preflight marker â residual synthetic accounts
+      - name: Synthetic account preflight marker — residual synthetic accounts
         if: >-
-          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
           steps.synthetic_count_before.outputs.status == 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account preflight::residual_synthetic_accounts error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
-      - name: Synthetic account preflight marker â verification unavailable
+      - name: Synthetic account preflight marker — verification unavailable
         if: >-
-          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
           steps.synthetic_count_before.outputs.status != 'verified_zero' &&
           steps.synthetic_count_before.outputs.status != 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account preflight::verification_unavailable error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
       - name: Require verified zero before authenticated Playwright
         if: >-
-          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
           (steps.synthetic_cleanup_before.outcome != 'success' ||
           steps.synthetic_cleanup_before.outputs.cleanup_status != 'confirmed' ||
           steps.synthetic_count_before.outcome != 'success' ||
@@ -229,7 +233,7 @@ jobs:
 
       - name: Run PR #99 authenticated binder regression
         id: authenticated_binder
-        if: inputs.manual_target == 'codex/tcg-binder-access-prerequisite'
+        if: (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite'))
         env:
           E2E_AUTH_TESTS: '1'
           E2E_AUTH_TEST_LOCAL: '1'
@@ -245,7 +249,7 @@ jobs:
       - name: Count exact synthetic Auth accounts after PR #99 cleanup (read only)
         id: synthetic_count_after
         if: >-
-          always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
           steps.authenticated_binder.outcome != 'skipped'
         continue-on-error: true
         env:
@@ -254,19 +258,19 @@ jobs:
           E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
         run: node scripts/e2e/count-synthetic-auth-accounts.mjs after
 
-      - name: Synthetic account cleanup marker â verified zero
+      - name: Synthetic account cleanup marker — verified zero
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status == 'verified_zero'
         run: echo "::notice title=Synthetic account cleanup::verified_zero error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
-      - name: Synthetic account cleanup marker â residual synthetic accounts
+      - name: Synthetic account cleanup marker — residual synthetic accounts
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status == 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account cleanup::residual_synthetic_accounts error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
-      - name: Synthetic account cleanup marker â verification unavailable
+      - name: Synthetic account cleanup marker — verification unavailable
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status != 'verified_zero' &&
