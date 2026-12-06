@@ -10,6 +10,44 @@ export interface SyntheticCredentials {
 /** English auth dialog title rendered by AuthModal for the /en E2E routes. */
 export const SIGN_IN_DIALOG_TITLE = 'Sign in or create an account';
 
+export type AuthFlowPhase =
+  | 'session-dashboard-probe-started'
+  | 'session-dashboard-ready'
+  | 'session-dashboard-not-ready'
+  | 'session-signin-trigger-wait-started'
+  | 'session-signin-trigger-visible'
+  | 'session-signin-dialog-wait-started'
+  | 'session-signin-dialog-visible'
+  | 'session-signin-form-visible'
+  | 'session-signin-submit-started'
+  | 'session-signin-dialog-close-wait-started'
+  | 'session-signin-dialog-closed'
+  | 'session-dashboard-restored'
+  | 'cleanup-dashboard-navigation-started'
+  | 'cleanup-dashboard-navigation-complete'
+  | 'cleanup-account-email-probe-started'
+  | 'cleanup-account-email-visible'
+  | 'cleanup-account-email-missing'
+  | 'cleanup-signout-probe-started'
+  | 'cleanup-signout-visible'
+  | 'cleanup-signout-started'
+  | 'cleanup-signout-complete'
+  | 'cleanup-login-started'
+  | 'cleanup-dashboard-reopen-started'
+  | 'cleanup-dashboard-reopened'
+  | 'cleanup-account-email-recheck-started'
+  | 'cleanup-account-email-restored'
+  | 'cleanup-account-email-still-missing'
+  | 'cleanup-delete-button-wait-started'
+  | 'cleanup-delete-button-visible'
+  | 'cleanup-deletion-request-started'
+  | 'cleanup-deletion-prompt-received'
+  | 'cleanup-deletion-result-wait-started'
+  | 'cleanup-deletion-confirmed'
+  | 'cleanup-deletion-incomplete';
+
+type PhaseReporter = (phase: AuthFlowPhase) => void;
+
 export interface RemoteUserState {
   accountId?: string;
   data: Record<string, unknown>;
@@ -125,40 +163,80 @@ export async function signInInOpenDialog(page: Page, credentials: SyntheticCrede
   await dialog.waitFor({ state: 'hidden', timeout: 20_000 });
 }
 
-export async function signInFromHeader(page: Page, credentials: SyntheticCredentials): Promise<void> {
+export async function signInFromHeader(
+  page: Page,
+  credentials: SyntheticCredentials,
+  reportPhase: PhaseReporter = () => {},
+): Promise<void> {
   const dashboard = page.getByRole('link', { name: 'Dashboard', exact: true });
-  if (await dashboard.isVisible().catch(() => false)) return;
+  if (await dashboard.isVisible().catch(() => false)) {
+    reportPhase('session-dashboard-ready');
+    return;
+  }
 
   const openSignIn = page.getByRole('button', { name: 'Sign in', exact: true }).first();
-  await openSignIn.click();
+  reportPhase('session-signin-trigger-wait-started');
+  await openSignIn.waitFor({ state: 'visible', timeout: 10_000 });
+  reportPhase('session-signin-trigger-visible');
+  await openSignIn.click({ timeout: 10_000 });
+  reportPhase('session-signin-dialog-wait-started');
   const dialog = getAuthDialog(page);
-  await dialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible' });
-  await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email);
-  await dialog.getByLabel('Password', { exact: true }).fill(credentials.password);
-  await dialog.getByRole('button', { name: 'Sign in', exact: true }).first().click();
-  await dialog.waitFor({ state: 'hidden', timeout: 20_000 });
-  await dashboard.waitFor({ state: 'visible', timeout: 20_000 });
+  await dialog.waitFor({ state: 'visible', timeout: 20_000 });
+  reportPhase('session-signin-dialog-visible');
+  await dialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  reportPhase('session-signin-form-visible');
+  await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill(credentials.email, { timeout: 10_000 });
+  await dialog.getByLabel('Password', { exact: true }).fill(credentials.password, { timeout: 10_000 });
+  reportPhase('session-signin-submit-started');
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).first().click({ timeout: 10_000 });
+  reportPhase('session-signin-dialog-close-wait-started');
+  await dialog.waitFor({ state: 'hidden', timeout: 30_000 });
+  reportPhase('session-signin-dialog-closed');
+  await dashboard.waitFor({ state: 'visible', timeout: 30_000 });
+  reportPhase('session-dashboard-restored');
 }
 
 /** Delete only an account created by this suite, through its normal account UI. */
-export async function deleteSyntheticAccountThroughUi(page: Page, credentials: SyntheticCredentials): Promise<boolean> {
+export async function deleteSyntheticAccountThroughUi(
+  page: Page,
+  credentials: SyntheticCredentials,
+  reportPhase: PhaseReporter = () => {},
+): Promise<boolean> {
   if (!credentials.email.startsWith('lunidex-e2e+') || !credentials.email.endsWith('@example.test')) return false;
 
-  await page.goto('/en/dashboard');
+  reportPhase('cleanup-dashboard-navigation-started');
+  await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded', timeout: 15_000 });
+  reportPhase('cleanup-dashboard-navigation-complete');
+  reportPhase('cleanup-account-email-probe-started');
   const accountEmail = page.getByText(credentials.email, { exact: true });
   await accountEmail.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
   if (!await accountEmail.isVisible().catch(() => false)) {
+    reportPhase('cleanup-account-email-missing');
     const signOut = page.getByRole('button', { name: 'Sign out', exact: true });
+    reportPhase('cleanup-signout-probe-started');
     await signOut.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
     if (await signOut.isVisible().catch(() => false)) {
-      await signOut.click();
+      reportPhase('cleanup-signout-visible');
+      reportPhase('cleanup-signout-started');
+      await signOut.click({ timeout: 10_000 });
       await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor({ state: 'visible', timeout: 20_000 });
+      reportPhase('cleanup-signout-complete');
     }
-    await signInFromHeader(page, credentials);
-    await page.goto('/en/dashboard');
+    reportPhase('cleanup-login-started');
+    await signInFromHeader(page, credentials, reportPhase);
+    reportPhase('cleanup-dashboard-reopen-started');
+    await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded', timeout: 15_000 });
+    reportPhase('cleanup-dashboard-reopened');
+    reportPhase('cleanup-account-email-recheck-started');
+    await accountEmail.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
+    if (!await accountEmail.isVisible().catch(() => false)) {
+      reportPhase('cleanup-account-email-still-missing');
+      return false;
+    }
+    reportPhase('cleanup-account-email-restored');
+  } else {
+    reportPhase('cleanup-account-email-visible');
   }
-
-  if (!await accountEmail.isVisible().catch(() => false)) return false;
 
   let promptCount = 0;
   const handlePrompt = async (dialog: import('@playwright/test').Dialog): Promise<void> => {
@@ -167,24 +245,40 @@ export async function deleteSyntheticAccountThroughUi(page: Page, credentials: S
       return;
     }
     promptCount += 1;
+    reportPhase('cleanup-deletion-prompt-received');
     await dialog.accept(promptCount === 1 ? 'DELETE' : credentials.password);
   };
   page.on('dialog', handlePrompt);
   try {
-    await page.getByRole('button', { name: 'Delete account', exact: true }).click();
+    const deleteButton = page.getByRole('button', { name: 'Delete account', exact: true });
+    reportPhase('cleanup-delete-button-wait-started');
+    await deleteButton.waitFor({ state: 'visible', timeout: 10_000 });
+    reportPhase('cleanup-delete-button-visible');
+    reportPhase('cleanup-deletion-request-started');
+    await deleteButton.click({ timeout: 10_000 });
+    reportPhase('cleanup-deletion-result-wait-started');
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor({ state: 'visible', timeout: 30_000 });
-    return promptCount === 2;
+    const deletionConfirmed = promptCount === 2;
+    reportPhase(deletionConfirmed ? 'cleanup-deletion-confirmed' : 'cleanup-deletion-incomplete');
+    return deletionConfirmed;
   } finally {
     page.off('dialog', handlePrompt);
   }
 }
 
-export async function ensureSignedIn(page: Page, credentials: SyntheticCredentials): Promise<void> {
+export async function ensureSignedIn(
+  page: Page,
+  credentials: SyntheticCredentials,
+  reportPhase: PhaseReporter = () => {},
+): Promise<void> {
   const dashboard = page.getByRole('link', { name: 'Dashboard', exact: true });
+  reportPhase('session-dashboard-probe-started');
   try {
     await dashboard.waitFor({ state: 'visible', timeout: 8_000 });
+    reportPhase('session-dashboard-ready');
   } catch {
-    await signInFromHeader(page, credentials);
+    reportPhase('session-dashboard-not-ready');
+    await signInFromHeader(page, credentials, reportPhase);
   }
 }
 

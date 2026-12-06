@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext } from '@playwright/test';
 import {
   authE2EEnabled,
   authE2ESkipReason,
+  type AuthFlowPhase,
   blockTelemetryRequests,
   createSyntheticCredentials,
   deleteSyntheticAccountThroughUi,
@@ -15,7 +16,7 @@ import {
   type SyntheticCredentials,
 } from './lunidex-auth-test-env';
 
-type BinderPhase =
+type BinderPhase = AuthFlowPhase
   | 'browser-context-created'
   | 'binder-page-navigation-started'
   | 'guest-custom-view-ready'
@@ -53,6 +54,7 @@ type BinderPhase =
   | 'cleanup-account-removal-started'
   | 'cleanup-work-context-close-failed'
   | 'cleanup-context-close-failed'
+  | 'cleanup-ui-operation-threw'
   | 'cleanup-confirmed'
   | 'cleanup-not-needed'
   | 'cleanup-not-confirmed';
@@ -92,8 +94,9 @@ test.describe('authenticated custom binder lifecycle', () => {
         cleanupContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
         await blockTelemetryRequests(cleanupContext);
         const cleanupPage = await cleanupContext.newPage();
-        cleanupConfirmed = await deleteSyntheticAccountThroughUi(cleanupPage, cleanup.credentials);
+        cleanupConfirmed = await deleteSyntheticAccountThroughUi(cleanupPage, cleanup.credentials, markPhase);
       } catch {
+        markPhase('cleanup-ui-operation-threw');
         cleanupConfirmed = false;
       } finally {
         if (cleanupContext) {
@@ -174,7 +177,7 @@ test.describe('authenticated custom binder lifecycle', () => {
       await signUpInOpenDialog(page, credentials, 'signin');
       markPhase('signup-ui-completed');
       markPhase('account-session-check-started');
-      await ensureSignedIn(page, credentials);
+      await ensureSignedIn(page, credentials, markPhase);
       markPhase('account-session-ready');
 
       markPhase('draft-resume-check-started');
