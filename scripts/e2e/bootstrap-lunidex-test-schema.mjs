@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import {
   assertMigrationSetAndBuildSql,
+  classifyEmptySchemaResult,
   MASTER_SCHEMA_SHA,
   parseAndValidateTestTargets,
   READ_ONLY_EMPTY_SQL,
@@ -54,8 +55,15 @@ try {
 }
 
 const emptyResult = runPsql(connection, READ_ONLY_EMPTY_SQL);
-if (!emptyResult.ok || emptyResult.output !== 'empty') {
-  fail('Refusing bootstrap: isolated application schemas are not empty or metadata-only preflight failed. No migration was run.');
+const emptyResultClass = classifyEmptySchemaResult(emptyResult);
+if (emptyResultClass !== 'empty') {
+  if (emptyResultClass === 'metadata-query-failed') {
+    fail('Preflight failed (metadata_query_failed): endpoint connection or metadata-only SQL failed. Raw database details are suppressed; no migration was run.');
+  }
+  if (emptyResultClass === 'non-extension-schema-objects-present') {
+    fail('Preflight failed (application_schema_nonempty): non-extension objects exist in public, app, or analytics. No migration was run.');
+  }
+  fail('Preflight failed (unexpected_metadata_result): schema metadata query returned an unexpected result. Raw output is suppressed; no migration was run.');
 }
 
 if (process.env.E2E_AUTH_TEST_BOOTSTRAP_MODE === 'preflight') {

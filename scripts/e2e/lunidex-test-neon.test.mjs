@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
   assertMigrationSetAndBuildSql,
+  classifyEmptySchemaResult,
   EXPECTED_AUTH_HOST,
   EXPECTED_ENDPOINT_ID,
   MIGRATION_FILES,
   parseAndValidateTestTargets,
   postgresClientEnvironment,
+  runPsql,
 } from './lunidex-test-neon.mjs';
 
 const databaseUrl = `postgresql://test-role:test-password@${EXPECTED_ENDPOINT_ID}-pooler.c-10.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require`;
@@ -61,6 +63,32 @@ test('accepts only the pinned test database and Neon Auth hosts', () => {
     ),
     /test endpoint identity check failed/,
   );
+});
+
+test('distinguishes empty schema, non-extension objects, and metadata query failures', () => {
+  assert.equal(classifyEmptySchemaResult({ ok: true, output: 'empty' }), 'empty');
+  assert.equal(classifyEmptySchemaResult({ ok: true, output: 'not-empty' }), 'non-extension-schema-objects-present');
+  assert.equal(classifyEmptySchemaResult({ ok: false, output: '' }), 'metadata-query-failed');
+  assert.equal(classifyEmptySchemaResult({ ok: true, output: '' }), 'unexpected-metadata-result');
+});
+
+test('psql scalar output is a bare marker for exact preflight classification', () => {
+  const workspace = mkdtempSync(path.join(os.tmpdir(), 'lunidex-psql-marker-test-'));
+  const fakePsql = path.join(workspace, 'psql');
+  const originalPath = process.env.PATH;
+  try {
+    writeFileSync(fakePsql, `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (!args.includes('--tuples-only') || !args.includes('--no-align') || !args.includes('--command')) process.exit(23);\nprocess.stdout.write('empty\\n');\n`);
+    chmodSync(fakePsql, 0o700);
+    process.env.PATH = workspace + path.delimiter + (originalPath ?? '');
+    const result = runPsql({ host: '127.0.0.1', port: '5432', user: 'test-role', password: 'test-password', database: 'test-db' }, 'select marker');
+    assert.equal(result.ok, true);
+    assert.equal(result.output, 'empty');
+    assert.equal(classifyEmptySchemaResult(result), 'empty');
+  } finally {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+    rmSync(workspace, { recursive: true, force: true });
+  }
 });
 
 test('builds one fixed migration order and strips only a single outer transaction pair', () => {
