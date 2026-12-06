@@ -2,6 +2,8 @@ export type SanitizedErrorCategory =
   | 'none'
   | 'authentication'
   | 'synchronization'
+  | 'test_setup'
+  | 'browser_setup'
   | 'timeout'
   | 'tls'
   | 'connection'

@@ -25,7 +25,16 @@ import {
 } from './sanitized-auth-report.mjs';
 
 type BinderPhase = AuthFlowPhase
+  | 'test-setup-started'
+  | 'synthetic-credentials-create-started'
+  | 'synthetic-credentials-created'
+  | 'browser-context-create-started'
   | 'browser-context-created'
+  | 'telemetry-routing-install-started'
+  | 'telemetry-routing-installed'
+  | 'page-create-started'
+  | 'page-created'
+  | 'test-body-started'
   | 'binder-page-navigation-started'
   | 'guest-custom-view-ready'
   | 'binder-form-opened'
@@ -69,7 +78,7 @@ type BinderPhase = AuthFlowPhase
 
 interface PendingBinderCleanup {
   credentials: SyntheticCredentials;
-  context: BrowserContext;
+  context: BrowserContext | null;
   accountMayExist: boolean;
 }
 
@@ -125,33 +134,40 @@ test.describe('authenticated custom binder lifecycle', () => {
     let cleanupConfirmed = true;
     if (cleanup) {
       markPhase('cleanup-started');
-      try {
-        await cleanup.context.close();
-      } catch {
-        markPhase('cleanup-work-context-close-failed');
+      let workContextClosed = true;
+      if (cleanup.context) {
+        try {
+          await cleanup.context.close();
+        } catch {
+          markPhase('cleanup-work-context-close-failed');
+          workContextClosed = false;
+        }
       }
 
-      cleanupConfirmed = !cleanup.accountMayExist;
+      cleanupConfirmed = workContextClosed && !cleanup.accountMayExist;
       if (cleanup.accountMayExist) {
         markPhase('cleanup-account-removal-started');
         let cleanupContext: BrowserContext | null = null;
+        let cleanupContextClosed = true;
+        let accountDeleted = false;
         try {
           cleanupContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
           await blockTelemetryRequests(cleanupContext);
           const cleanupPage = await cleanupContext.newPage();
-          cleanupConfirmed = await deleteSyntheticAccountThroughUi(cleanupPage, cleanup.credentials, markPhase);
+          accountDeleted = await deleteSyntheticAccountThroughUi(cleanupPage, cleanup.credentials, markPhase);
         } catch {
           markPhase('cleanup-ui-operation-threw');
-          cleanupConfirmed = false;
         } finally {
           if (cleanupContext) {
             try {
               await cleanupContext.close();
             } catch {
               markPhase('cleanup-context-close-failed');
+              cleanupContextClosed = false;
             }
           }
         }
+        cleanupConfirmed = accountDeleted && workContextClosed && cleanupContextClosed;
       }
 
       if (cleanupConfirmed) {
@@ -168,7 +184,7 @@ test.describe('authenticated custom binder lifecycle', () => {
         markPhase('cleanup-not-confirmed');
         test.info().annotations.push({
           type: 'synthetic-account-cleanup',
-          description: 'Deletion of the generated @example.test identity could not be confirmed through the normal account UI; the run is not clean.',
+          description: 'Synthetic test cleanup could not be confirmed; the run is not clean.',
         });
       }
     }
@@ -180,22 +196,34 @@ test.describe('authenticated custom binder lifecycle', () => {
   });
 
   test('signs up from the binder form, recovers a transient sync failure, and resumes the remote binder session', async ({ browser }) => {
-    test.setTimeout(420_000);
     phaseHistory = [];
     failureCategory = null;
     failedPhase = null;
-    const credentials = createSyntheticCredentials('binder');
-    const binderName = 'E2E binder ' + credentials.name.slice(-8);
-    const binderDescription = 'Synthetic regression record for authenticated binder recovery.';
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    const cleanup: PendingBinderCleanup = { credentials, context, accountMayExist: false };
-    pendingCleanup = cleanup;
-    const telemetryHosts = await blockTelemetryRequests(context);
-    const page = await context.newPage();
-    let injectedSyncFailure = false;
 
     try {
+      markPhase('test-setup-started');
+      test.setTimeout(420_000);
+      markPhase('synthetic-credentials-create-started');
+      const credentials = createSyntheticCredentials('binder');
+      markPhase('synthetic-credentials-created');
+      const binderName = 'E2E binder ' + credentials.name.slice(-8);
+      const binderDescription = 'Synthetic regression record for authenticated binder recovery.';
+      const cleanup: PendingBinderCleanup = { credentials, context: null, accountMayExist: false };
+      pendingCleanup = cleanup;
+
+      markPhase('browser-context-create-started');
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      cleanup.context = context;
       markPhase('browser-context-created');
+      markPhase('telemetry-routing-install-started');
+      const telemetryHosts = await blockTelemetryRequests(context);
+      markPhase('telemetry-routing-installed');
+      markPhase('page-create-started');
+      const page = await context.newPage();
+      markPhase('page-created');
+      markPhase('test-body-started');
+      let injectedSyncFailure = false;
+
       const emptyState = await context.storageState();
       expect(emptyState.cookies).toHaveLength(0);
       expect(emptyState.origins).toHaveLength(0);

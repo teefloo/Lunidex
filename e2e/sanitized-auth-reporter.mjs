@@ -95,10 +95,16 @@ export default class SanitizedAuthenticatedE2EReporter {
   constructor() {
     this.reports = [];
     this.testStatuses = [];
+    this.startedTests = new WeakSet();
   }
 
   onBegin() {
     process.stdout.write('[authenticated-e2e] run=started\n');
+  }
+
+  onTestBegin(test) {
+    if (test && typeof test === 'object') this.startedTests.add(test);
+    process.stdout.write('[authenticated-e2e] test=started\n');
   }
 
   onTestEnd(test, result) {
@@ -107,12 +113,28 @@ export default class SanitizedAuthenticatedE2EReporter {
     process.stdout.write(`[authenticated-e2e] test=${status}\n`);
 
     const report = readSanitizedReport(result);
-    if (report) {
+    if (report?.phases.length) {
       this.reports.push(report);
-    } else {
-      const fallback = fallbackReport(result.stdout, status);
-      if (fallback) this.reports.push(fallback);
+      return;
     }
+
+    const fallback = fallbackReport(result.stdout, status);
+    if (fallback?.phases.length) {
+      this.reports.push(fallback);
+      return;
+    }
+
+    if (status === 'failed' && this.startedTests.has(test)) {
+      this.reports.push(sanitizeSanitizedAuthAnnotation(buildSanitizedAuthReport(
+        ['playwright-test-started'],
+        'playwright-test-started',
+        'test_setup',
+        'unconfirmed',
+      )));
+      return;
+    }
+
+    if (report) this.reports.push(report);
   }
 
   onEnd(result) {

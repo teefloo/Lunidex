@@ -94,6 +94,75 @@ test('other test statuses are reduced to a fixed enum', () => {
   ].join('\n'));
 });
 
+test('failed test with no phase data gets only the fixed Playwright start fallback', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const testCase = {};
+    reporter.onTestBegin(testCase);
+    reporter.onTestEnd(testCase, {
+      status: 'failed',
+      attachments: [{
+        name: 'sanitized-authenticated-e2e-report.json',
+        contentType: 'application/json',
+        body: Buffer.from(JSON.stringify({ phases: [], outcome: 'failed', errorCategory: 'unknown', cleanupStatus: 'unconfirmed' })),
+      }],
+      stdout: [Buffer.from('raw private@example.test failure detail')],
+    });
+    reporter.onEnd({ status: 'failed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /\[authenticated-e2e\] test=started/);
+  assert.match(output, /"phases":\[\{"phase":"playwright-test-started","status":"failed"\}\]/);
+  assert.match(output, /"failurePhase":"playwright-test-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed"/);
+  assert.doesNotMatch(output, /private@example\.test|failure detail/);
+});
+
+test('Playwright start fallback is not added when a failed result already has test phases', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const testCase = {};
+    reporter.onTestBegin(testCase);
+    reporter.onTestEnd(testCase, {
+      status: 'failed',
+      attachments: [{
+        name: 'sanitized-authenticated-e2e-report.json',
+        contentType: 'application/json',
+        body: Buffer.from(JSON.stringify({
+          phases: [{ phase: 'telemetry-routing-install-started', status: 'failed' }],
+          outcome: 'failed',
+          lastFailedPhase: 'telemetry-routing-install-started',
+          errorCategory: 'browser_setup',
+          cleanupStatus: 'not-needed',
+        })),
+      }],
+      stdout: [],
+    });
+    reporter.onEnd({ status: 'failed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"phases":\[\{"phase":"telemetry-routing-install-started","status":"failed"\}\]/);
+  assert.doesNotMatch(output, /playwright-test-started/);
+  assert.match(output, /"failurePhase":"telemetry-routing-install-started","errorCategory":"browser_setup"/);
+});
+
 test('fallback report recovers static phases from test output when its attachment is unavailable', () => {
   const reporter = new SanitizedAuthenticatedE2EReporter();
   const originalWrite = process.stdout.write;
@@ -126,6 +195,40 @@ test('fallback report recovers static phases from test output when its attachmen
   assert.match(output, /"failurePhase":"account-session-check-started"/);
   assert.match(output, /"errorCategory":"authentication","cleanupStatus":"unconfirmed"/);
   assert.doesNotMatch(output, /arbitrary output|test-body-failed|cleanup-not-confirmed/);
+});
+
+test('fallback report identifies browser setup failure and actual no-account cleanup status', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    reporter.onTestEnd({}, {
+      status: 'failed',
+      attachments: [],
+      stdout: [Buffer.from([
+        '[authenticated-binder-e2e] phase=test-setup-started',
+        '[authenticated-binder-e2e] phase=synthetic-credentials-create-started',
+        '[authenticated-binder-e2e] phase=synthetic-credentials-created',
+        '[authenticated-binder-e2e] phase=browser-context-create-started',
+        'private@example.test token=do-not-retain',
+        '[authenticated-binder-e2e] phase=test-body-failed',
+        '[authenticated-binder-e2e] phase=cleanup-started',
+        '[authenticated-binder-e2e] phase=cleanup-not-needed',
+      ].join('\n'))],
+    });
+    reporter.onEnd({ status: 'failed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"phases":\[\{"phase":"test-setup-started","status":"passed"\},\{"phase":"synthetic-credentials-create-started","status":"passed"\},\{"phase":"synthetic-credentials-created","status":"passed"\},\{"phase":"browser-context-create-started","status":"failed"\}\]/);
+  assert.match(output, /"failurePhase":"browser-context-create-started","errorCategory":"browser_setup","cleanupStatus":"not-needed"/);
+  assert.doesNotMatch(output, /private@example\.test|do-not-retain/);
 });
 
 test('fallback report identifies a cleanup failure without exposing cleanup text', () => {

@@ -11,8 +11,44 @@ test('classifies only static phases into a bounded category enum', () => {
   assert.equal(classifySanitizedAuthFailure('session-api-confirmation-timed-out'), 'timeout');
   assert.equal(classifySanitizedAuthFailure('transient-sync-failure-observed'), 'synchronization');
   assert.equal(classifySanitizedAuthFailure('binder-form-opened'), 'assertion');
+  assert.equal(classifySanitizedAuthFailure('synthetic-credentials-create-started'), 'test_setup');
+  assert.equal(classifySanitizedAuthFailure('browser-context-create-started'), 'browser_setup');
+  assert.equal(classifySanitizedAuthFailure('telemetry-routing-install-started'), 'browser_setup');
+  assert.equal(classifySanitizedAuthFailure('page-create-started'), 'browser_setup');
+  assert.equal(classifySanitizedAuthFailure('test-body-started'), 'assertion');
+  assert.equal(classifySanitizedAuthFailure('playwright-test-started'), 'test_setup');
   assert.equal(classifySanitizedAuthFailure('cleanup-not-confirmed'), 'cleanup');
   assert.equal(classifySanitizedAuthFailure('lunidex-e2e+0123456789abcdef0123456789abcdef@example.test'), 'unknown');
+});
+
+test('setup phase markers are retained as fixed labels and arbitrary text is discarded', () => {
+  const report = buildSanitizedAuthReport(
+    [
+      'test-setup-started',
+      'synthetic-credentials-create-started',
+      'synthetic-credentials-created',
+      'browser-context-create-started',
+      'email@example.test',
+      'cleanup-confirmed',
+    ],
+    'browser-context-create-started',
+    'browser_setup',
+    'not-needed',
+  );
+
+  assert.deepEqual(report, {
+    phases: [
+      { phase: 'test-setup-started', status: 'passed' },
+      { phase: 'synthetic-credentials-create-started', status: 'passed' },
+      { phase: 'synthetic-credentials-created', status: 'passed' },
+      { phase: 'browser-context-create-started', status: 'failed' },
+    ],
+    outcome: 'failed',
+    lastFailedPhase: 'browser-context-create-started',
+    errorCategory: 'browser_setup',
+    cleanupStatus: 'not-needed',
+  });
+  assert.doesNotMatch(JSON.stringify(report), /email@example\.test/);
 });
 
 test('phase output parser accepts only known phase labels and never retains other text', () => {

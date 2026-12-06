@@ -38,7 +38,17 @@ const allowedPhases = new Set([
   'cleanup-deletion-result-wait-started',
   'cleanup-deletion-confirmed',
   'cleanup-deletion-incomplete',
+  'playwright-test-started',
+  'test-setup-started',
+  'synthetic-credentials-create-started',
+  'synthetic-credentials-created',
+  'browser-context-create-started',
   'browser-context-created',
+  'telemetry-routing-install-started',
+  'telemetry-routing-installed',
+  'page-create-started',
+  'page-created',
+  'test-body-started',
   'binder-page-navigation-started',
   'guest-custom-view-ready',
   'binder-form-opened',
@@ -121,10 +131,28 @@ const synchronizationPhases = new Set([
   'reconnect-persistence-confirmed',
 ]);
 
+const testSetupPhases = new Set([
+  'playwright-test-started',
+  'test-setup-started',
+  'synthetic-credentials-create-started',
+  'synthetic-credentials-created',
+]);
+
+const browserSetupPhases = new Set([
+  'browser-context-create-started',
+  'browser-context-created',
+  'telemetry-routing-install-started',
+  'telemetry-routing-installed',
+  'page-create-started',
+  'page-created',
+]);
+
 const errorCategories = new Set([
   'none',
   'authentication',
   'synchronization',
+  'test_setup',
+  'browser_setup',
   'timeout',
   'tls',
   'connection',
@@ -155,6 +183,8 @@ export function classifySanitizedAuthFailure(lastCompletedPhase) {
   if (lastCompletedPhase.startsWith('cleanup-') || lastCompletedPhase === 'cleanup-not-confirmed') return 'cleanup';
   if (authenticationPhases.has(lastCompletedPhase)) return 'authentication';
   if (synchronizationPhases.has(lastCompletedPhase)) return 'synchronization';
+  if (testSetupPhases.has(lastCompletedPhase)) return 'test_setup';
+  if (browserSetupPhases.has(lastCompletedPhase)) return 'browser_setup';
   return 'assertion';
 }
 
