@@ -137,10 +137,19 @@ jobs:
       (github.event_name == 'workflow_dispatch' &&
       ((inputs.manual_target == 'codex/tcg-binder-access-prerequisite' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
        (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))) ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')
+      (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.number == 99 &&
+       github.event.pull_request.head.ref == 'codex/tcg-binder-access-prerequisite' &&
+       github.event.pull_request.head.repo.full_name == 'teefloo/Lunidex')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: lunidex-test
+    env:
+      AUTHENTICATED_E2E_TARGET: >-
+        ${{ inputs.manual_target ||
+            (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite' && 'codex/tcg-binder-access-prerequisite') ||
+            (github.event_name == 'pull_request' && github.event.pull_request.number == 99 && github.event.pull_request.head.ref == 'codex/tcg-binder-access-prerequisite' && github.event.pull_request.head.repo.full_name == 'teefloo/Lunidex' && 'codex/tcg-binder-access-prerequisite') }}
     concurrency:
       group: lunidex-test-neon-schema
       cancel-in-progress: false
@@ -178,7 +187,7 @@ jobs:
 
       - name: Clean exact-pattern synthetic Auth leftovers before PR #99
         id: synthetic_cleanup_before
-        if: (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite'))
+        if: env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite'
         continue-on-error: true
         env:
           E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
@@ -189,7 +198,7 @@ jobs:
       - name: Count exact synthetic Auth accounts before PR #99 (read only)
         id: synthetic_count_before
         if: >-
-          (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
+          env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_cleanup_before.outputs.cleanup_status == 'confirmed'
         continue-on-error: true
         env:
@@ -200,26 +209,26 @@ jobs:
 
       - name: Synthetic account preflight marker — verified zero
         if: >-
-          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status == 'verified_zero'
         run: echo "::notice title=Synthetic account preflight::verified_zero error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
       - name: Synthetic account preflight marker — residual synthetic accounts
         if: >-
-          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status == 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account preflight::residual_synthetic_accounts error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
       - name: Synthetic account preflight marker — verification unavailable
         if: >-
-          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status != 'verified_zero' &&
           steps.synthetic_count_before.outputs.status != 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account preflight::verification_unavailable error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
       - name: Require verified zero before authenticated Playwright
         if: >-
-          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
           (steps.synthetic_cleanup_before.outcome != 'success' ||
           steps.synthetic_cleanup_before.outputs.cleanup_status != 'confirmed' ||
           steps.synthetic_count_before.outcome != 'success' ||
@@ -233,7 +242,7 @@ jobs:
 
       - name: Run PR #99 authenticated binder regression
         id: authenticated_binder
-        if: (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite'))
+        if: env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite'
         env:
           E2E_AUTH_TESTS: '1'
           E2E_AUTH_TEST_LOCAL: '1'
@@ -249,7 +258,7 @@ jobs:
       - name: Count exact synthetic Auth accounts after PR #99 cleanup (read only)
         id: synthetic_count_after
         if: >-
-          always() && (inputs.manual_target == 'codex/tcg-binder-access-prerequisite' || (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite')) &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
           steps.authenticated_binder.outcome != 'skipped'
         continue-on-error: true
         env:
@@ -260,26 +269,30 @@ jobs:
 
       - name: Synthetic account cleanup marker — verified zero
         if: >-
-          always() && steps.authenticated_binder.outcome != 'skipped' &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status == 'verified_zero'
         run: echo "::notice title=Synthetic account cleanup::verified_zero error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
       - name: Synthetic account cleanup marker — residual synthetic accounts
         if: >-
-          always() && steps.authenticated_binder.outcome != 'skipped' &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status == 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account cleanup::residual_synthetic_accounts error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
       - name: Synthetic account cleanup marker — verification unavailable
         if: >-
-          always() && steps.authenticated_binder.outcome != 'skipped' &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status != 'verified_zero' &&
           steps.synthetic_count_after.outputs.status != 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account cleanup::verification_unavailable error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
       - name: Require verified zero after authenticated cleanup
         if: >-
-          always() && steps.authenticated_binder.outcome != 'skipped' &&
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped' &&
           (steps.synthetic_count_after.outcome != 'success' ||
           steps.synthetic_count_after.outputs.status != 'verified_zero')
         run: |
