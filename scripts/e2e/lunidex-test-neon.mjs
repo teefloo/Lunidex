@@ -190,6 +190,7 @@ const psqlErrorCategories = new Set([
   'auth_email_column_missing',
   'auth_email_column_type_mismatch',
   'auth_primary_key_mismatch',
+  'auth_cascade_contract_mismatch',
   'tls',
   'connection',
   'timeout',
@@ -209,6 +210,7 @@ const authUserContractStatuses = new Set([
   'auth_email_column_missing',
   'auth_email_column_type_mismatch',
   'auth_primary_key_mismatch',
+  'auth_cascade_contract_mismatch',
 ]);
 const authUserContractOutputStatuses = new Set([
   'ready',
@@ -292,7 +294,8 @@ select case
     join pg_catalog.pg_type t on t.oid = a.atttypid
     where n.nspname = 'neon_auth' and c.relname = 'user'
       and a.attname = 'id' and not a.attisdropped
-      and a.attnotnull and t.typname in ('text', 'uuid') and t.typnamespace = 'pg_catalog'::regnamespace
+      and a.attnotnull and t.typname in ('text', 'uuid')
+      and t.typnamespace = 'pg_catalog'::regnamespace
   ) then 'auth_id_column_contract_mismatch'
   when not exists (
     select 1
@@ -336,6 +339,46 @@ from neon_auth."user"
 where email ~ '^lunidex-e2e[+][0-9a-f]{32}@example[.]test$';
 rollback;
 `;
+
+export const READ_ONLY_SYNTHETIC_AUTH_CASCADE_CONTRACT_SQL = `
+begin read only;
+set local statement_timeout = '8s';
+set local lock_timeout = '2s';
+select case when coalesce((
+  select count(*) = 4 and bool_and(c.confdeltype = 'c' and c.convalidated)
+  from pg_catalog.pg_constraint c
+  where c.contype = 'f'
+    and c.confrelid = to_regclass('neon_auth."user"')
+), false) then 'ready' else 'auth_cascade_contract_mismatch' end;
+rollback;
+`;
+
+export const SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL = `
+begin;
+set local statement_timeout = '8s';
+set local lock_timeout = '2s';
+with deleted as (
+  delete from neon_auth."user"
+  where email ~ '^lunidex-e2e[+][0-9a-f]{32}@example[.]test$'
+  returning 1
+)
+select count(*)::text from deleted;
+commit;
+`;
+
+export function classifySyntheticAuthCascadeContract(result) {
+  if (!result.ok) {
+    const errorCategory = psqlErrorCategories.has(result.errorCategory) && result.errorCategory !== 'none'
+      ? result.errorCategory
+      : 'unknown';
+    return { contractStatus: 'unavailable', errorCategory };
+  }
+  if (result.output === 'ready') return { contractStatus: 'ready', errorCategory: 'none' };
+  if (result.output === 'auth_cascade_contract_mismatch') {
+    return { contractStatus: result.output, errorCategory: result.output };
+  }
+  return { contractStatus: 'parsing', errorCategory: 'parsing' };
+}
 
 export function classifySyntheticAuthAccountCount(contractResult, countResult) {
   if (!contractResult.ok || contractResult.output !== 'ready') return { status: 'unverified' };

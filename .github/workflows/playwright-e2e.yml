@@ -123,6 +123,7 @@ jobs:
         run: >-
           node --test
           scripts/e2e/lunidex-test-neon.test.mjs
+          scripts/e2e/cleanup-synthetic-auth-accounts.test.mjs
           scripts/e2e/lunidex-test-empty-schema-postgres.test.mjs
 
   authenticated-e2e:
@@ -169,9 +170,21 @@ jobs:
           E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
         run: node scripts/e2e/check-lunidex-test-schema-readiness.mjs
 
+      - name: Clean exact-pattern synthetic Auth leftovers before PR #99
+        id: synthetic_cleanup_before
+        if: inputs.manual_target == 'codex/tcg-binder-access-prerequisite'
+        continue-on-error: true
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/cleanup-synthetic-auth-accounts.mjs
+
       - name: Count exact synthetic Auth accounts before PR #99 (read only)
         id: synthetic_count_before
-        if: inputs.manual_target == 'codex/tcg-binder-access-prerequisite'
+        if: >-
+          inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
+          steps.synthetic_cleanup_before.outputs.cleanup_status == 'confirmed'
         continue-on-error: true
         env:
           E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
@@ -201,10 +214,12 @@ jobs:
       - name: Require verified zero before authenticated Playwright
         if: >-
           always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
-          (steps.synthetic_count_before.outcome != 'success' ||
+          (steps.synthetic_cleanup_before.outcome != 'success' ||
+          steps.synthetic_cleanup_before.outputs.cleanup_status != 'confirmed' ||
+          steps.synthetic_count_before.outcome != 'success' ||
           steps.synthetic_count_before.outputs.status != 'verified_zero')
         run: |
-          echo "::error title=Authenticated E2E blocked::Synthetic account preflight did not verify zero matching accounts."
+          echo "::error title=Authenticated E2E blocked::Synthetic account cleanup and zero-count preflight were not both verified."
           exit 1
 
       - name: Install Playwright Chromium

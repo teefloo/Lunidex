@@ -10,6 +10,7 @@ import {
   classifyEmptySchemaResult,
   classifyPsqlErrorCategory,
   classifySyntheticAuthAccountCount,
+  classifySyntheticAuthCascadeContract,
   classifySyntheticAuthUserContract,
   EXPECTED_AUTH_HOST,
   EXPECTED_ENDPOINT_ID,
@@ -18,6 +19,8 @@ import {
   postgresClientEnvironment,
   READ_ONLY_SYNTHETIC_AUTH_USER_CONTRACT_SQL,
   READ_ONLY_SYNTHETIC_AUTH_USER_COUNT_SQL,
+  READ_ONLY_SYNTHETIC_AUTH_CASCADE_CONTRACT_SQL,
+  SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL,
   isSyntheticAuthErrorCategory,
   isSyntheticAuthContractStatus,
   runPsql,
@@ -139,6 +142,37 @@ test('synthetic Auth account count requires a verified catalog contract and emit
   );
 });
 
+test('synthetic Auth cleanup SQL is exact-pattern-only and bounded to a single aggregate transaction', () => {
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_CASCADE_CONTRACT_SQL, /^\s*begin read only;/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_CASCADE_CONTRACT_SQL, /pg_catalog\.pg_constraint/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_CASCADE_CONTRACT_SQL, /count\(\*\) = 4/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_CASCADE_CONTRACT_SQL, /confdeltype = 'c'/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_CASCADE_CONTRACT_SQL, /set local statement_timeout = '8s'/i);
+  assert.match(READ_ONLY_SYNTHETIC_AUTH_CASCADE_CONTRACT_SQL, /set local lock_timeout = '2s'/i);
+  assert.deepEqual(classifySyntheticAuthCascadeContract({ ok: true, output: 'ready' }), {
+    contractStatus: 'ready',
+    errorCategory: 'none',
+  });
+  assert.deepEqual(classifySyntheticAuthCascadeContract({ ok: true, output: 'auth_cascade_contract_mismatch' }), {
+    contractStatus: 'auth_cascade_contract_mismatch',
+    errorCategory: 'auth_cascade_contract_mismatch',
+  });
+  assert.deepEqual(classifySyntheticAuthCascadeContract({ ok: true, output: 'unexpected output' }), {
+    contractStatus: 'parsing',
+    errorCategory: 'parsing',
+  });
+
+  assert.match(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /^\s*begin;/i);
+  assert.match(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /set local statement_timeout = '8s'/i);
+  assert.match(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /set local lock_timeout = '2s'/i);
+  assert.match(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /delete from neon_auth\."user"/i);
+  assert.match(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /email ~ '\^lunidex-e2e\[\+\]\[0-9a-f\]\{32\}@example\[\.\]test\$'/i);
+  assert.match(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /returning 1/i);
+  assert.match(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /select count\(\*\)::text from deleted/i);
+  assert.match(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /commit;/i);
+  assert.doesNotMatch(SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL, /returning\s+(?:id|email|\*)/i);
+});
+
 test('Auth user contract classifier preserves only precise catalog outcomes as enums', () => {
   const catalogOutcomes = [
     'ready',
@@ -176,7 +210,7 @@ test('diagnostic categorization exposes only bounded enums', () => {
   for (const category of [
     'none', 'auth_contract_unverified', 'auth_relation_missing', 'auth_relation_kind_mismatch',
     'auth_id_column_missing', 'auth_id_column_contract_mismatch', 'auth_email_column_missing',
-    'auth_email_column_type_mismatch', 'auth_primary_key_mismatch', 'tls', 'connection',
+    'auth_email_column_type_mismatch', 'auth_primary_key_mismatch', 'auth_cascade_contract_mismatch', 'tls', 'connection',
     'timeout', 'sql_error', 'authentication', 'permissions', 'parsing',
     'residual_synthetic_accounts', 'unknown',
   ]) {
