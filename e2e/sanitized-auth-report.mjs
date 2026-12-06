@@ -142,6 +142,7 @@ const errorCategories = new Set([
   'auth_email_column_missing',
   'auth_email_column_type_mismatch',
   'auth_primary_key_mismatch',
+  'auth_cascade_contract_mismatch',
   'residual_synthetic_accounts',
   'unknown',
 ]);
@@ -151,9 +152,16 @@ const phaseStatuses = new Set(['passed', 'failed']);
 export function classifySanitizedAuthFailure(lastCompletedPhase) {
   if (!lastCompletedPhase || !allowedPhases.has(lastCompletedPhase)) return 'unknown';
   if (lastCompletedPhase === 'session-api-confirmation-timed-out') return 'timeout';
+  if (lastCompletedPhase.startsWith('cleanup-') || lastCompletedPhase === 'cleanup-not-confirmed') return 'cleanup';
   if (authenticationPhases.has(lastCompletedPhase)) return 'authentication';
   if (synchronizationPhases.has(lastCompletedPhase)) return 'synchronization';
   return 'assertion';
+}
+
+export function parseSanitizedAuthPhaseLine(line) {
+  if (typeof line !== 'string') return null;
+  const match = /^\[authenticated-binder-e2e\] phase=([a-z0-9-]+)$/.exec(line);
+  return match && allowedPhases.has(match[1]) ? match[1] : null;
 }
 
 export function buildSanitizedAuthReport(phases, failedPhase, failureCategory, cleanupStatus) {
@@ -166,7 +174,6 @@ export function buildSanitizedAuthReport(phases, failedPhase, failureCategory, c
   const safeCleanupStatus = cleanupStatuses.has(cleanupStatus) ? cleanupStatus : 'unconfirmed';
   const safeFailedPhase = typeof failedPhase === 'string'
     && allowedPhases.has(failedPhase)
-    && !failedPhase.startsWith('cleanup-')
     && failedPhase !== 'test-body-failed'
     ? failedPhase
     : null;
@@ -223,11 +230,19 @@ export function sanitizeSanitizedAuthAnnotation(value) {
   const cleanupStatus = cleanupStatuses.has(candidate.cleanupStatus)
     ? candidate.cleanupStatus
     : 'unconfirmed';
+  const reportedFailurePhase = typeof candidate.lastFailedPhase === 'string'
+    && allowedPhases.has(candidate.lastFailedPhase)
+    && candidate.lastFailedPhase !== 'test-body-failed'
+    ? candidate.lastFailedPhase
+    : null;
+  const failurePhase = reportedFailurePhase
+    ?? phases.find((event) => event.status === 'failed')?.phase
+    ?? null;
   const outcome = candidate.outcome === 'passed'
     && errorCategory === 'none'
     && cleanupStatus !== 'unconfirmed'
     ? 'passed'
     : 'failed';
 
-  return { phases, outcome, errorCategory, cleanupStatus };
+  return { phases, outcome, failurePhase, errorCategory, cleanupStatus };
 }

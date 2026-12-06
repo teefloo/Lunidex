@@ -1,4 +1,4 @@
-name: Playwright E2E — TCG catalog
+name: Playwright E2E â TCG catalog
 
 on:
   pull_request:
@@ -125,6 +125,8 @@ jobs:
           scripts/e2e/lunidex-test-neon.test.mjs
           scripts/e2e/cleanup-synthetic-auth-accounts.test.mjs
           scripts/e2e/lunidex-test-empty-schema-postgres.test.mjs
+          e2e/sanitized-auth-report.test.mjs
+          e2e/sanitized-auth-reporter.test.mjs
 
   authenticated-e2e:
     name: Authenticated E2E on lunidex-test
@@ -192,19 +194,19 @@ jobs:
           E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
         run: node scripts/e2e/count-synthetic-auth-accounts.mjs before
 
-      - name: Synthetic account preflight marker — verified zero
+      - name: Synthetic account preflight marker â verified zero
         if: >-
           always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status == 'verified_zero'
         run: echo "::notice title=Synthetic account preflight::verified_zero error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
-      - name: Synthetic account preflight marker — residual synthetic accounts
+      - name: Synthetic account preflight marker â residual synthetic accounts
         if: >-
           always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status == 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account preflight::residual_synthetic_accounts error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
 
-      - name: Synthetic account preflight marker — verification unavailable
+      - name: Synthetic account preflight marker â verification unavailable
         if: >-
           always() && inputs.manual_target == 'codex/tcg-binder-access-prerequisite' &&
           steps.synthetic_count_before.outputs.status != 'verified_zero' &&
@@ -252,19 +254,19 @@ jobs:
           E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
         run: node scripts/e2e/count-synthetic-auth-accounts.mjs after
 
-      - name: Synthetic account cleanup marker — verified zero
+      - name: Synthetic account cleanup marker â verified zero
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status == 'verified_zero'
         run: echo "::notice title=Synthetic account cleanup::verified_zero error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
-      - name: Synthetic account cleanup marker — residual synthetic accounts
+      - name: Synthetic account cleanup marker â residual synthetic accounts
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status == 'residual_synthetic_accounts'
         run: echo "::notice title=Synthetic account cleanup::residual_synthetic_accounts error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
 
-      - name: Synthetic account cleanup marker — verification unavailable
+      - name: Synthetic account cleanup marker â verification unavailable
         if: >-
           always() && steps.authenticated_binder.outcome != 'skipped' &&
           steps.synthetic_count_after.outputs.status != 'verified_zero' &&

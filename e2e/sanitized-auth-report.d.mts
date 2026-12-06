@@ -32,11 +32,14 @@ export interface SanitizedAuthReport {
 export interface SanitizedAuthAnnotation {
   phases: Array<{ phase: string; status: 'passed' | 'failed' }>;
   outcome: 'passed' | 'failed';
+  failurePhase: string | null;
   errorCategory: SanitizedErrorCategory;
   cleanupStatus: SanitizedCleanupStatus;
 }
 
 export function classifySanitizedAuthFailure(lastCompletedPhase: string | null): SanitizedErrorCategory;
+
+export function parseSanitizedAuthPhaseLine(line: string): string | null;
 
 export function buildSanitizedAuthReport(
   phases: unknown,

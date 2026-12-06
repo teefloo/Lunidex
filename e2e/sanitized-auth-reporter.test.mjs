@@ -61,7 +61,7 @@ test('authenticated reporter emits status only and never inspects test details',
     '[authenticated-e2e] run=started',
     '[authenticated-e2e] test=failed',
     '[authenticated-e2e] run=failed',
-    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"signup-ui-completed","status":"passed"},{"phase":"account-session-check-started","status":"failed"}],"outcome":"failed","errorCategory":"authentication","cleanupStatus":"unconfirmed"}',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"signup-ui-completed","status":"passed"},{"phase":"account-session-check-started","status":"failed"}],"outcome":"failed","failurePhase":"account-session-check-started","errorCategory":"authentication","cleanupStatus":"unconfirmed"}',
     '',
   ].join('\n'));
   assert.equal((output.match(/::notice/g) ?? []).length, 1);
@@ -89,9 +89,91 @@ test('other test statuses are reduced to a fixed enum', () => {
     '[authenticated-e2e] test=skipped',
     '[authenticated-e2e] test=failed',
     '[authenticated-e2e] run=failed',
-    '::notice title=Sanitized authenticated E2E report::{"phases":[],"outcome":"failed","errorCategory":"cleanup","cleanupStatus":"unconfirmed"}',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[],"outcome":"failed","failurePhase":null,"errorCategory":"unknown","cleanupStatus":"unconfirmed"}',
     '',
   ].join('\n'));
+});
+
+test('fallback report recovers static phases from test output when its attachment is unavailable', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const testCase = {};
+    reporter.onStdOut(Buffer.from([
+      '[authenticated-binder-e2e] phase=browser-context-created',
+      '[authenticated-binder-e2e] phase=auth-form-visible',
+      '[authenticated-binder-e2e] phase=account-session-check-started',
+      '[authenticated-binder-e2e] phase=test-body-failed',
+      '[authenticated-binder-e2e] phase=cleanup-started',
+      '[authenticated-binder-e2e] phase=cleanup-not-confirmed',
+      'arbitrary output must not enter the sanitized report',
+    ].join('\n')), testCase);
+    reporter.onTestEnd(testCase, { status: 'failed', attachments: [] });
+    reporter.onEnd({ status: 'failed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"phases":\[\{"phase":"browser-context-created","status":"passed"\},\{"phase":"auth-form-visible","status":"passed"\},\{"phase":"account-session-check-started","status":"failed"\}\]/);
+  assert.match(output, /"failurePhase":"account-session-check-started"/);
+  assert.match(output, /"errorCategory":"authentication","cleanupStatus":"unconfirmed"/);
+  assert.doesNotMatch(output, /arbitrary output|test-body-failed|cleanup-not-confirmed/);
+});
+
+test('fallback report identifies a cleanup failure without exposing cleanup text', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const testCase = {};
+    reporter.onStdOut(Buffer.from([
+      '[authenticated-binder-e2e] phase=test-flow-completed',
+      '[authenticated-binder-e2e] phase=cleanup-started',
+      '[authenticated-binder-e2e] phase=cleanup-not-confirmed',
+    ].join('\n')), testCase);
+    reporter.onTestEnd(testCase, { status: 'failed', attachments: [] });
+    reporter.onEnd({ status: 'failed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"failurePhase":"cleanup-not-confirmed","errorCategory":"cleanup","cleanupStatus":"unconfirmed"/);
+});
+
+test('fallback report confirms a completed flow when its attachment is unavailable', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const testCase = {};
+    reporter.onStdOut(Buffer.from([
+      '[authenticated-binder-e2e] phase=test-flow-completed',
+      '[authenticated-binder-e2e] phase=cleanup-started',
+      '[authenticated-binder-e2e] phase=cleanup-confirmed',
+    ].join('\n')), testCase);
+    reporter.onTestEnd(testCase, { status: 'passed', attachments: [] });
+    reporter.onEnd({ status: 'passed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"outcome":"passed","failurePhase":null,"errorCategory":"none","cleanupStatus":"confirmed"/);
 });
 
 test('preflight annotations preserve only fixed metadata phases and enums', () => {
@@ -109,6 +191,7 @@ test('preflight annotations preserve only fixed metadata phases and enums', () =
   assert.deepEqual(annotation, {
     phases: [{ phase: 'synthetic-auth-preflight', status: 'failed' }],
     outcome: 'failed',
+    failurePhase: 'synthetic-auth-preflight',
     errorCategory: 'auth_relation_missing',
     cleanupStatus: 'not-run',
   });
