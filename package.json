@@ -27,7 +27,7 @@
     "db:neon:verify": "bash scripts/neon/verify-migration.sh",
     "db:neon:verify:test": "bash scripts/neon/verify-migration.test.sh",
     "test:e2e": "playwright test",
-    "test:e2e:auth:binder": "E2E_AUTH_TESTS=1 E2E_AUTH_TEST_MODE=remote E2E_AUTH_TEST_ENVIRONMENT=lunidex-test E2E_AUTH_TEST_TELEMETRY_DISABLED=1 playwright test e2e/tcg-authenticated-binder.spec.ts",
+    "test:e2e:auth:binder": "E2E_AUTH_TESTS=1 E2E_AUTH_TEST_MODE=remote E2E_AUTH_TEST_ENVIRONMENT=lunidex-test E2E_AUTH_TEST_TELEMETRY_DISABLED=1 playwright test tcg-authenticated-binder.spec.ts",
     "test:e2e:auth:binder:local": "E2E_AUTH_TESTS=1 E2E_AUTH_TEST_LOCAL=1 E2E_AUTH_TEST_ENVIRONMENT=lunidex-test E2E_AUTH_TEST_TELEMETRY_DISABLED=1 playwright test e2e/tcg-authenticated-binder.spec.ts",
     "test:e2e:auth:demo-transfer": "E2E_AUTH_TESTS=1 E2E_AUTH_TEST_MODE=remote E2E_AUTH_TEST_ENVIRONMENT=lunidex-test E2E_AUTH_TEST_TELEMETRY_DISABLED=1 playwright test e2e/tcg-authenticated-demo-transfer.spec.ts",
     "test:e2e:auth:demo-transfer:local": "E2E_AUTH_TESTS=1 E2E_AUTH_TEST_LOCAL=1 E2E_AUTH_TEST_ENVIRONMENT=lunidex-test E2E_AUTH_TEST_TELEMETRY_DISABLED=1 playwright test e2e/tcg-authenticated-demo-transfer.spec.ts",

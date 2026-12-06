@@ -383,3 +383,13 @@ test('fails closed when either reviewed repair migration is absent', () => {
     rmSync(workspace, { recursive: true, force: true });
   }
 });
+
+test('PR #99 binder command targets the configured testDir', () => {
+  const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  const playwrightConfig = readFileSync(new URL('../../playwright.config.ts', import.meta.url), 'utf8');
+  const binderCommand = packageJson.scripts['test:e2e:auth:binder'];
+
+  assert.match(playwrightConfig, /testDir: '\.\/e2e'/);
+  assert.match(binderCommand, /playwright test tcg-authenticated-binder\.spec\.ts$/);
+  assert.doesNotMatch(binderCommand, /playwright test e2e\/tcg-authenticated-binder\.spec\.ts$/);
+});
