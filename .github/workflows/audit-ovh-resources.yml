@@ -102,6 +102,8 @@ jobs:
       auth_session_status: ${{ steps.https.outputs.auth_session_status }}
       profile_status: ${{ steps.https.outputs.profile_status }}
       tls_verify_result: ${{ steps.https.outputs.tls_verify_result }}
+      heap_sample_result: ${{ steps.heap_sample.outcome }}
+      memory_series_result: ${{ steps.memory_points.outcome }}
     env:
       OVH_DEPLOY_HOST: ${{ vars.OVH_DEPLOY_HOST }}
       OVH_DEPLOY_USER: ${{ vars.OVH_DEPLOY_USER }}
@@ -274,6 +276,7 @@ jobs:
 
       - name: Retrieve one matching allowlisted heap memory sample
         if: inputs.expected_heap_sample_run_id != '' && steps.slot.outputs.audit_date_valid == 'true'
+        id: heap_sample
         continue-on-error: true
         shell: bash
         env:
@@ -327,6 +330,8 @@ jobs:
 
       - name: Retrieve restart-safe memory points for the exact diagnostic run
         if: inputs.expected_heap_sample_run_id != '' && steps.slot.outputs.audit_date_valid == 'true'
+        id: memory_points
+        continue-on-error: true
         shell: bash
         env:
           EXPECTED_HEAP_SAMPLE_RUN_ID: ${{ inputs.expected_heap_sample_run_id }}
@@ -518,8 +523,14 @@ jobs:
           AUDIT_CAPTURED_AT: ${{ needs.inspect.outputs.memory_captured_at }}
           COMPARISON_PHASE: ${{ inputs.comparison_phase }}
           CURRENT_RUN_ID: ${{ github.run_id }}
+          BASELINE_T0_RUN_ID: ${{ inputs.baseline_t0_run_id }}
+          BASELINE_T24_RUN_ID: ${{ inputs.baseline_t24_run_id }}
           COMPARISON_SNAPSHOTS: ${{ steps.snapshots.outputs.comparison_snapshots }}
           COMPARISON_SNAPSHOT_ERROR: ${{ steps.snapshots.outputs.comparison_snapshot_error }}
+          EXPECTED_HEAP_SAMPLE_REQUESTED: ${{ inputs.expected_heap_sample_run_id != '' }}
+          HEAP_SAMPLE_RESULT: ${{ needs.inspect.outputs.heap_sample_result }}
+          MEMORY_SERIES_RESULT: ${{ needs.inspect.outputs.memory_series_result }}
+          OVH_AUDIT_REPORT_PATH: ${{ runner.temp }}/ovh-stability-report.md
         run: |
           set -Eeuo pipefail
           report_runner_utc_date="$(date -u +%F)"
@@ -527,6 +538,15 @@ jobs:
           AUDIT_UTC_DATE="$audit_utc_date" \
             REPORT_RUNNER_UTC_DATE="$report_runner_utc_date" \
             python3 scripts/deployment/render_ovh_stability_report.py
+
+      - name: Upload sanitized OVH audit report
+        if: always() && steps.render.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ovh-audit-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/ovh-stability-report.md
+          if-no-files-found: error
+          retention-days: 7
 
   audit-gate:
     if: >-
