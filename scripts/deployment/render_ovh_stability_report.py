@@ -8,7 +8,7 @@ import os
 import re
 import sys
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from ovh_audit_snapshots import build_snapshot, sanitize_diagnostic_metrics, validate_snapshot
 from ovh_audit_schedule import resolve_audit_slot
@@ -111,6 +111,8 @@ REQUIRED_NUMERIC = (
     "node_cpu_pct",
 )
 MAX_REPORT_BYTES = 64 * 1024
+_RUN_ID_PATTERN = re.compile(r"[0-9]{1,20}")
+_UTC_TIMESTAMP_PATTERN = re.compile(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
 def _numeric(values: Mapping[str, str], key: str, *, integer: bool = False) -> int | float | None:
@@ -266,6 +268,22 @@ def _elapsed_hours(start: object, end: object) -> str:
     return f"{(second - first).total_seconds() / 3600:.2f}"
 
 
+def _utc_timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str) or not _UTC_TIMESTAMP_PATTERN.fullmatch(value):
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _snapshot_run_id(snapshot: Mapping[str, object] | None) -> str | None:
+    if snapshot is None:
+        return None
+    run_id = snapshot.get("run_id")
+    return run_id if isinstance(run_id, str) and _RUN_ID_PATTERN.fullmatch(run_id) else None
+
+
 def _slot(values: Mapping[str, str]) -> tuple[str, str | None]:
     resolution = resolve_audit_slot(
         event_name=values.get("event_name", ""),
@@ -373,6 +391,69 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
     else:
         comparability = "INCOMPLETE"
         memory_incomplete.append("comparison phase is not recognized")
+
+    if comparison_phase in {"t24", "t48"}:
+        t0_capture = _utc_timestamp(t0_snapshot.get("captured_at") if t0_snapshot else None)
+        current_capture = _utc_timestamp(values.get("audit_captured_at"))
+        if t0_capture is None:
+            memory_incomplete.append("T0 capture timestamp is missing or invalid/non-UTC")
+        if current_capture is None:
+            current_phase = "T+24" if comparison_phase == "t24" else "T+48"
+            memory_incomplete.append(f"{current_phase} capture timestamp is missing or invalid/non-UTC")
+
+        expected_t0_run_id = values.get("baseline_t0_run_id", "").strip()
+        t0_run_id = _snapshot_run_id(t0_snapshot)
+        current_run_id = values.get("current_run_id", "").strip()
+        if not _RUN_ID_PATTERN.fullmatch(expected_t0_run_id):
+            memory_incomplete.append("T0 baseline run reference is missing or invalid")
+        elif t0_run_id != expected_t0_run_id:
+            memory_incomplete.append("T0 snapshot run ID does not match the requested baseline run")
+
+        t0_t24_ordered = (
+            t0_capture is not None
+            and current_capture is not None
+            and t0_capture < current_capture
+        )
+        if comparison_phase == "t24":
+            if not t0_t24_ordered:
+                memory_incomplete.append("T0/T+24 capture timestamps are out of order")
+            if (
+                not _RUN_ID_PATTERN.fullmatch(current_run_id)
+                or not _RUN_ID_PATTERN.fullmatch(expected_t0_run_id)
+                or current_run_id == expected_t0_run_id
+            ):
+                memory_incomplete.append("T0 and T+24 run IDs must be valid and distinct")
+        else:
+            t24_capture = _utc_timestamp(t24_snapshot.get("captured_at") if t24_snapshot else None)
+            if t24_capture is None:
+                memory_incomplete.append("T+24 capture timestamp is missing or invalid/non-UTC")
+            if (
+                t0_capture is not None
+                and t24_capture is not None
+                and current_capture is not None
+                and not (t0_capture < t24_capture < current_capture)
+            ):
+                memory_incomplete.append("T0/T+24/T+48 capture timestamps are out of order")
+            elif t0_capture is not None and current_capture is not None:
+                if current_capture - t0_capture < timedelta(hours=48):
+                    memory_incomplete.append("T+48 capture is less than 48 hours after T0")
+
+            expected_t24_run_id = values.get("baseline_t24_run_id", "").strip()
+            t24_run_id = _snapshot_run_id(t24_snapshot)
+            if not _RUN_ID_PATTERN.fullmatch(expected_t24_run_id):
+                memory_incomplete.append("T+24 baseline run reference is missing or invalid")
+            elif t24_run_id != expected_t24_run_id:
+                memory_incomplete.append("T+24 snapshot run ID does not match the requested baseline run")
+            if (
+                not _RUN_ID_PATTERN.fullmatch(current_run_id)
+                or t0_run_id is None
+                or t24_run_id is None
+                or len({t0_run_id, t24_run_id, current_run_id}) != 3
+            ):
+                memory_incomplete.append("T0, T+24, and current run IDs must be valid and distinct")
+
+        if memory_incomplete and comparability == "COMPARABLE":
+            comparability = "INCOMPLETE"
 
     for key in REQUIRED_NUMERIC:
         if _numeric(values, key, integer=key not in {"docker_cpu_pct", "node_cpu_pct"}) is None:

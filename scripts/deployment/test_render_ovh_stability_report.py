@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -88,6 +89,8 @@ def t48_audit(**overrides):
     cgroup_path = f"/system.slice/docker-{container_id}.scope"
     values = {
         "comparison_phase": "t48",
+        "baseline_t0_run_id": "100",
+        "baseline_t24_run_id": "101",
         "container_id": container_id,
         "cgroup_identity_path": cgroup_path,
         "cgroup_identity_inode": "987654",
@@ -109,7 +112,157 @@ def t48_audit(**overrides):
     return healthy_audit(**values)
 
 
+def t48_cycle(t0_at, t24_at, t48_at, *, t0_run_id="100", t24_run_id="101", current_run_id="102"):
+    container_id = "a" * 64
+    cgroup_path = f"/system.slice/docker-{container_id}.scope"
+    snapshots = {
+        "t0": saved_snapshot(t0_run_id, "t0", container_id, cgroup_path, "987654", t0_at),
+        "t24": saved_snapshot(t24_run_id, "t24", container_id, cgroup_path, "987654", t24_at),
+    }
+    return healthy_audit(
+        comparison_phase="t48",
+        baseline_t0_run_id=t0_run_id,
+        baseline_t24_run_id=t24_run_id,
+        current_run_id=current_run_id,
+        container_id=container_id,
+        cgroup_identity_path=cgroup_path,
+        cgroup_identity_inode="987654",
+        audit_captured_at=t48_at,
+        comparison_snapshots=json.dumps(snapshots),
+        comparison_snapshot_error="none",
+    )
+
+
+def utc_stamp(value):
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 class RenderOvhStabilityReportTests(unittest.TestCase):
+    def test_t48_requires_48_hours_but_accepts_late_capture_without_upper_bound(self):
+        t0 = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+        t24 = t0 + timedelta(hours=1)
+        cases = (
+            ("24 hours", t0 + timedelta(hours=24), 2),
+            ("47h59m59s", t0 + timedelta(hours=47, minutes=59, seconds=59), 2),
+            ("exactly 48 hours", t0 + timedelta(hours=48), 0),
+            ("late capture", t0 + timedelta(hours=72), 0),
+        )
+        for label, t48, expected_status in cases:
+            with self.subTest(label=label):
+                report, status = build_report(
+                    t48_cycle(utc_stamp(t0), utc_stamp(t24), utc_stamp(t48))
+                )
+
+                self.assertEqual(status, expected_status)
+                if expected_status == 2:
+                    self.assertIn("T+48 capture is less than 48 hours after T0", report)
+                    self.assertNotIn("**Verdict: GO**", report)
+                else:
+                    self.assertIn("**Verdict: GO**", report)
+
+    def test_t48_rejects_missing_invalid_non_utc_and_out_of_order_timestamps(self):
+        valid_t0 = "2026-12-01T10:00:00Z"
+        valid_t24 = "2026-12-02T10:00:00Z"
+        valid_t48 = "2026-12-03T10:00:00Z"
+        cases = (
+            ("missing T0", "", valid_t24, valid_t48, "T0 capture timestamp is missing or invalid/non-UTC"),
+            ("invalid T0", "2026-02-30T10:00:00Z", valid_t24, valid_t48, "T0 capture timestamp is missing or invalid/non-UTC"),
+            ("non-UTC T24", valid_t0, "2026-12-02T10:00:00+00:00", valid_t48, "T+24 capture timestamp is missing or invalid/non-UTC"),
+            ("missing T+48", valid_t0, valid_t24, "", "T+48 capture timestamp is missing or invalid/non-UTC"),
+            ("non-UTC T+48", valid_t0, valid_t24, "2026-12-03T11:00:00+01:00", "T+48 capture timestamp is missing or invalid/non-UTC"),
+            ("T24 before T0", valid_t24, valid_t0, valid_t48, "T0/T+24/T+48 capture timestamps are out of order"),
+            ("T48 before T24", valid_t0, valid_t24, "2026-12-02T09:59:59Z", "T0/T+24/T+48 capture timestamps are out of order"),
+        )
+        for label, t0_at, t24_at, t48_at, expected_reason in cases:
+            with self.subTest(label=label):
+                report, status = build_report(t48_cycle(t0_at, t24_at, t48_at))
+
+                self.assertEqual(status, 2)
+                self.assertIn(expected_reason, report)
+                self.assertNotIn("**Verdict: GO**", report)
+
+    def test_t48_rejects_snapshots_from_another_cycle_and_duplicate_run_ids(self):
+        t0 = "2026-12-01T10:00:00Z"
+        t24 = "2026-12-02T10:00:00Z"
+        t48 = "2026-12-03T10:00:00Z"
+        cases = (
+            (
+                "cross-cycle snapshot references",
+                t48_cycle(t0, t24, t48, t0_run_id="100", t24_run_id="101"),
+                {"baseline_t0_run_id": "200", "baseline_t24_run_id": "201"},
+                "T0 snapshot run ID does not match the requested baseline run",
+            ),
+            (
+                "duplicate T0 and T+24 IDs",
+                t48_cycle(t0, t24, t48, t0_run_id="100", t24_run_id="100"),
+                {},
+                "T0, T+24, and current run IDs must be valid and distinct",
+            ),
+            (
+                "T+24 snapshot has the wrong phase",
+                t48_cycle(t0, t24, t48),
+                {},
+                "T+48 comparison is incomplete",
+            ),
+            (
+                "current run reuses T+24 ID",
+                t48_cycle(t0, t24, t48, current_run_id="101"),
+                {},
+                "T0, T+24, and current run IDs must be valid and distinct",
+            ),
+            (
+                "missing baseline references",
+                t48_cycle(t0, t24, t48),
+                {"baseline_t0_run_id": "", "baseline_t24_run_id": ""},
+                "T0 baseline run reference is missing or invalid",
+            ),
+            (
+                "invalid baseline reference",
+                t48_cycle(t0, t24, t48),
+                {"baseline_t0_run_id": "run-100"},
+                "T0 baseline run reference is missing or invalid",
+            ),
+        )
+        for label, values, overrides, expected_reason in cases:
+            with self.subTest(label=label):
+                if label == "T+24 snapshot has the wrong phase":
+                    snapshots = json.loads(values["comparison_snapshots"])
+                    snapshots["t24"]["phase"] = "t0"
+                    values["comparison_snapshots"] = json.dumps(snapshots)
+                values.update(overrides)
+                report, status = build_report(values)
+
+                self.assertEqual(status, 2)
+                if label == "cross-cycle snapshot references":
+                    self.assertIn("T0 snapshot run ID does not match the requested baseline run", report)
+                    self.assertIn("T+24 snapshot run ID does not match the requested baseline run", report)
+                else:
+                    self.assertIn(expected_reason, report)
+                self.assertNotIn("**Verdict: GO**", report)
+
+    def test_t24_capture_must_follow_its_t0_but_has_no_upper_window(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        t0_snapshot = saved_snapshot(
+            "100", "t0", container_id, cgroup_path, "987654", "2026-12-02T10:00:00Z"
+        )
+        report, status = build_report(
+            healthy_audit(
+                comparison_phase="t24",
+                baseline_t0_run_id="100",
+                current_run_id="102",
+                container_id=container_id,
+                cgroup_identity_path=cgroup_path,
+                cgroup_identity_inode="987654",
+                audit_captured_at="2026-12-02T09:00:00Z",
+                comparison_snapshots=json.dumps({"t0": t0_snapshot, "t24": None}),
+                comparison_snapshot_error="none",
+            )
+        )
+
+        self.assertEqual(status, 2)
+        self.assertIn("T0/T+24 capture timestamps are out of order", report)
+
     def test_t48_adhoc_applies_thresholds_against_its_own_t0_snapshot(self):
         container_id = "a" * 64
         cgroup_path = f"/system.slice/docker-{container_id}.scope"
@@ -137,7 +290,10 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
                 audit_date_valid="true",
                 confirm_read_only_inspection="true",
                 comparison_phase="t48",
+                baseline_t0_run_id="100",
+                baseline_t24_run_id="101",
                 current_run_id="102",
+                audit_captured_at="2026-12-09T12:00:00Z",
                 container_id=container_id,
                 cgroup_identity_path=cgroup_path,
                 cgroup_identity_inode="987654",
@@ -196,7 +352,10 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
                 audit_date_valid="true",
                 confirm_read_only_inspection="true",
                 comparison_phase="t48",
+                baseline_t0_run_id="100",
+                baseline_t24_run_id="101",
                 current_run_id="102",
+                audit_captured_at="2026-12-09T12:00:00Z",
                 container_id=container_id,
                 cgroup_identity_path=cgroup_path,
                 cgroup_identity_inode="987654",
@@ -236,7 +395,10 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
                 audit_date_valid="true",
                 confirm_read_only_inspection="true",
                 comparison_phase="t48",
+                baseline_t0_run_id="100",
+                baseline_t24_run_id="101",
                 current_run_id="102",
+                audit_captured_at="2026-12-09T12:00:00Z",
                 container_id=container_id,
                 cgroup_identity_path=cgroup_path,
                 cgroup_identity_inode="987654",
@@ -271,9 +433,13 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
                 audit_date_valid="true",
                 confirm_read_only_inspection="true",
                 comparison_phase="t48",
+                baseline_t0_run_id="100",
+                baseline_t24_run_id="101",
+                current_run_id="102",
                 container_id=container_id,
                 cgroup_identity_path=cgroup_path,
                 cgroup_identity_inode="987654",
+                audit_captured_at="2026-12-09T12:00:00Z",
                 expected_heap_sample_requested="true",
                 heap_sample_result="success",
                 memory_series_result="failure",
@@ -404,6 +570,8 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertIn("OVH_AUDIT_REPORT_PATH: ${{ runner.temp }}/ovh-stability-report.md", workflow)
         self.assertIn("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", workflow)
         self.assertIn("retention-days: 7", workflow)
+        self.assertIn("BASELINE_T0_RUN_ID: ${{ inputs.baseline_t0_run_id }}", workflow)
+        self.assertIn("BASELINE_T24_RUN_ID: ${{ inputs.baseline_t24_run_id }}", workflow)
         self.assertIn("heap_sample_result: ${{ steps.heap_sample.outcome }}", workflow)
         self.assertIn("memory_series_result: ${{ steps.memory_points.outcome }}", workflow)
         for step_id in ("heap_sample", "memory_points"):
@@ -483,11 +651,12 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         container_id = "a" * 64
         cgroup_path = f"/system.slice/docker-{container_id}.scope"
         t0_snapshot = saved_snapshot(
-            "100", "t0", container_id, cgroup_path, "987654", "2026-12-01T10:00:00Z"
+            "100", "t0", container_id, cgroup_path, "987654", "2026-11-20T13:12:00Z"
         )
         report, status = build_report(
             healthy_audit(
                 comparison_phase="t24",
+                baseline_t0_run_id="100",
                 container_id=container_id,
                 cgroup_identity_path=cgroup_path,
                 cgroup_identity_inode="987654",
@@ -504,7 +673,7 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         container_id = "a" * 64
         cgroup_path = f"/system.slice/docker-{container_id}.scope"
         t0_snapshot = saved_snapshot(
-            "100", "t0", container_id, cgroup_path, "987654", "2026-12-01T10:00:00Z",
+            "100", "t0", container_id, cgroup_path, "987654", "2026-11-20T13:12:00Z",
             app_cgroup_memory_event_max="3",
             app_cgroup_memory_event_oom="1",
             app_cgroup_memory_event_oom_kill="0",
@@ -515,6 +684,7 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         report, status = build_report(
             healthy_audit(
                 comparison_phase="t24",
+                baseline_t0_run_id="100",
                 container_id=container_id,
                 cgroup_identity_path=cgroup_path,
                 cgroup_identity_inode="987654",
@@ -564,6 +734,8 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         report, status = build_report(
             healthy_audit(
                 comparison_phase="t48",
+                baseline_t0_run_id="100",
+                baseline_t24_run_id="101",
                 container_id=container_id,
                 cgroup_identity_path=cgroup_path,
                 cgroup_identity_inode="987654",
@@ -663,6 +835,8 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         report, status = build_report(
             healthy_audit(
                 comparison_phase="t48",
+                baseline_t0_run_id="100",
+                baseline_t24_run_id="101",
                 container_id=container_id,
                 cgroup_identity_path=cgroup_path,
                 cgroup_identity_inode="987654",

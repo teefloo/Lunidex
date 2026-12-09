@@ -523,6 +523,8 @@ jobs:
           AUDIT_CAPTURED_AT: ${{ needs.inspect.outputs.memory_captured_at }}
           COMPARISON_PHASE: ${{ inputs.comparison_phase }}
           CURRENT_RUN_ID: ${{ github.run_id }}
+          BASELINE_T0_RUN_ID: ${{ inputs.baseline_t0_run_id }}
+          BASELINE_T24_RUN_ID: ${{ inputs.baseline_t24_run_id }}
           COMPARISON_SNAPSHOTS: ${{ steps.snapshots.outputs.comparison_snapshots }}
           COMPARISON_SNAPSHOT_ERROR: ${{ steps.snapshots.outputs.comparison_snapshot_error }}
           EXPECTED_HEAP_SAMPLE_REQUESTED: ${{ inputs.expected_heap_sample_run_id != '' }}
