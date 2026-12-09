@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ sql: vi.fn(), getNeonClient: vi.fn(), getTCGCardLocalizedCached: vi.fn(), reportSentryException: vi.fn(), reportFallback: vi.fn() }));
 vi.mock('@/lib/neon/server', () => ({ getNeonClient: mocks.getNeonClient }));
@@ -31,9 +31,15 @@ function requestCapture(body: unknown = { language: 'fr' }) {
 
 describe('qualified card price history route', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-07T13:00:00.000Z'));
     vi.resetAllMocks();
     mocks.getNeonClient.mockReturnValue(mocks.sql);
     mocks.getTCGCardLocalizedCached.mockResolvedValue(sourceCard);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('returns a single exact qualified series with no public caching', async () => {
