@@ -2,6 +2,19 @@
 
 Cette procédure active le timer quotidien `lunidex-production-cron@tcg-sealed-sync.timer` (04:47 UTC). Elle ne lance pas immédiatement la synchronisation et ne doit jamais activer `metrics-retention`.
 
+## Correctif Docker actuellement installé
+
+Le VPS possède déjà le drop-in `/etc/systemd/system/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf`, installé administrativement après l'échec de la première exécution naturelle. Son contenu est exactement :
+
+```ini
+[Service]
+Environment=DOCKER_CONFIG=/run/lunidex-cron
+```
+
+Ce correctif donne au client Docker le répertoire d'exécution déjà créé par systemd pour le service cron. Le fichier ne modifie pas les restrictions de l'unité : `ProtectSystem=strict` et `ProtectHome=yes` restent appliqués. Le modèle versionné utilise `ProtectHome=true`, valeur systemd équivalente à `yes`. Cette PR enregistre le drop-in comme source suivie; elle ne modifie pas le VPS, ne recharge pas systemd et ne touche à aucun timer.
+
+Si une modification ultérieure migre `DOCKER_CONFIG` du drop-in vers le modèle principal `lunidex-production-cron@.service`, elle devra conserver cette variable et les deux protections. Ne retire le drop-in qu'après une validation séparée de la configuration effective. Cette migration n'est pas incluse ici.
+
 Le workflow manuel existant **Deploy OVH production** réutilise l'environnement protégé `ovh-production`, ses paramètres SSH et son entrée `activate_tcg_sealed_sync`. Il n'ajoute aucun secret et ne construit ni ne déploie d'image pour cette sélection. Après confirmation `ENABLE_TCG_SEALED_SYNC`, il appelle uniquement le wrapper root-owned via son chemin sudoers exact. Si le wrapper ou sa règle sudoers n'est pas installé, l'étape échoue fermée; elle ne tente pas `sudo -n true`, `sudo bash` ou une commande de remplacement.
 
 ## Installation administrative initiale
@@ -17,7 +30,7 @@ shasum -a 256 -c scripts/deployment/tcg-cron-bootstrap.sha256
 shasum -a 256 scripts/deployment/tcg-cron-bootstrap.sha256
 ```
 
-Le SHA256 attendu du manifeste pour ce commit est `85fe6b3d134e77f803dd0ecd44b11722ee3397b97ac5ea5c651c8f98438c4b0f`. Transférer depuis ce checkout les cinq fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
+Le SHA256 attendu du manifeste pour ce commit est `5925fd5a9b35da0f813f7a1b41106b097885dabef3c0cd66b40063e0926917d7`. Transférer depuis ce checkout les six fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
 
 ```bash
 ssh ubuntu@51.255.40.19 'install -d -m 0700 /tmp/lunidex-tcg-cron-setup'
@@ -27,6 +40,7 @@ scp scripts/deployment/enable-production-tcg-sealed-sync.sh \
   'deploy/systemd-production/lunidex-production-cron@.service' \
   'deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.timer' \
   'deploy/systemd-production/lunidex-production-cron@metrics-retention.timer' \
+  'deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf' \
   ubuntu@51.255.40.19:/tmp/lunidex-tcg-cron-setup/
 ```
 
@@ -37,7 +51,8 @@ Sur le VPS, en session administrateur, copier les fichiers dans un staging appar
 ```bash
 sudo install -d -o root -g root -m 0700 \
   /root/lunidex-tcg-cron-setup/scripts/deployment \
-  /root/lunidex-tcg-cron-setup/deploy/systemd-production
+  /root/lunidex-tcg-cron-setup/deploy/systemd-production \
+  /root/lunidex-tcg-cron-setup/deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.service.d
 sudo install -o root -g root -m 0600 \
   /tmp/lunidex-tcg-cron-setup/enable-production-tcg-sealed-sync.sh \
   /root/lunidex-tcg-cron-setup/scripts/deployment/enable-production-tcg-sealed-sync.sh
@@ -54,10 +69,13 @@ sudo install -o root -g root -m 0600 \
   /tmp/lunidex-tcg-cron-setup/lunidex-production-cron@metrics-retention.timer \
   /root/lunidex-tcg-cron-setup/deploy/systemd-production/lunidex-production-cron@metrics-retention.timer
 sudo install -o root -g root -m 0600 \
+  /tmp/lunidex-tcg-cron-setup/10-docker-config.conf \
+  /root/lunidex-tcg-cron-setup/deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf
+sudo install -o root -g root -m 0600 \
   /tmp/lunidex-tcg-cron-setup/tcg-cron-bootstrap.sha256 \
   /root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256
 printf '%s  %s\n' \
-  '85fe6b3d134e77f803dd0ecd44b11722ee3397b97ac5ea5c651c8f98438c4b0f' \
+  '5925fd5a9b35da0f813f7a1b41106b097885dabef3c0cd66b40063e0926917d7' \
   '/root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256' \
   | sudo sha256sum --check
 sudo sh -c 'cd /root/lunidex-tcg-cron-setup && sha256sum --check scripts/deployment/tcg-cron-bootstrap.sha256'
@@ -83,7 +101,15 @@ sudo install -o root -g root -m 0644 \
 sudo install -o root -g root -m 0644 \
   /root/lunidex-tcg-cron-setup/deploy/systemd-production/lunidex-production-cron@metrics-retention.timer \
   /etc/systemd/system/lunidex-production-cron@metrics-retention.timer
+sudo install -d -o root -g root -m 0755 \
+  /etc/systemd/system/lunidex-production-cron@tcg-sealed-sync.service.d
+sudo install -o root -g root -m 0644 \
+  /root/lunidex-tcg-cron-setup/deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf \
+  /etc/systemd/system/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf
 sudo systemctl daemon-reload
+sudo grep -Fx '[Service]' /etc/systemd/system/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf
+sudo grep -Fx 'Environment=DOCKER_CONFIG=/run/lunidex-cron' /etc/systemd/system/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf
+sudo systemctl show lunidex-production-cron@tcg-sealed-sync.service -p ProtectSystem -p ProtectHome
 ```
 
 Avant d'ajouter la règle, exécuter `sudo -l -U lunidex-deploy` et arrêter si un droit large existe déjà via un autre fichier sudoers ou un groupe. Ajouter ensuite la règle limitée avec `sudo visudo -f /etc/sudoers.d/lunidex-production-tcg-sealed-sync`, puis y mettre exactement :
