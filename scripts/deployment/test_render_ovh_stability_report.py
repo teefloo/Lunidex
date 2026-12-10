@@ -536,6 +536,7 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
             "app_cgroup_memory_event_oom_kill": "0",
             "app_cgroup_memory_event_oom_group_kill": "0",
             "app_host_runtime_1_vmrss_kib": "1467792",
+            "app_host_runtime_1_cpu_pct": "58.0",
         }
         values = healthy_audit(
             event_name="workflow_dispatch",
@@ -559,6 +560,7 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
             cgroup_oom_kill="",
             cgroup_oom_group_kill="",
             node_rss_kib="",
+            node_cpu_pct="",
         )
         with TemporaryDirectory() as temp_dir:
             summary_path = Path(temp_dir) / "summary.md"
@@ -585,6 +587,8 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
             self.assertIn("| 42439 / 0 / 0 / 0 |", report)
             self.assertIn("| 2236342272 / 2282012672 B | 2236342272 / 2282012672 B |", report)
             self.assertIn("| 1467792 KiB | 1467792 KiB |", report)
+            self.assertIn("42.93% / 58.0%", report)
+            self.assertNotIn("node_cpu_pct is missing or unavailable", report)
             self.assertEqual(output_path.read_text().strip(), "audit_verdict=NO-GO")
             self.assertEqual(report, summary_path.read_text())
 

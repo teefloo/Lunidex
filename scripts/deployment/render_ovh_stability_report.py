@@ -920,6 +920,7 @@ def normalize_environment(values: Mapping[str, str]) -> dict[str, str]:
         "app_cgroup_memory_event_oom_kill": "cgroup_oom_kill",
         "app_cgroup_memory_event_oom_group_kill": "cgroup_oom_group_kill",
         "app_host_runtime_1_vmrss_kib": "node_rss_kib",
+        "app_host_runtime_1_cpu_pct": "node_cpu_pct",
         "host_mem_available_bytes": "host_ram_available_bytes",
         "root_fs_free_bytes": "root_fs_free_bytes",
     }
