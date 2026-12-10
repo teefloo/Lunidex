@@ -118,6 +118,21 @@ const TCG_MEMORY_CACHE_TTL_MS = 10 * 60 * 1000;
 const TCG_FAILURE_CACHE_TTL_MS = 30 * 1000;
 const TCG_SET_FAILURE_CACHE_TTL_MS = TCG_FAILURE_CACHE_TTL_MS;
 const tcgCardMemoryCache = createMemoryCache<TCGCard>({ maxEntries: 1024, ttlMs: TCG_MEMORY_CACHE_TTL_MS });
+// Only the validated direct card-detail endpoint writes to this namespace.
+// It must never share entries with interactive set-card summary fallbacks.
+const TCG_CARD_PAGE_DETAIL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const tcgCardPageDetailStaleCache = createMemoryCache<TCGCard>({
+  maxEntries: 1024,
+  ttlMs: TCG_CARD_PAGE_DETAIL_CACHE_TTL_MS,
+});
+// Metadata and the page can both request the same uncached detail. Keep a
+// brief error cooldown so a failed metadata lookup does not immediately issue
+// a duplicate upstream request while the same response is rendering.
+const TCG_CARD_PAGE_DETAIL_FAILURE_TTL_MS = 500;
+const tcgCardPageDetailFailureCache = createMemoryCache<{ error: unknown }>({
+  maxEntries: 1024,
+  ttlMs: TCG_CARD_PAGE_DETAIL_FAILURE_TTL_MS,
+});
 const tcgSetMemoryCache = createMemoryCache<TCGSet>({ maxEntries: 256, ttlMs: TCG_MEMORY_CACHE_TTL_MS });
 const tcgSetCardsMemoryCache = createMemoryCache<TCGCard[]>({ maxEntries: 128, ttlMs: TCG_MEMORY_CACHE_TTL_MS });
 // A short cooldown prevents a transient TCGdex outage or a hot invalid URL
@@ -137,6 +152,7 @@ const tcgIllustratorIndexMemoryCache = createMemoryCache<string[]>({ maxEntries:
 const tcgIllustratorCardsMemoryCache = createMemoryCache<TCGCard[]>({ maxEntries: 64, ttlMs: TCG_MEMORY_CACHE_TTL_MS });
 const tcgFailureLogCache = createMemoryCache<boolean>({ maxEntries: 512, ttlMs: TCG_FAILURE_CACHE_TTL_MS });
 const pendingTcgCardRequests = new Map<string, Promise<TCGCard | null>>();
+const pendingTcgCardPageDetailRequests = new Map<string, Promise<TCGCard | null>>();
 const pendingTcgSetCardsRequests = new Map<string, Promise<TCGCard[]>>();
 const pendingTcgSetRequests = new Map<string, Promise<TCGSet | null>>();
 const pendingTcgIllustratorIndexRequests = new Map<string, Promise<string[]>>();
@@ -207,9 +223,18 @@ function dedupeTcgRequest<T>(
   return pending;
 }
 
-function getTcgCardCacheKey(cardId: string, lang: string, localizedOnly = false): string {
-  const languageKey = `tcg-card-v14-${cardId}-${resolveTcgLang(lang)}`;
+function getTcgCardCacheKey(
+  cardId: string,
+  lang: string,
+  localizedOnly = false,
+  allowSetSummaryFallback = true,
+): string {
+  const languageKey = `tcg-card-v14-${cardId}-${resolveTcgLang(lang)}${allowSetSummaryFallback ? '' : '-detail-only'}`;
   return localizedOnly ? `${languageKey}-localized-only` : languageKey;
+}
+
+function getTcgCardPageDetailCacheKey(cardId: string, lang: string): string {
+  return `tcg-card-page-detail-v1-${cardId}-${resolveTcgLang(lang)}`;
 }
 
 function getTcgSetCardsCacheKey(setId: string, lang: string, localizedOnly = false): string {
@@ -767,6 +792,8 @@ export interface GetTCGCardOptions {
   requirePricing?: boolean;
   /** Revalidate with TCGdex, bypassing caches and stale/summary fallbacks. */
   forceRefresh?: boolean;
+  /** Do not use the set-list summary as a substitute for public detail pages. */
+  allowSetSummaryFallback?: boolean;
 }
 
 async function getTCGCardUncached(
@@ -786,7 +813,12 @@ async function getTCGCardUncached(
   // A regular card lookup may persist English fallback data under a localized
   // key. Strict localized callers need an isolated key so they never mistake
   // that fallback for a card actually published in the selected language.
-  const cacheKey = getTcgCardCacheKey(cardId, tcgLang, !allowEnglishFallback);
+  const cacheKey = getTcgCardCacheKey(
+    cardId,
+    tcgLang,
+    !allowEnglishFallback,
+    options.allowSetSummaryFallback !== false,
+  );
   const failureCacheKey = getTcgCardFailureCacheKey(cacheKey, options);
   const memoryCached = options.forceRefresh ? undefined : tcgCardMemoryCache.get(cacheKey);
   if (memoryCached && (!options.requirePricing || hasMarketPrice(memoryCached))) {
@@ -889,7 +921,7 @@ async function getTCGCardUncached(
     // cannot turn it into a real detail and was amplifying scanner traffic with
     // one extra request per invalid card. Keep the localized summary fallback,
     // because a localized catalog can legitimately omit a translated card.
-    if (setId && (!confirmedNotFound || tcgLang !== 'en')) {
+    if (options.allowSetSummaryFallback !== false && setId && (!confirmedNotFound || tcgLang !== 'en')) {
       try {
         const summaryCards = await getCardsBySet(setId, tcgLang, signal);
         const summaryCard = summaryCards.find((candidate) => candidate.id.toLowerCase() === cardId.toLowerCase());
@@ -935,12 +967,152 @@ export const getTCGCard = async (
     cacheKey,
     options.allowEnglishFallback === false ? 'localized-only' : 'english-fallback',
     options.requirePricing ? 'pricing-required' : 'standard',
+    options.allowSetSummaryFallback === false ? 'detail-only' : 'summary-fallback',
     options.forceRefresh ? 'refresh' : 'cached',
   ].join(':');
 
   return dedupeTcgRequest(pendingTcgCardRequests, requestKey, () =>
     getTCGCardUncached(cardId, lang, undefined, options));
 };
+
+class IncompleteTcgCardDetailResponseError extends Error {
+  constructor(cardId: string) {
+    super(`Incomplete TCGdex card detail response for ${cardId}`);
+    this.name = 'IncompleteTcgCardDetailResponseError';
+  }
+}
+
+function isValidatedTcgCardDetail(value: unknown, cardId: string): value is TCGCard {
+  if (!isRecord(value) || typeof value.id !== 'string' || value.id.toLowerCase() !== cardId.toLowerCase()) return false;
+  if (typeof value.localId !== 'string' || value.localId.trim().length === 0) return false;
+  if (typeof value.name !== 'string' || value.name.trim().length === 0) return false;
+  // TCGdex localizes this field across its 17 languages. Requiring one of the
+  // English enum spellings rejects real details such as "Pokémon" or
+  // "Allenatore"; normaliseCard handles the known canonical aliases below.
+  if ('category' in value && (typeof value.category !== 'string' || value.category.trim().length === 0)) return false;
+  return isRecord(value.set)
+    && typeof value.set.id === 'string'
+    && value.set.id.length > 0
+    && typeof value.set.name === 'string'
+    && value.set.name.length > 0;
+}
+
+function isTemporaryTcgCardDetailFailure(error: unknown): boolean {
+  if (error instanceof IncompleteTcgCardDetailResponseError) return true;
+  if (!error || typeof error !== 'object' || !('response' in error)) return true;
+
+  const response = (error as { response?: unknown }).response;
+  if (!isRecord(response) || typeof response.status !== 'number') return true;
+  return response.status === 408 || response.status === 429 || response.status >= 500;
+}
+
+async function getValidatedTcgCardDetailFromUpstream(cardId: string, lang: string): Promise<TCGCard> {
+  // A page failure must not multiply a rate-limited or unavailable card
+  // request through the shared Axios retry policy.
+  const { data } = await tcgClient.get<unknown>(`/${lang}/cards/${cardId}`, {
+    'axios-retry': { retries: 0 },
+  });
+  if (!isValidatedTcgCardDetail(data, cardId)) {
+    reportFallback('invalid-response', {
+      feature: 'tcg',
+      service: 'tcgdex',
+      operation: 'card-page-detail',
+    });
+    throw new IncompleteTcgCardDetailResponseError(cardId);
+  }
+
+  return normaliseCard(data, lang);
+}
+
+async function getCachedTcgCardPageDetail(
+  cardId: string,
+  lang: string,
+  allowExpired: boolean,
+): Promise<TCGCard | null> {
+  const cacheKey = getTcgCardPageDetailCacheKey(cardId, lang);
+  const cached = await getCachedData<unknown>(cacheKey, allowExpired);
+  if (isValidatedTcgCardDetail(cached, cardId)) return normaliseCard(cached, lang);
+
+  if (allowExpired) {
+    const memoryCached = tcgCardPageDetailStaleCache.get(cacheKey);
+    if (memoryCached && isValidatedTcgCardDetail(memoryCached, cardId)) {
+      return normaliseCard(memoryCached, lang);
+    }
+  }
+  return null;
+}
+
+async function cacheTcgCardPageDetail(cardId: string, lang: string, card: TCGCard): Promise<void> {
+  const cacheKey = getTcgCardPageDetailCacheKey(cardId, lang);
+  tcgCardPageDetailStaleCache.set(cacheKey, card);
+  await setCachedData(cacheKey, card);
+}
+
+/**
+ * Fetch full card details for an indexable page. Unlike interactive card
+ * lookups, this never substitutes a set summary. The isolated cache contains
+ * only validated direct-detail responses, and stale entries are used only
+ * after a temporary upstream failure.
+ */
+async function getTCGCardForPageUncached(cardId: string, lang: string): Promise<TCGCard | null> {
+  if (!isValidTcgCardId(cardId)) return null;
+  const tcgLang = resolveTcgLang(lang);
+  const cacheKey = getTcgCardPageDetailCacheKey(cardId, tcgLang);
+  const cached = await getCachedTcgCardPageDetail(cardId, tcgLang, false);
+  if (cached) return cached;
+
+  try {
+    const card = await getValidatedTcgCardDetailFromUpstream(cardId, tcgLang);
+    await cacheTcgCardPageDetail(cardId, tcgLang, card);
+    return card;
+  } catch (error) {
+    if (isNotFoundResponse(error)) {
+      if (tcgLang === 'en') return null;
+
+      // Some TCGdex languages omit otherwise-valid cards. Preserve the
+      // established English detail fallback only after that confirmed 404.
+      const englishCacheKey = getTcgCardPageDetailCacheKey(cardId, 'en');
+      try {
+        const englishCard = await getValidatedTcgCardDetailFromUpstream(cardId, 'en');
+        await cacheTcgCardPageDetail(cardId, 'en', englishCard);
+        await cacheTcgCardPageDetail(cardId, tcgLang, englishCard);
+        reportFallback('incomplete-response', {
+          feature: 'tcg',
+          service: 'tcgdex',
+          operation: 'localized-card-english-fallback',
+        });
+        return englishCard;
+      } catch (fallbackError) {
+        if (isNotFoundResponse(fallbackError)) return null;
+        if (isTemporaryTcgCardDetailFailure(fallbackError)) {
+          const staleEnglish = await getCachedTcgCardPageDetail(cardId, 'en', true);
+          if (staleEnglish) return staleEnglish;
+          tcgCardPageDetailFailureCache.set(cacheKey, { error: fallbackError });
+        }
+        logTcgUpstreamFailure(`card-page:${englishCacheKey}`, `Error fetching English fallback for card ${cardId}`, fallbackError);
+        throw fallbackError;
+      }
+    }
+
+    if (isTemporaryTcgCardDetailFailure(error)) {
+      const staleCard = await getCachedTcgCardPageDetail(cardId, tcgLang, true);
+      if (staleCard) return staleCard;
+      tcgCardPageDetailFailureCache.set(cacheKey, { error });
+    }
+    logTcgUpstreamFailure(`card-page:${cacheKey}`, `Error fetching page card ${cardId}`, error);
+    throw error;
+  }
+}
+
+export function getTCGCardForPage(cardId: string, lang = 'en'): Promise<TCGCard | null> {
+  if (!isValidTcgCardId(cardId)) return Promise.resolve(null);
+  const tcgLang = resolveTcgLang(lang);
+  const requestKey = getTcgCardPageDetailCacheKey(cardId, tcgLang);
+  const recentFailure = tcgCardPageDetailFailureCache.get(requestKey);
+  if (recentFailure) return Promise.reject(recentFailure.error);
+  return dedupeTcgRequest(pendingTcgCardPageDetailRequests, requestKey, () =>
+    getTCGCardForPageUncached(cardId, tcgLang));
+}
 
 export interface TCGCustomCollectionCardDetail {
   ref: TCGCustomCollectionCard;
@@ -1526,8 +1698,9 @@ async function getCardsBySetUncached(
   // v7 invalidates earlier partial-set caches so public checklist pages can
   // safely hydrate the complete set response before becoming indexable.
   const allowEnglishFallback = options.allowEnglishFallback !== false;
+  const allowStaleFallback = options.allowStaleFallback !== false;
   const cacheKey = getTcgSetCardsCacheKey(setId, tcgLang, !allowEnglishFallback);
-  const failure = tcgSetCardsFailureCache.get(cacheKey);
+  const failure = allowStaleFallback ? tcgSetCardsFailureCache.get(cacheKey) : undefined;
   if (failure) {
     throwIfAborted(signal);
     const staleCards = await getCachedData<TCGCard[]>(cacheKey, true);
@@ -1538,14 +1711,14 @@ async function getCardsBySetUncached(
     if ('error' in failure) throw failure.error;
     return [];
   }
-  const memoryCached = tcgSetCardsMemoryCache.get(cacheKey);
+  const memoryCached = allowStaleFallback ? tcgSetCardsMemoryCache.get(cacheKey) : undefined;
   if (memoryCached?.length) {
     throwIfAborted(signal);
     return memoryCached;
   }
 
   try {
-    const cached = await getCachedData<TCGCard[]>(cacheKey);
+    const cached = allowStaleFallback ? await getCachedData<TCGCard[]>(cacheKey) : null;
     // Empty responses are not useful cache entries: they can be produced by a
     // transient upstream failure while the set is still available.
     if (cached?.length) {
@@ -1598,6 +1771,11 @@ async function getCardsBySetUncached(
   } catch (error) {
     if (signal?.aborted) throw error;
 
+    // Sitemap source timestamps must describe a live TCGdex success. Returning
+    // an IndexedDB or in-memory fallback here would let an old source be
+    // stamped as freshly generated by Next's outer cache.
+    if (!allowStaleFallback) throw error;
+
     if (allowEnglishFallback && tcgLang !== 'en') {
       const fallbackCards = await getCardsBySet(setId, 'en', signal);
       if (fallbackCards.length > 0) {
@@ -1625,6 +1803,8 @@ async function getCardsBySetUncached(
 export interface GetCardsBySetOptions {
   /** Keep a localized set response localized instead of replacing it with English data. */
   allowEnglishFallback?: boolean;
+  /** Fail on upstream errors instead of returning memory/IndexedDB snapshots. */
+  allowStaleFallback?: boolean;
 }
 
 export const getCardsBySet = async (
@@ -2113,15 +2293,19 @@ export const fetchSetCollectionCards = async (
  * on TCGdex (e.g. Korean SV6/SV5a report cards in the listing but the
  * detail endpoint returns an empty `cards` array).
  */
-export const getAllSets = async (lang = 'en'): Promise<TCGSet[]> => {
+export const getAllSets = async (
+  lang = 'en',
+  options: { allowStaleFallback?: boolean } = {},
+): Promise<TCGSet[]> => {
+  const allowStaleFallback = options.allowStaleFallback !== false;
   const tcgLang = resolveTcgLang(lang);
   const cacheKey = `tcg-all-sets-v8-${tcgLang}`;
-  const memoryCached = tcgAllSetsMemoryCache.get(cacheKey);
+  const memoryCached = allowStaleFallback ? tcgAllSetsMemoryCache.get(cacheKey) : undefined;
   if (memoryCached?.length) return memoryCached;
   // The set list changes when a new expansion releases. Keep IndexedDB as an
   // offline fallback, but always give the live API the first opportunity to
   // provide the latest list.
-  const cachedSets = await getCachedData<TCGSet[]>(cacheKey);
+  const cachedSets = allowStaleFallback ? await getCachedData<TCGSet[]>(cacheKey) : null;
 
   try {
     const { data } = await tcgClient.get<RawSet[]>(`/${tcgLang}/sets`);
@@ -2169,6 +2353,7 @@ export const getAllSets = async (lang = 'en'): Promise<TCGSet[]> => {
     return result;
   } catch (error) {
     logTcgUpstreamFailure(`all-sets:${cacheKey}`, 'Error fetching all sets', error);
+    if (!allowStaleFallback) throw error;
     const fallbackSets = cachedSets ?? (await getCachedData<TCGSet[]>(cacheKey, true));
     if (fallbackSets?.length) tcgAllSetsMemoryCache.set(cacheKey, fallbackSets);
     return fallbackSets ?? [];

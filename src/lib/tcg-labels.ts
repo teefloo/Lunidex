@@ -5,6 +5,31 @@ export type TCGLabelTranslator = (
   options?: { defaultValue?: string },
 ) => string;
 
+const TCG_RARITY_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  common: 'C',
+  uncommon: 'U',
+  rare: 'R',
+  doublerare: 'RR',
+  ultrarare: 'UR',
+  illustrationrare: 'IR',
+  specialillustrationrare: 'SIR',
+  hyperrare: 'HR',
+  megahyperrare: 'MHR',
+  secretrare: 'SR',
+  promo: 'P',
+  trainergallery: 'TG',
+  amazingrare: 'AR',
+  radiantrare: 'RAD',
+  rareholo: 'RH',
+  rarehologx: 'GX',
+  rareholov: 'V',
+  rareholovmax: 'VMAX',
+  rareholovstar: 'VSTAR',
+  rarerainbow: 'RB',
+  raresecret: 'RS',
+  reverseholo: 'RVH',
+};
+
 export function getTCGCategoryLabel(
   category: string | null | undefined,
   t: TCGLabelTranslator,
@@ -32,4 +57,21 @@ export function getTCGRarityLabel(
   const canonical = getCanonicalTcgRarity(raw);
   const key = canonical ? `tcg.${canonical}` : 'tcg.unknown';
   return t(key, { defaultValue: raw });
+}
+
+export function getTCGRarityAbbreviation(rarity: string | null | undefined): string {
+  const raw = rarity?.trim();
+  if (!raw) return '';
+
+  const canonical = getCanonicalTcgRarity(raw);
+  const knownAbbreviation = TCG_RARITY_ABBREVIATIONS[canonical];
+  if (knownAbbreviation) return knownAbbreviation;
+
+  const initials = raw.match(/[\p{L}\p{N}]+/gu)
+    ?.map((word) => Array.from(word)[0] ?? '')
+    .join('')
+    .toUpperCase()
+    .slice(0, 4);
+
+  return initials || Array.from(raw).slice(0, 3).join('').toUpperCase();
 }

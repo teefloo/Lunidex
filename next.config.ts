@@ -222,6 +222,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['192.168.2.203:3000', 'localhost:3000', 'localhost:4747', '127.0.0.1:4747'],
   experimental: {
     optimizePackageImports: ['framer-motion', '@tanstack/react-query', 'lucide-react', 'recharts', 'sonner', 'cmdk', 'i18next', 'react-i18next'],
+    // Next 16 requires the `critters` module at runtime; package.json aliases it to the maintained Beasties fork.
     optimizeCss: true,
   },
   // The generated Pokémon OG route reads this fallback at runtime. Static
@@ -451,18 +452,6 @@ const nextConfig: NextConfig = {
           {
             key: 'Cache-Control',
             value: 'public, max-age=86400, stale-while-revalidate=604800',
-          },
-        ],
-      },
-      {
-        // Keep the sitemap index in sync with the six-hour child sitemap
-        // refresh window. The specialized /sitemaps/*.xml routes set their
-        // own cache headers and are intentionally not matched here.
-        source: '/sitemap\\.xml',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, s-maxage=21600, max-age=0, stale-while-revalidate=86400',
           },
         ],
       },

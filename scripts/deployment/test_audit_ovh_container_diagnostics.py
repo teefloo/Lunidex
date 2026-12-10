@@ -7,15 +7,29 @@ from pathlib import Path
 from unittest.mock import patch
 
 from audit_ovh_container_diagnostics import (
+    CGROUP_STAT_BYTE_KEYS,
+    CGROUP_STAT_COUNTER_KEYS,
+    parse_cgroup_memory_limit,
+    parse_docker_container_inventory,
+    parse_docker_container_stats,
     parse_dangling_images,
     parse_docker_system_df,
+    parse_heap_sample_memory,
+    parse_meminfo,
+    parse_pressure,
+    parse_running_services,
+    parse_host_service_resources,
     parse_root_disk_free_kib,
+    sanitize_cgroup_path,
     heap_sampler_status,
     heap_sampler_summary_seen,
     parse_host_node_processes,
     parse_numeric_pairs,
     parse_proc_status,
     report_disk_resources,
+    report_cgroup_memory,
+    report_heap_sampler,
+    report_running_host_services,
     route_family,
     summarize_caddy_access_logs,
     summarize_route_family_diagnostics,
@@ -175,6 +189,72 @@ class AuditOvhContainerDiagnosticsTests(unittest.TestCase):
         self.assertIn("name: Inspect production memory, disk usage, and route-family logs by diagnostic run", workflow)
         self.assertIn("< scripts/deployment/audit_ovh_container_diagnostics.py", workflow)
         self.assertIn("python3 -m unittest discover -s scripts/deployment -p 'test_audit_ovh_container_diagnostics.py'", workflow)
+        self.assertIn("comparison_phase:", workflow)
+        self.assertIn("baseline_t0_run_id:", workflow)
+        self.assertIn("baseline_t24_run_id:", workflow)
+        self.assertIn("audit_diagnostic_metrics", workflow)
+        self.assertIn("ovh_audit_snapshots.py sanitize", workflow)
+        self.assertIn("ovh_audit_snapshots.py format", workflow)
+        self.assertNotIn('printf \'%s\\n\' "$diagnostics_output"', workflow)
+        self.assertNotIn("  schedule:", workflow)
+        report_job = workflow.split("\n  report:", 1)[1].split("\n  audit-gate:", 1)[0]
+        inspect_job = workflow.split("\n  inspect:", 1)[1].split("\n  report:", 1)[0]
+        self.assertIn("actions: read", report_job)
+        self.assertNotIn("actions: read", inspect_job)
+        self.assertIn("ovh_audit_snapshots.py emit", workflow)
+        self.assertIn("ovh_audit_snapshots.py validate-run", workflow)
+        self.assertIn("--run-id \"$run_id\" --phase \"$phase\" --archive", workflow)
+        self.assertIn("Upload sanitized OVH audit report", report_job)
+        self.assertIn("retention-days: 7", report_job)
+        self.assertNotIn("upload-artifact", inspect_job)
+        metadata_validation = workflow.index("ovh_audit_snapshots.py validate-run")
+        logs_download = workflow.index('actions/runs/$run_id/logs"')
+        self.assertLess(metadata_validation, logs_download)
+
+        summary_step = workflow.split(
+            "- name: Retrieve one matching allowlisted heap memory sample", 1
+        )[1].split("- name: Retrieve restart-safe memory points", 1)[0]
+        self.assertIn('keys = ("rss", "heapTotal", "heapUsed", "external", "arrayBuffers", "heapLimit")', summary_step)
+        self.assertIn('json.dumps({"memory": {key: memory[key] for key in keys}}', summary_step)
+        self.assertNotIn("print(line)", summary_step)
+        memory_points_step = workflow.split(
+            "- name: Retrieve restart-safe memory points", 1
+        )[1].split("- name: Remove temporary SSH key", 1)[0]
+        self.assertIn("re.fullmatch(r\"\\[([0-9]+)", memory_points_step)
+        self.assertIn("json.dumps(values, separators=(\",\", \":\"))", memory_points_step)
+        self.assertNotIn("print(line)", memory_points_step)
+
+        host_step = workflow.split(
+            "- name: Inspect host and container resources without changing services", 1
+        )[1].split("- name: Inspect production memory", 1)[0]
+        self.assertNotIn('printf \'%s\\n\' "$host_output"', host_step)
+        for raw_output in (
+            "docker events",
+            "docker ps --format",
+            "Health.Log",
+            "systemctl list-timers",
+            "{{.Image}}",
+        ):
+            self.assertNotIn(raw_output, host_step)
+        for read_only_guard in (
+            "StrictHostKeyChecking=yes",
+            "audit_container_status)",
+            "audit_container_started_at)",
+            "audit_docker_cpu_pct)",
+            "audit_host_ram_available_bytes|audit_root_fs_free_bytes)",
+        ):
+            self.assertIn(read_only_guard, host_step)
+        for mutating_command in (
+            "docker rm ", "docker stop ", "docker restart ", "docker start ",
+            "systemctl start ", "systemctl stop ", "systemctl restart ",
+            "systemctl enable ", "systemctl disable ",
+        ):
+            self.assertNotIn(mutating_command, inspect_job)
+        probe = (repo_root / "scripts/deployment/probe_ovh_https.sh").read_text()
+        self.assertIn("--output /dev/null", probe)
+        self.assertIn("https://lunidex.app${path}", probe)
+        self.assertNotIn("-X POST", probe)
+        self.assertNotIn("--data", probe)
 
     def test_cgroup_parsers_keep_only_selected_numeric_fields(self):
         events = parse_numeric_pairs(
@@ -187,6 +267,230 @@ class AuditOvhContainerDiagnosticsTests(unittest.TestCase):
             "Name:\tnode\nVmHWM:\t120000 kB\nVmRSS:\t80000 kB\nUid:\t1001\n"
         )
         self.assertEqual(status, {"VmHWM": "120000", "VmRSS": "80000"})
+
+    def test_host_memory_parser_normalizes_only_available_memory_and_swap(self):
+        parsed = parse_meminfo(
+            "MemTotal: 4000000 kB\nMemAvailable: 1250000 kB\n"
+            "SwapTotal: 512000 kB\nSwapFree: 256000 kB\nSecret: 12 kB\n"
+        )
+
+        self.assertEqual(
+            parsed,
+            {
+                "MemAvailable": 1_280_000_000,
+                "SwapTotal": 524_288_000,
+                "SwapFree": 262_144_000,
+            },
+        )
+        self.assertNotIn("Secret", parsed)
+
+    def test_pressure_parser_keeps_only_bounded_psi_averages_and_totals(self):
+        parsed = parse_pressure(
+            "some avg10=1.25 avg60=2.5 avg300=3.0 total=12345 secret=host-name\n"
+            "full avg10=0.00 avg60=0.05 avg300=0.10 total=678\n"
+            "private avg10=99.0 total=10\n"
+            "some avg10=101.0 avg60=nan avg300=4 total=999999999999999999999999\n"
+        )
+
+        self.assertEqual(
+            parsed,
+            {
+                "some_avg10": "1.25",
+                "some_avg60": "2.5",
+                "some_avg300": "3.0",
+                "some_total": "12345",
+                "full_avg10": "0.00",
+                "full_avg60": "0.05",
+                "full_avg300": "0.10",
+                "full_total": "678",
+            },
+        )
+
+    def test_cgroup_memory_limit_and_path_sanitizers(self):
+        self.assertEqual(parse_cgroup_memory_limit("max\n"), "max")
+        self.assertEqual(parse_cgroup_memory_limit("2048\n"), "2048")
+        self.assertEqual(parse_cgroup_memory_limit("secret\n"), "unavailable")
+        self.assertEqual(
+            sanitize_cgroup_path("/system.slice/docker-a1b2c3.scope"),
+            "/system.slice/docker-a1b2c3.scope",
+        )
+        self.assertIsNone(sanitize_cgroup_path("/system.slice/../private"))
+        self.assertIsNone(sanitize_cgroup_path("/system.slice/private path"))
+
+    def test_heap_summary_parser_returns_only_six_exact_memory_counters(self):
+        memory = {
+            "rss": 1000,
+            "heapTotal": 700,
+            "heapUsed": 500,
+            "external": 200,
+            "arrayBuffers": 100,
+            "heapLimit": 2000,
+        }
+        log_text = "ordinary app log\n" + (
+            "LUNIDEX_HEAP_SAMPLE_SUMMARY_1234-2="
+            + json.dumps({"frames": [{"sourceFile": "private.ts"}], "stacks": [], "memory": memory})
+        )
+
+        self.assertEqual(parse_heap_sample_memory(log_text, "1234-2"), memory)
+        self.assertEqual(parse_heap_sample_memory(log_text, "9999-1"), {})
+        self.assertEqual(
+            parse_heap_sample_memory(
+                "LUNIDEX_HEAP_SAMPLE_SUMMARY_1234-2="
+                + json.dumps({"memory": {**memory, "private": "do-not-emit"}}),
+                "1234-2",
+            ),
+            {},
+        )
+
+    def test_heap_memory_report_avoids_environment_and_emits_only_exact_run_counters(self):
+        memory = {
+            "rss": 1000,
+            "heapTotal": 700,
+            "heapUsed": 500,
+            "external": 200,
+            "arrayBuffers": 100,
+            "heapLimit": 2000,
+        }
+        log_text = "\n".join(
+            [
+                "unrelated private@example.com password=secret",
+                "LUNIDEX_HEAP_SAMPLE_SUMMARY_1234-2="
+                + json.dumps({
+                    "frames": [{"functionName": "customer@example.com", "sourceFile": "/private/data.js"}],
+                    "stacks": [],
+                    "memory": memory,
+                }),
+                "LUNIDEX_ROUTE_FAMILY_V1 run=1234-2 family=localized_pokemon method=GET",
+            ]
+        )
+        invoked_commands = []
+
+        def fake_run_command(arguments, timeout=15):
+            invoked_commands.append(tuple(arguments))
+            return log_text
+
+        output = StringIO()
+        with patch("audit_ovh_container_diagnostics.run_command", side_effect=fake_run_command):
+            with redirect_stdout(output):
+                report_heap_sampler("1234-2")
+
+        report = output.getvalue()
+        self.assertIn("app_node_heap_rss_bytes=1000", report)
+        self.assertIn("app_route_family_localized_pokemon_count=1", report)
+        self.assertNotIn("customer@example.com", report)
+        self.assertNotIn("/private/data.js", report)
+        self.assertNotIn("password=secret", report)
+        self.assertEqual(
+            invoked_commands,
+            [("docker", "logs", "--since", "6h", "--tail", "5000", "lunidex-production-app")],
+        )
+
+    def test_heap_memory_report_skips_log_reads_without_an_exact_run_identifier(self):
+        invoked_commands = []
+        output = StringIO()
+        with patch(
+            "audit_ovh_container_diagnostics.run_command",
+            side_effect=lambda *args, **kwargs: invoked_commands.append(args),
+        ):
+            with redirect_stdout(output):
+                report_heap_sampler("private-run-id")
+
+        self.assertEqual(invoked_commands, [])
+        self.assertIn("app_node_heap_rss_bytes=unavailable", output.getvalue())
+        self.assertNotIn("private-run-id", output.getvalue())
+
+    def test_container_and_service_inventory_sanitizers_keep_names_and_states(self):
+        inventory = parse_docker_container_inventory(
+            "lunidex-caddy|running\nprivate name|running\n"
+            "lunidex-old|exited\nunknown|secret-state\n"
+        )
+        services = parse_running_services(
+            "docker.service loaded active running Docker Application Container Engine\n"
+            "private unit loaded active running personal description\n"
+            "ssh.service loaded active running OpenBSD Secure Shell server\n"
+        )
+
+        self.assertEqual(inventory, [("lunidex-caddy", "running"), ("lunidex-old", "exited")])
+        self.assertEqual(services, ["docker.service", "ssh.service"])
+
+    def test_docker_stats_parser_normalizes_per_container_cpu_and_memory(self):
+        parsed = parse_docker_container_stats(
+            "lunidex-app|1.50%|123.5MiB / 2GiB|6.03%\n"
+            "lunidex-caddy|0.25%|40MiB / 256MiB|15.62%\n"
+            "private service|999.0%|secret / private|secret%\n"
+        )
+        self.assertEqual(
+            parsed,
+            [
+                ("lunidex-app", "1.50", 129_499_136, 2_147_483_648, "6.03"),
+                ("lunidex-caddy", "0.25", 41_943_040, 268_435_456, "15.62"),
+            ],
+        )
+
+    def test_systemd_resource_parser_keeps_only_validated_units_and_numeric_values(self):
+        parsed = parse_host_service_resources(
+            "Id=docker.service\nCPUUsageNSec=9400000\nMemoryCurrent=73400320\n\n"
+            "Id=ssh.service\nCPUUsageNSec=not-a-number\nMemoryCurrent=18446744073709551615\n"
+            "Id=private.service\nCPUUsageNSec=999\nMemoryCurrent=999\n",
+            ["docker.service", "ssh.service"],
+        )
+
+        self.assertEqual(
+            parsed,
+            [
+                ("docker.service", "9400000", "73400320"),
+                ("ssh.service", "unavailable", "unavailable"),
+            ],
+        )
+
+    def test_host_service_report_collects_only_bounded_read_only_resource_properties(self):
+        list_units = ("systemctl", "list-units", "--type=service", "--state=running", "--no-legend", "--no-pager")
+        show_units = (
+            "systemctl", "show", "--no-pager", "--property=Id", "--property=CPUUsageNSec",
+            "--property=MemoryCurrent", "docker.service", "ssh.service",
+        )
+        command_results = {
+            list_units: (
+                "docker.service loaded active running Docker\n"
+                "ssh.service loaded active running SSH\n"
+            ),
+            show_units: (
+                "Id=docker.service\nCPUUsageNSec=9400000\nMemoryCurrent=73400320\n\n"
+                "Id=ssh.service\nCPUUsageNSec=1000\nMemoryCurrent=4096\n"
+            ),
+        }
+        invoked_commands = []
+
+        def fake_run_command(arguments, timeout=15):
+            invoked_commands.append(tuple(arguments))
+            return command_results.get(tuple(arguments))
+
+        output = StringIO()
+        with patch("audit_ovh_container_diagnostics.run_command", side_effect=fake_run_command):
+            with redirect_stdout(output):
+                report_running_host_services()
+
+        report = output.getvalue()
+        self.assertIn("host_service_resource_1_name=docker.service", report)
+        self.assertIn("host_service_resource_1_cpu_ns=9400000", report)
+        self.assertIn("host_service_resource_1_memory_current_bytes=73400320", report)
+        self.assertIn("host_service_resource_2_name=ssh.service", report)
+        self.assertTrue(all(command[0] == "systemctl" for command in invoked_commands))
+        self.assertTrue(all("show-environment" not in command for command in invoked_commands))
+
+    def test_cgroup_report_names_every_known_v2_memory_stat_key_with_its_unit(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            report_cgroup_memory(None)
+        report = output.getvalue()
+        expected = {
+            f"app_cgroup_memory_stat_{key}_{suffix}=unavailable"
+            for keys, suffix in ((CGROUP_STAT_BYTE_KEYS, "bytes"), (CGROUP_STAT_COUNTER_KEYS, "count"))
+            for key in keys
+        }
+
+        self.assertEqual(len(CGROUP_STAT_BYTE_KEYS + CGROUP_STAT_COUNTER_KEYS), 71)
+        self.assertTrue(expected.issubset(set(report.splitlines())))
 
     def test_host_process_parser_matches_next_server_comm_with_version_suffix(self):
         process_table = (

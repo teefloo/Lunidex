@@ -17,6 +17,9 @@ The package scripts are the supported entry points:
 npm run db:neon:export
 npm run db:neon:import
 npm run db:neon:verify
+npm run db:neon:verify:test
 ```
 
 Export is read-oriented but creates local artifacts; import and verify access external databases. Do not run either against production, and do not push, deploy, or switch traffic as part of these scripts without explicit confirmation.
+
+`db:neon:verify:test` exercises the verification script with a mocked `psql`; it does not connect to either database or need connection URLs.

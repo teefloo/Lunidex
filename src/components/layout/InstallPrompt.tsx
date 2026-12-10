@@ -1,50 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { Check, Copy, ExternalLink, Plus, Share } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/lib/i18n";
+import {
+  detectInstallPromptMode,
+  hasPwaInstallEngagement,
+  hasVisitedPwaInstallBefore,
+  isStandaloneDisplayMode,
+  PWA_INSTALL_ENGAGEMENT_EVENT,
+  PWA_INSTALL_OPEN_EVENT,
+  registerPwaInstallVisit,
+  type InstallPromptMode,
+} from "@/lib/pwa-install-trigger";
+
+export { detectInstallPromptMode } from "@/lib/pwa-install-trigger";
+export type { InstallPromptMode } from "@/lib/pwa-install-trigger";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export type InstallPromptMode = "android" | "ios-safari" | "ios-browser";
-
-type NavigatorPlatform = Pick<Navigator, "userAgent" | "platform" | "maxTouchPoints">;
-
 const DISMISSED_KEY = "primedex-pwa-dismissed";
 
-export function detectInstallPromptMode(
-  navigatorValue: NavigatorPlatform,
-  isStandalone: boolean,
-): InstallPromptMode | null {
-  if (isStandalone) return null;
+const subscribeToMount = () => () => undefined;
+const getClientMounted = () => true;
+const getServerMounted = () => false;
 
-  const userAgent = navigatorValue.userAgent;
-  const isIos = /iPad|iPhone|iPod/i.test(userAgent)
-    || (navigatorValue.platform === "MacIntel" && navigatorValue.maxTouchPoints > 1);
-
-  if (!isIos) return null;
-
-  const isSafari = /Safari/i.test(userAgent)
-    && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA/i.test(userAgent);
-
-  return isSafari ? "ios-safari" : "ios-browser";
-}
-
-function isAndroidDevice(navigatorValue: NavigatorPlatform): boolean {
+function isAndroidDevice(navigatorValue: Pick<Navigator, "userAgent">): boolean {
   return /Android/i.test(navigatorValue.userAgent);
-}
-
-function isStandaloneDisplayMode(): boolean {
-  if (typeof window === "undefined") return false;
-
-  const mediaQuery = window.matchMedia?.("(display-mode: standalone)").matches ?? false;
-  const navigatorWithStandalone = navigator as Navigator & { standalone?: boolean };
-  return mediaQuery || navigatorWithStandalone.standalone === true;
 }
 
 function isDismissed(): boolean {
@@ -64,13 +51,23 @@ function markDismissed(): void {
 }
 
 export function InstallPrompt() {
+  const hasMounted = useSyncExternalStore(
+    subscribeToMount,
+    getClientMounted,
+    getServerMounted,
+  );
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [mode, setMode] = useState<InstallPromptMode | null>(() => {
-    if (typeof navigator === "undefined" || isDismissed()) return null;
+    if (typeof navigator === "undefined") return null;
     return detectInstallPromptMode(navigator, isStandaloneDisplayMode());
   });
-  const [visible, setVisible] = useState(() => mode !== null);
+  const [visible, setVisible] = useState(() => {
+    const isIos = mode === "ios-safari" || mode === "ios-browser";
+    return isIos
+      && !isDismissed()
+      && (hasVisitedPwaInstallBefore() || hasPwaInstallEngagement());
+  });
   const [linkCopied, setLinkCopied] = useState(false);
   const { t } = useTranslation();
 
@@ -86,14 +83,34 @@ export function InstallPrompt() {
   }, []);
 
   useEffect(() => {
-    if (isDismissed() || mode) return;
+    if (isStandaloneDisplayMode()) return;
 
-    const standalone = isStandaloneDisplayMode();
-    if (standalone) return;
-    if (!isAndroidDevice(navigator)) return;
+    if (mode === "ios-safari" || mode === "ios-browser") {
+      const handleManualOpen = () => setVisible(true);
+      window.addEventListener(PWA_INSTALL_OPEN_EVENT, handleManualOpen);
+
+      if (isDismissed()) {
+        return () => window.removeEventListener(PWA_INSTALL_OPEN_EVENT, handleManualOpen);
+      }
+
+      registerPwaInstallVisit();
+
+      const handleEligible = () => {
+        if (!isDismissed()) setVisible(true);
+      };
+      window.addEventListener(PWA_INSTALL_ENGAGEMENT_EVENT, handleEligible);
+
+      return () => {
+        window.removeEventListener(PWA_INSTALL_OPEN_EVENT, handleManualOpen);
+        window.removeEventListener(PWA_INSTALL_ENGAGEMENT_EVENT, handleEligible);
+      };
+    }
+
+    if (isDismissed() || !isAndroidDevice(navigator)) return;
 
     const handler = (e: Event) => {
       e.preventDefault();
+      if (isDismissed()) return;
       setDeferredPrompt(e as BeforeInstallPromptEvent);
       setMode("android");
       setVisible(true);
@@ -138,7 +155,7 @@ export function InstallPrompt() {
     }
   }, []);
 
-  if (!visible || !mode) return null;
+  if (!hasMounted || !visible || !mode) return null;
 
   const isAndroid = mode === "android";
   const isIosSafari = mode === "ios-safari";

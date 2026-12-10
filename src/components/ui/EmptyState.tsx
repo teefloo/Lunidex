@@ -2,7 +2,7 @@ import { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import EmptyStateMotion from './EmptyStateMotion';
-import { buttonVariants } from './button';
+import { buttonVariants } from './button-variants';
 
 interface EmptyStateProps {
   icon: LucideIcon;

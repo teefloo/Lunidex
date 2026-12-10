@@ -1249,7 +1249,7 @@ h1 { letter-spacing: 0; }
   gap: 0.4rem;
   border: 1px solid transparent;
   border-radius: 0.4rem;
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+  color: var(--muted-foreground);
   cursor: pointer;
   font-size: 0.72rem;
   font-weight: 800;
@@ -8512,12 +8512,17 @@ body:has(.header-mobile-sheet) .site-header-bar > .site-header-brand {
 }
 
 .home-catalog-preview {
+  --home-accent-on-dark: #c9b8ff;
   min-width: 0;
   padding: clamp(1rem, 2.3vw, 1.65rem);
   border: 1px solid var(--home-line);
   border-radius: 1rem;
   background: color-mix(in oklab, var(--home-panel) 92%, transparent);
   box-shadow: 0 1.1rem 2.4rem color-mix(in oklab, var(--home-shadow-color) 45%, transparent);
+}
+
+.home-catalog-preview .home-section-kicker {
+  color: var(--home-accent-on-dark);
 }
 
 .home-catalog-preview-heading {
@@ -10271,5 +10276,36 @@ html.dark .pokedex-redesign .pokedex-redesign-main {
   .glass-control:hover,
   .glass-card:hover {
     transform: none;
+  }
+}
+
+.navigation-link-pending {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 9999px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.navigation-link-pending[data-pending='true'] {
+  opacity: 1;
+  animation: navigation-link-pending-spin 700ms linear 120ms infinite;
+}
+
+@keyframes navigation-link-pending-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navigation-link-pending[data-pending='true'] {
+    animation: none;
+    border-color: currentColor;
   }
 }

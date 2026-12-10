@@ -70,6 +70,7 @@ with required_tables(schema_name, table_name) as (
     ('public', 'friendships'),
     ('public', 'friend_collection_snapshots'),
     ('public', 'friend_deck_snapshots'),
+    ('public', 'tcg_price_history_refresh_targets'),
     ('analytics', 'daily_metrics')
 ),
 required_indexes(index_name) as (
@@ -84,7 +85,11 @@ required_indexes(index_name) as (
     ('idx_price_history_card_id'),
     ('quiz_attempts_status_started_at_idx'),
     ('tcg_price_history_recorded_at_idx'),
+    ('tcg_price_history_refresh_targets_due_idx'),
+    ('tcg_price_history_refresh_targets_seen_idx'),
     ('tcg_price_alerts_user_id_idx'),
+    ('tcg_sealed_transactions_user_exchange_gives_idx'),
+    ('tcg_sealed_allocations_exchange_give_idx'),
     ('user_push_subscriptions_user_endpoint_unique'),
     ('friend_directory_handle_unique'),
     ('friendships_pair_unique'),
@@ -94,7 +99,35 @@ required_indexes(index_name) as (
 required_constraints(constraint_schema, table_name, constraint_name) as (
   values
     ('public', 'quiz_scores', 'quiz_scores_mode_allowed'),
-    ('public', 'quiz_scores', 'quiz_scores_challenge_allowed')
+    ('public', 'quiz_scores', 'quiz_scores_challenge_allowed'),
+    ('public', 'tcg_sealed_transactions', 'tcg_sealed_transactions_exchange_gives_shape_check'),
+    ('public', 'tcg_sealed_allocations', 'tcg_sealed_allocations_exchange_give_index_check'),
+    ('public', 'tcg_price_history_refresh_targets', 'tcg_price_history_refresh_targets_pkey'),
+    ('public', 'tcg_price_history_refresh_targets', 'tcg_price_history_refresh_targets_card_id_check'),
+    ('public', 'tcg_price_history_refresh_targets', 'tcg_price_history_refresh_targets_card_language_check')
+),
+required_schema_columns(schema_name, table_name, column_name, data_type, is_nullable) as (
+  values
+    ('public', 'friend_collection_snapshots', 'collection_state', 'jsonb', 'NO'),
+    ('public', 'tcg_sealed_transactions', 'exchange_gives', 'jsonb', 'YES'),
+    ('public', 'tcg_sealed_allocations', 'exchange_give_index', 'smallint', 'YES'),
+    ('public', 'tcg_price_history_refresh_targets', 'card_id', 'text', 'NO'),
+    ('public', 'tcg_price_history_refresh_targets', 'card_language', 'text', 'NO'),
+    ('public', 'tcg_price_history_refresh_targets', 'last_seen_at', 'timestamp with time zone', 'NO'),
+    ('public', 'tcg_price_history_refresh_targets', 'last_checked_at', 'timestamp with time zone', 'YES')
+),
+required_schema_defaults(schema_name, table_name, column_name, default_expression) as (
+  values
+    ('public', 'friend_collection_snapshots', 'collection_state', '''{}''::jsonb'),
+    ('public', 'tcg_price_history_refresh_targets', 'last_seen_at', 'now()')
+),
+required_validated_constraints(schema_name, table_name, constraint_name, constraint_type) as (
+  values
+    ('public', 'tcg_sealed_transactions', 'tcg_sealed_transactions_exchange_gives_shape_check', 'c'),
+    ('public', 'tcg_sealed_allocations', 'tcg_sealed_allocations_exchange_give_index_check', 'c'),
+    ('public', 'tcg_price_history_refresh_targets', 'tcg_price_history_refresh_targets_pkey', 'p'),
+    ('public', 'tcg_price_history_refresh_targets', 'tcg_price_history_refresh_targets_card_id_check', 'c'),
+    ('public', 'tcg_price_history_refresh_targets', 'tcg_price_history_refresh_targets_card_language_check', 'c')
 ),
 required_cascade_fks(constraint_schema, table_name, constraint_name) as (
   values
@@ -136,6 +169,38 @@ select concat(
        and c.table_name = r.table_name
        and c.constraint_name = r.constraint_name
    )) = (select count(*) from required_constraints),
+  '|',
+  (select count(*) from required_schema_columns r
+   where exists (
+     select 1 from information_schema.columns c
+     where c.table_schema = r.schema_name
+       and c.table_name = r.table_name
+       and c.column_name = r.column_name
+       and c.data_type = r.data_type
+       and c.is_nullable = r.is_nullable
+   )) = (select count(*) from required_schema_columns),
+  '|',
+  (select count(*) from required_schema_defaults r
+   where exists (
+     select 1 from information_schema.columns c
+     where c.table_schema = r.schema_name
+       and c.table_name = r.table_name
+       and c.column_name = r.column_name
+       and trim(c.column_default) = r.default_expression
+   )) = (select count(*) from required_schema_defaults),
+  '|',
+  (select count(*) from required_validated_constraints r
+   where exists (
+     select 1
+     from pg_constraint c
+     join pg_class t on t.oid = c.conrelid
+     join pg_namespace n on n.oid = t.relnamespace
+     where n.nspname = r.schema_name
+       and t.relname = r.table_name
+       and c.conname = r.constraint_name
+       and c.contype = r.constraint_type
+       and c.convalidated
+   )) = (select count(*) from required_validated_constraints),
   '|',
   (select count(*) from required_cascade_fks r
    where exists (
@@ -185,11 +250,11 @@ select concat(
 SQL
 )"
 
-IFS='|' read -r tables indexes constraints cascades foreign_keys triggers functions views extension sequence <<< "$object_check"
-printf 'Vérification des objets Neon: tables=%s index=%s contraintes=%s cascades=%s FK=%s triggers=%s fonctions=%s vues=%s pgcrypto=%s séquence=%s\n' \
-  "$tables" "$indexes" "$constraints" "$cascades" "$foreign_keys" "$triggers" "$functions" "$views" "$extension" "$sequence"
+IFS='|' read -r tables indexes constraints columns defaults migration_constraints cascades foreign_keys triggers functions views extension sequence <<< "$object_check"
+printf 'Vérification des objets Neon: tables=%s index=%s contraintes=%s colonnes=%s defaults=%s contraintes_migrations=%s cascades=%s FK=%s triggers=%s fonctions=%s vues=%s pgcrypto=%s séquence=%s\n' \
+  "$tables" "$indexes" "$constraints" "$columns" "$defaults" "$migration_constraints" "$cascades" "$foreign_keys" "$triggers" "$functions" "$views" "$extension" "$sequence"
 
-for result in "$tables" "$indexes" "$constraints" "$cascades" "$foreign_keys" "$triggers" "$functions" "$views" "$extension" "$sequence"; do
+for result in "$tables" "$indexes" "$constraints" "$columns" "$defaults" "$migration_constraints" "$cascades" "$foreign_keys" "$triggers" "$functions" "$views" "$extension" "$sequence"; do
   [[ "$result" == "t" ]] || failed=1
 done
 

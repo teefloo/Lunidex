@@ -3,10 +3,14 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 from collections.abc import Mapping
+from datetime import datetime, timedelta, timezone
 
+from ovh_audit_snapshots import build_snapshot, sanitize_diagnostic_metrics, validate_snapshot
 from ovh_audit_schedule import resolve_audit_slot
 
 
@@ -106,6 +110,9 @@ REQUIRED_NUMERIC = (
     "cgroup_kernel_bytes",
     "node_cpu_pct",
 )
+MAX_REPORT_BYTES = 64 * 1024
+_RUN_ID_PATTERN = re.compile(r"[0-9]{1,20}")
+_UTC_TIMESTAMP_PATTERN = re.compile(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 
 def _numeric(values: Mapping[str, str], key: str, *, integer: bool = False) -> int | float | None:
@@ -133,6 +140,148 @@ def cgroup_without_inactive_file(values: Mapping[str, str]) -> int | None:
 def show_cgroup_without_inactive_file(values: Mapping[str, str]) -> str:
     value = cgroup_without_inactive_file(values)
     return str(value) if value is not None else "unavailable"
+
+
+def _safe_cgroup_path(value: str) -> bool:
+    if not value.startswith("/") or value == "/":
+        return False
+    components = value.strip("/").split("/")
+    return all(
+        component not in {"", ".", ".."}
+        and re.fullmatch(r"[A-Za-z0-9_.:@+-]{1,128}", component)
+        for component in components
+    )
+
+
+def _valid_identity(values: Mapping[str, str], prefix: str = "") -> tuple[str, str, str] | None:
+    container_id = values.get(f"{prefix}container_id", "").strip().lower()
+    cgroup_path = values.get(f"{prefix}cgroup_identity_path", "").strip()
+    cgroup_inode = values.get(f"{prefix}cgroup_identity_inode", "").strip()
+    if (
+        not re.fullmatch(r"[a-f0-9]{64}", container_id)
+        or not _safe_cgroup_path(cgroup_path)
+        or not re.search(rf"(?:^|/)(?:docker-)?{container_id}(?:\.scope)?(?:/|$)", cgroup_path)
+        or not re.fullmatch(r"[1-9][0-9]*", cgroup_inode)
+    ):
+        return None
+    return container_id, cgroup_path, cgroup_inode
+
+
+def _diagnostic_metrics(values: Mapping[str, str]) -> dict[str, str]:
+    raw = values.get("diagnostic_metrics", "").strip()
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+    return sanitize_diagnostic_metrics(parsed)
+
+
+def _comparison_snapshots(values: Mapping[str, str]) -> dict[str, dict[str, object] | None]:
+    raw = values.get("comparison_snapshots", "").strip()
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {"t0": None, "t24": None}
+    if not isinstance(parsed, dict) or set(parsed) != {"t0", "t24"}:
+        return {"t0": None, "t24": None}
+    return {
+        key: validate_snapshot(snapshot) if snapshot is not None else None
+        for key, snapshot in parsed.items()
+    }
+
+
+def _snapshot_identity(snapshot: Mapping[str, object] | None) -> tuple[str, str, str] | None:
+    if snapshot is None:
+        return None
+    identity_values = {
+        "container_id": snapshot.get("container_id", ""),
+        "cgroup_identity_path": snapshot.get("cgroup_identity_path", ""),
+        "cgroup_identity_inode": snapshot.get("cgroup_identity_inode", ""),
+    }
+    if not all(isinstance(value, str) for value in identity_values.values()):
+        return None
+    return _valid_identity(identity_values)
+
+
+def _snapshot_counter(snapshot: Mapping[str, object] | None, key: str) -> int | None:
+    if snapshot is None:
+        return None
+    metrics = snapshot.get("metrics")
+    if not isinstance(metrics, dict):
+        return None
+    value = metrics.get(key)
+    if not isinstance(value, str) or len(value) > 20 or not re.fullmatch(r"[0-9]+", value):
+        return None
+    return int(value)
+
+
+def _snapshot_metric(snapshot: Mapping[str, object] | None, key: str) -> int | None:
+    if snapshot is None:
+        return None
+    metrics = snapshot.get("metrics")
+    if not isinstance(metrics, dict):
+        return None
+    value = metrics.get(key)
+    if not isinstance(value, str) or len(value) > 20 or not re.fullmatch(r"[0-9]+", value):
+        return None
+    return int(value)
+
+
+def _identity_match(expected: tuple[str, str, str] | None, actual: tuple[str, str, str] | None, index: int) -> str:
+    if expected is None or actual is None:
+        return "unavailable"
+    return "yes" if expected[index] == actual[index] else "no"
+
+
+def _sample_status(values: Mapping[str, str], result_key: str) -> str:
+    if values.get("expected_heap_sample_requested", "false").strip().lower() != "true":
+        return "not requested"
+    result = values.get(result_key, "").strip().lower()
+    if result == "success":
+        return "validated"
+    if result == "skipped":
+        return "not captured"
+    if result in {"failure", "cancelled", "timed_out"}:
+        return "not valid"
+    return "unavailable"
+
+
+def _report_diagnostic_metrics(values: Mapping[str, str]) -> dict[str, str]:
+    """Return allowlisted measurements without publishing raw infrastructure identity."""
+    return {
+        key: value
+        for key, value in _diagnostic_metrics(values).items()
+        if key not in {"app_container_id", "app_cgroup_identity_path", "app_cgroup_identity_inode"}
+    }
+
+
+def _elapsed_hours(start: object, end: object) -> str:
+    if not isinstance(start, str) or not isinstance(end, str):
+        return "unavailable"
+    try:
+        first = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        second = datetime.fromisoformat(end.replace("Z", "+00:00"))
+    except ValueError:
+        return "unavailable"
+    return f"{(second - first).total_seconds() / 3600:.2f}"
+
+
+def _utc_timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str) or not _UTC_TIMESTAMP_PATTERN.fullmatch(value):
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _snapshot_run_id(snapshot: Mapping[str, object] | None) -> str | None:
+    if snapshot is None:
+        return None
+    run_id = snapshot.get("run_id")
+    return run_id if isinstance(run_id, str) and _RUN_ID_PATTERN.fullmatch(run_id) else None
 
 
 def _slot(values: Mapping[str, str]) -> tuple[str, str | None]:
@@ -174,6 +323,138 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
         else:
             overall_incomplete.append(f"inspection job result is {audit_result}")
 
+    comparison_phase = values.get("comparison_phase", "legacy").strip().lower()
+    is_t48 = comparison_phase == "t48"
+    current_identity = _valid_identity(values)
+    stored_snapshots = _comparison_snapshots(values)
+    snapshot_error = values.get("comparison_snapshot_error", "none").strip()
+    t0_snapshot = stored_snapshots["t0"]
+    t24_snapshot = stored_snapshots["t24"]
+    diagnostic_metrics = _diagnostic_metrics(values)
+    diagnostic_metrics.setdefault("app_container_id", values.get("container_id", "unavailable"))
+    diagnostic_metrics.setdefault(
+        "app_cgroup_identity_path", values.get("cgroup_identity_path", "unavailable")
+    )
+    diagnostic_metrics.setdefault(
+        "app_cgroup_identity_inode", values.get("cgroup_identity_inode", "unavailable")
+    )
+    for metric_key, value_key in {
+        "app_cgroup_memory_current_bytes": "cgroup_current_bytes",
+        "app_cgroup_memory_peak_bytes": "cgroup_peak_bytes",
+        "app_cgroup_memory_stat_anon_bytes": "cgroup_anon_bytes",
+        "app_cgroup_memory_stat_file_bytes": "cgroup_file_bytes",
+        "app_cgroup_memory_stat_inactive_file_bytes": "cgroup_inactive_file_bytes",
+        "app_cgroup_memory_event_max": "cgroup_event_max",
+        "app_cgroup_memory_event_oom": "cgroup_oom",
+        "app_cgroup_memory_event_oom_kill": "cgroup_oom_kill",
+        "app_cgroup_memory_event_oom_group_kill": "cgroup_oom_group_kill",
+        "app_host_runtime_1_vmrss_kib": "node_rss_kib",
+        "host_mem_available_bytes": "host_ram_available_bytes",
+    }.items():
+        if value_key in values:
+            diagnostic_metrics.setdefault(metric_key, values[value_key])
+    current_snapshot = build_snapshot(
+        run_id=values.get("current_run_id", "0") or "0",
+        phase=comparison_phase if comparison_phase in {"t0", "t24", "t48"} else "t0",
+        captured_at=values.get("audit_captured_at", ""),
+        diagnostic_metrics=diagnostic_metrics,
+    )
+    current_snapshot_identity = _snapshot_identity(current_snapshot)
+    if comparison_phase == "t0":
+        comparability = "BASELINE RECORDED" if current_identity else "INCOMPLETE"
+        if current_identity is None:
+            memory_incomplete.append("T0 container/cgroup identity is missing or invalid")
+    elif comparison_phase in {"t24", "t48"}:
+        prior_snapshots = (t0_snapshot,) if comparison_phase == "t24" else (t0_snapshot, t24_snapshot)
+        required_prior_phases = ("t0",) if comparison_phase == "t24" else ("t0", "t24")
+        prior_is_valid = all(
+            snapshot is not None and snapshot.get("phase") == expected_phase
+            for snapshot, expected_phase in zip(prior_snapshots, required_prior_phases)
+        )
+        prior_identities = [_snapshot_identity(snapshot) for snapshot in prior_snapshots]
+        if snapshot_error != "none" or not prior_is_valid or current_snapshot_identity is None:
+            comparability = "INCOMPLETE"
+            detail = snapshot_error if snapshot_error != "none" else "required prior sanitized snapshot is missing or invalid"
+            memory_incomplete.append(f"T+{comparison_phase[1:]} comparison is incomplete: {detail}")
+        elif any(identity is None for identity in prior_identities):
+            comparability = "INCOMPLETE"
+            memory_incomplete.append(f"T+{comparison_phase[1:]} comparison needs valid prior container/cgroup identity")
+        elif any(identity != current_snapshot_identity for identity in prior_identities):
+            comparability = "INVALIDATED"
+            memory_incomplete.append(
+                f"T+{comparison_phase[1:]} interval is invalidated because container/cgroup identity changed"
+            )
+        else:
+            comparability = "COMPARABLE"
+    elif comparison_phase == "legacy":
+        comparability = "NOT REQUESTED"
+    else:
+        comparability = "INCOMPLETE"
+        memory_incomplete.append("comparison phase is not recognized")
+
+    if comparison_phase in {"t24", "t48"}:
+        t0_capture = _utc_timestamp(t0_snapshot.get("captured_at") if t0_snapshot else None)
+        current_capture = _utc_timestamp(values.get("audit_captured_at"))
+        if t0_capture is None:
+            memory_incomplete.append("T0 capture timestamp is missing or invalid/non-UTC")
+        if current_capture is None:
+            current_phase = "T+24" if comparison_phase == "t24" else "T+48"
+            memory_incomplete.append(f"{current_phase} capture timestamp is missing or invalid/non-UTC")
+
+        expected_t0_run_id = values.get("baseline_t0_run_id", "").strip()
+        t0_run_id = _snapshot_run_id(t0_snapshot)
+        current_run_id = values.get("current_run_id", "").strip()
+        if not _RUN_ID_PATTERN.fullmatch(expected_t0_run_id):
+            memory_incomplete.append("T0 baseline run reference is missing or invalid")
+        elif t0_run_id != expected_t0_run_id:
+            memory_incomplete.append("T0 snapshot run ID does not match the requested baseline run")
+
+        t0_t24_ordered = (
+            t0_capture is not None
+            and current_capture is not None
+            and t0_capture < current_capture
+        )
+        if comparison_phase == "t24":
+            if not t0_t24_ordered:
+                memory_incomplete.append("T0/T+24 capture timestamps are out of order")
+            if (
+                not _RUN_ID_PATTERN.fullmatch(current_run_id)
+                or not _RUN_ID_PATTERN.fullmatch(expected_t0_run_id)
+                or current_run_id == expected_t0_run_id
+            ):
+                memory_incomplete.append("T0 and T+24 run IDs must be valid and distinct")
+        else:
+            t24_capture = _utc_timestamp(t24_snapshot.get("captured_at") if t24_snapshot else None)
+            if t24_capture is None:
+                memory_incomplete.append("T+24 capture timestamp is missing or invalid/non-UTC")
+            if (
+                t0_capture is not None
+                and t24_capture is not None
+                and current_capture is not None
+                and not (t0_capture < t24_capture < current_capture)
+            ):
+                memory_incomplete.append("T0/T+24/T+48 capture timestamps are out of order")
+            elif t0_capture is not None and current_capture is not None:
+                if current_capture - t0_capture < timedelta(hours=48):
+                    memory_incomplete.append("T+48 capture is less than 48 hours after T0")
+
+            expected_t24_run_id = values.get("baseline_t24_run_id", "").strip()
+            t24_run_id = _snapshot_run_id(t24_snapshot)
+            if not _RUN_ID_PATTERN.fullmatch(expected_t24_run_id):
+                memory_incomplete.append("T+24 baseline run reference is missing or invalid")
+            elif t24_run_id != expected_t24_run_id:
+                memory_incomplete.append("T+24 snapshot run ID does not match the requested baseline run")
+            if (
+                not _RUN_ID_PATTERN.fullmatch(current_run_id)
+                or t0_run_id is None
+                or t24_run_id is None
+                or len({t0_run_id, t24_run_id, current_run_id}) != 3
+            ):
+                memory_incomplete.append("T0, T+24, and current run IDs must be valid and distinct")
+
+        if memory_incomplete and comparability == "COMPARABLE":
+            comparability = "INCOMPLETE"
+
     for key in REQUIRED_NUMERIC:
         if _numeric(values, key, integer=key not in {"docker_cpu_pct", "node_cpu_pct"}) is None:
             memory_incomplete.append(f"{key} is missing or unavailable")
@@ -183,8 +464,10 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
     started_at = values.get("container_started_at", "")
     if not started_at:
         memory_incomplete.append("container start time is missing")
-    elif started_at != REFERENCE["container_started_at"]:
-        memory_reasons.append("container start time differs from the T+1 reference")
+    elif comparison_phase == "legacy" and started_at != REFERENCE["container_started_at"]:
+        memory_incomplete.append(
+            "container start time differs from the T+1 reference; memory measurements are not comparable"
+        )
 
     if _missing(values, "container_status"):
         memory_incomplete.append("container status is missing")
@@ -230,26 +513,40 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
     elif values.get("auth_session_status") != "200":
         auth_reasons.append(f"Neon Auth session endpoint returned HTTP {values.get('auth_session_status')}")
 
-    is_final = slot == "2026-11-23-13-06-utc"
     rss = _numeric(values, "node_rss_kib", integer=True)
     cgroup_anon = _numeric(values, "cgroup_anon_bytes", integer=True)
-    if is_final:
-        # A 25% ceiling flags sustained process/anonymous-memory growth even without OOMs.
-        if rss is not None and rss > int(REFERENCE["node_rss_kib"] * 1.25):
-            memory_reasons.append("T+48 Node RSS exceeds 125% of the T+1 reference")
-        if cgroup_anon is not None and cgroup_anon > int(REFERENCE["cgroup_anon_bytes"] * 1.25):
-            memory_reasons.append("T+48 cgroup anonymous memory exceeds 125% of the T+1 reference")
+    if comparison_phase == "t48" and comparability == "COMPARABLE":
+        baseline_specs = {
+            "node_rss_kib": "app_host_runtime_1_vmrss_kib",
+            "cgroup_anon_bytes": "app_cgroup_memory_stat_anon_bytes",
+            "cgroup_current_bytes": "app_cgroup_memory_current_bytes",
+            "cgroup_inactive_file_bytes": "app_cgroup_memory_stat_inactive_file_bytes",
+        }
+        baseline = {key: _snapshot_metric(t0_snapshot, metric_key) for key, metric_key in baseline_specs.items()}
+        for key, metric_key in baseline_specs.items():
+            if baseline[key] is None:
+                memory_incomplete.append(f"T0 snapshot lacks required baseline metric {metric_key}")
+        if baseline["node_rss_kib"] is not None and rss is not None:
+            if rss > baseline["node_rss_kib"] * 5 // 4:
+                memory_reasons.append("T+48 Node RSS is above 125% of the T0 baseline")
+        if baseline["cgroup_anon_bytes"] is not None and cgroup_anon is not None:
+            if cgroup_anon > baseline["cgroup_anon_bytes"] * 5 // 4:
+                memory_reasons.append("T+48 cgroup anonymous memory is above 125% of the T0 baseline")
+        baseline_remainder = None
+        if baseline["cgroup_current_bytes"] is not None and baseline["cgroup_inactive_file_bytes"] is not None:
+            if baseline["cgroup_current_bytes"] >= baseline["cgroup_inactive_file_bytes"]:
+                baseline_remainder = baseline["cgroup_current_bytes"] - baseline["cgroup_inactive_file_bytes"]
+        if baseline_remainder is None:
+            memory_incomplete.append("T0 snapshot cgroup current and inactive_file are missing or inconsistent")
         cgroup_excluding_inactive_file = cgroup_without_inactive_file(values)
         if cgroup_excluding_inactive_file is None:
             memory_incomplete.append(
                 "T+48 cgroup current and inactive_file are missing or inconsistent; "
                 "the cgroup remainder cannot be compared"
             )
-        elif cgroup_excluding_inactive_file > int(
-            (REFERENCE["cgroup_current_bytes"] - REFERENCE["cgroup_inactive_file_bytes"]) * 1.25
-        ):
+        elif baseline_remainder is not None and cgroup_excluding_inactive_file > baseline_remainder * 5 // 4:
             memory_reasons.append(
-                "T+48 cgroup outside inactive_file exceeds 125% of the T+1 reference; "
+                "T+48 cgroup outside inactive_file is above 125% of the T0 baseline; "
                 "this cgroup remainder is not a heap measurement"
             )
 
@@ -282,6 +579,107 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
     def show(key: str) -> str:
         return values.get(key, "unavailable") or "unavailable"
 
+    t0_identity = current_identity if comparison_phase == "t0" else _snapshot_identity(t0_snapshot)
+    if comparison_phase == "t0":
+        baseline_label = "T0 capture"
+        phase_baseline_snapshot = current_snapshot
+    elif comparison_phase in {"t24", "t48"}:
+        baseline_label = "T0 snapshot"
+        phase_baseline_snapshot = t0_snapshot
+    else:
+        baseline_label = "T+1 reference"
+        phase_baseline_snapshot = None
+    if phase_baseline_snapshot is not None:
+        baseline_values = {
+            "node_rss_kib": _snapshot_metric(phase_baseline_snapshot, "app_host_runtime_1_vmrss_kib"),
+            "cgroup_current_bytes": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_current_bytes"),
+            "cgroup_peak_bytes": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_peak_bytes"),
+            "cgroup_anon_bytes": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_stat_anon_bytes"),
+            "cgroup_file_bytes": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_stat_file_bytes"),
+            "cgroup_inactive_file_bytes": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_stat_inactive_file_bytes"),
+            "cgroup_slab_bytes": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_stat_slab_bytes"),
+            "cgroup_kernel_bytes": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_stat_kernel_bytes"),
+            "cgroup_event_max": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_event_max"),
+            "cgroup_oom": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_event_oom"),
+            "cgroup_oom_kill": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_event_oom_kill"),
+            "cgroup_oom_group_kill": _snapshot_metric(phase_baseline_snapshot, "app_cgroup_memory_event_oom_group_kill"),
+            "host_ram_available_bytes": _snapshot_metric(phase_baseline_snapshot, "host_mem_available_bytes"),
+            "root_fs_free_bytes": _snapshot_metric(phase_baseline_snapshot, "root_fs_free_bytes"),
+        }
+    elif comparison_phase == "legacy":
+        baseline_values = {
+            "restart_count": REFERENCE["restart_count"],
+            "container_started_at": REFERENCE["container_started_at"],
+            "container_status": REFERENCE["container_status"],
+            "container_health": REFERENCE["container_health"],
+            "container_oom_killed": str(REFERENCE["container_oom_killed"]).lower(),
+            "log_capture_available": "true",
+            "v8_heap_oom": str(REFERENCE["v8_heap_oom"]).lower(),
+            "node_fatal": str(REFERENCE["node_fatal"]).lower(),
+            "docker_cpu_pct": REFERENCE["docker_cpu_pct"],
+            "node_cpu_pct": REFERENCE["node_cpu_pct"],
+            "host_ram_available_bytes": None,
+            "root_fs_free_bytes": REFERENCE["root_fs_free_bytes"],
+            "node_rss_kib": REFERENCE["node_rss_kib"],
+            "cgroup_current_bytes": REFERENCE["cgroup_current_bytes"],
+            "cgroup_peak_bytes": REFERENCE["cgroup_peak_bytes"],
+            "cgroup_anon_bytes": REFERENCE["cgroup_anon_bytes"],
+            "cgroup_file_bytes": REFERENCE["cgroup_file_bytes"],
+            "cgroup_inactive_file_bytes": REFERENCE["cgroup_inactive_file_bytes"],
+            "cgroup_slab_bytes": REFERENCE["cgroup_slab_bytes"],
+            "cgroup_kernel_bytes": REFERENCE["cgroup_kernel_bytes"],
+            "cgroup_event_max": REFERENCE["cgroup_event_max"],
+            "cgroup_oom": REFERENCE["cgroup_oom"],
+            "cgroup_oom_kill": REFERENCE["cgroup_oom_kill"],
+            "cgroup_oom_group_kill": REFERENCE["cgroup_oom_group_kill"],
+        }
+    else:
+        baseline_values = {
+            key: None
+            for key in (
+                "restart_count",
+                "container_started_at",
+                "container_status",
+                "container_health",
+                "container_oom_killed",
+                "log_capture_available",
+                "v8_heap_oom",
+                "node_fatal",
+                "docker_cpu_pct",
+                "node_cpu_pct",
+                "host_ram_available_bytes",
+                "root_fs_free_bytes",
+                "node_rss_kib",
+                "cgroup_current_bytes",
+                "cgroup_peak_bytes",
+                "cgroup_anon_bytes",
+                "cgroup_file_bytes",
+                "cgroup_inactive_file_bytes",
+                "cgroup_slab_bytes",
+                "cgroup_kernel_bytes",
+                "cgroup_event_max",
+                "cgroup_oom",
+                "cgroup_oom_kill",
+                "cgroup_oom_group_kill",
+            )
+        }
+
+    def show_baseline(key: str) -> str:
+        value = baseline_values.get(key)
+        return str(value) if value is not None else "unavailable"
+
+    phase_snapshots: dict[str, Mapping[str, object] | None] = {
+        "t0": t0_snapshot,
+        "t24": t24_snapshot,
+        "t48": None,
+    }
+    if comparison_phase == "t0":
+        phase_snapshots["t0"] = current_snapshot
+    elif comparison_phase == "t24":
+        phase_snapshots["t24"] = current_snapshot
+    elif comparison_phase == "t48":
+        phase_snapshots["t48"] = current_snapshot
+
     lines = [
         f"## OVH stability audit: {slot}",
         "",
@@ -289,28 +687,29 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
         f"**OVH memory verdict: {memory_verdict}**",
         f"**Neon Auth verdict: {auth_verdict}**",
         f"**Public HTTPS verdict: {https_verdict}**",
-        f"Audit job: `{audit_result}`. Reference: T+1 run [{REFERENCE_RUN_ID}](https://github.com/teefloo/Lunidex/actions/runs/{REFERENCE_RUN_ID}) captured {REFERENCE_CAPTURED_AT}.",
+        f"Audit job: `{audit_result}`. Current run: `{values.get('current_run_id', 'unavailable') or 'unavailable'}`. Memory baseline: `{baseline_label}`.",
         f"Audit UTC date: `{values.get('audit_utc_date', 'unavailable') or 'unavailable'}`.",
         f"Memory capture UTC: `{values.get('audit_captured_at', 'unavailable') or 'unavailable'}`.",
+        f"T0/T+24/T+48 identity comparison: **{comparability}** (phase `{comparison_phase}`).",
         "",
-        "| Metric | T+1 reference | Current audit |",
+        f"| Metric | {baseline_label} | Current audit |",
         "|---|---:|---:|",
-        f"| Restart count | {REFERENCE['restart_count']} | {show('restart_count')} |",
-        f"| Container start | `{REFERENCE['container_started_at']}` | `{show('container_started_at')}` |",
-        f"| Docker status / health | running / healthy | {show('container_status')} / {show('container_health')} |",
-        f"| Container OOM-killed | false | {show('container_oom_killed')} |",
-        f"| Recent log capture | true | {show('log_capture_available')} |",
-        f"| V8 / Node fatal signature | false / false | {show('v8_heap_oom')} / {show('node_fatal')} |",
-        f"| Cgroup current / peak | {REFERENCE['cgroup_current_bytes']} / {REFERENCE['cgroup_peak_bytes']} B | {show('cgroup_current_bytes')} / {show('cgroup_peak_bytes')} B |",
-        f"| Cgroup hors inactive_file (pas le heap) | {REFERENCE['cgroup_current_bytes'] - REFERENCE['cgroup_inactive_file_bytes']} B | {show_cgroup_without_inactive_file(values)} B |",
-        f"| Cgroup anon (not V8 heap) | {REFERENCE['cgroup_anon_bytes']} B | {show('cgroup_anon_bytes')} B |",
-        f"| Cgroup file / inactive_file cache | {REFERENCE['cgroup_file_bytes']} / {REFERENCE['cgroup_inactive_file_bytes']} B | {show('cgroup_file_bytes')} / {show('cgroup_inactive_file_bytes')} B |",
-        f"| Cgroup kernel / slab | {REFERENCE['cgroup_kernel_bytes']} / {REFERENCE['cgroup_slab_bytes']} B | {show('cgroup_kernel_bytes')} / {show('cgroup_slab_bytes')} B |",
-        f"| Cgroup memory.events max / oom / oom-kill / group-kill | {REFERENCE['cgroup_event_max']} / 0 / 0 / 0 | {show('cgroup_event_max')} / {show('cgroup_oom')} / {show('cgroup_oom_kill')} / {show('cgroup_oom_group_kill')} |",
-        f"| Node RSS | {REFERENCE['node_rss_kib']} KiB | {show('node_rss_kib')} KiB |",
-        f"| CPU (Docker / Node) | {REFERENCE['docker_cpu_pct']}% / {REFERENCE['node_cpu_pct']}% | {show('docker_cpu_pct')}% / {show('node_cpu_pct')}% |",
-        f"| Host RAM available | ~2.6 GiB | {show('host_ram_available_bytes')} B |",
-        f"| Root filesystem free | {REFERENCE['root_fs_free_bytes']} B | {show('root_fs_free_bytes')} B |",
+        f"| Restart count | {show_baseline('restart_count')} | {show('restart_count')} |",
+        f"| Container start | `{show_baseline('container_started_at')}` | `{show('container_started_at')}` |",
+        f"| Docker status / health | {show_baseline('container_status')} / {show_baseline('container_health')} | {show('container_status')} / {show('container_health')} |",
+        f"| Container OOM-killed | {show_baseline('container_oom_killed')} | {show('container_oom_killed')} |",
+        f"| Recent log capture | {show_baseline('log_capture_available')} | {show('log_capture_available')} |",
+        f"| V8 / Node fatal signature | {show_baseline('v8_heap_oom')} / {show_baseline('node_fatal')} | {show('v8_heap_oom')} / {show('node_fatal')} |",
+        f"| Cgroup current / peak | {show_baseline('cgroup_current_bytes')} / {show_baseline('cgroup_peak_bytes')} B | {show('cgroup_current_bytes')} / {show('cgroup_peak_bytes')} B |",
+        f"| Cgroup hors inactive_file (pas le heap) | {(baseline_values['cgroup_current_bytes'] - baseline_values['cgroup_inactive_file_bytes']) if baseline_values['cgroup_current_bytes'] is not None and baseline_values['cgroup_inactive_file_bytes'] is not None and baseline_values['cgroup_current_bytes'] >= baseline_values['cgroup_inactive_file_bytes'] else 'unavailable'} B | {show_cgroup_without_inactive_file(values)} B |",
+        f"| Cgroup anon (not V8 heap) | {show_baseline('cgroup_anon_bytes')} B | {show('cgroup_anon_bytes')} B |",
+        f"| Cgroup file / inactive_file cache | {show_baseline('cgroup_file_bytes')} / {show_baseline('cgroup_inactive_file_bytes')} B | {show('cgroup_file_bytes')} / {show('cgroup_inactive_file_bytes')} B |",
+        f"| Cgroup kernel / slab | {show_baseline('cgroup_kernel_bytes')} / {show_baseline('cgroup_slab_bytes')} B | {show('cgroup_kernel_bytes')} / {show('cgroup_slab_bytes')} B |",
+        f"| Cgroup memory.events max / oom / oom-kill / group-kill | {show_baseline('cgroup_event_max')} / {show_baseline('cgroup_oom')} / {show_baseline('cgroup_oom_kill')} / {show_baseline('cgroup_oom_group_kill')} | {show('cgroup_event_max')} / {show('cgroup_oom')} / {show('cgroup_oom_kill')} / {show('cgroup_oom_group_kill')} |",
+        f"| Node RSS | {show_baseline('node_rss_kib')} KiB | {show('node_rss_kib')} KiB |",
+        f"| CPU (Docker / Node) | {show_baseline('docker_cpu_pct')}% / {show_baseline('node_cpu_pct')}% | {show('docker_cpu_pct')}% / {show('node_cpu_pct')}% |",
+        f"| Host RAM available | {show_baseline('host_ram_available_bytes')} B | {show('host_ram_available_bytes')} B |",
+        f"| Root filesystem free | {show_baseline('root_fs_free_bytes')} B | {show('root_fs_free_bytes')} B |",
         "| HTTPS: health, home, TCG, manifest, service worker | 200, 200, 200, 200, 200 | "
         f"{show('healthz_status')}, {show('home_status')}, {show('tcg_status')}, {show('manifest_status')}, {show('service_worker_status')} |",
         f"| HTTPS: auth session / unauthenticated profile / TLS verification | 200 / 401 / 0 | {show('auth_session_status')} / {show('profile_status')} / {show('tls_verify_result')} |",
@@ -318,26 +717,131 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
     ]
     lines.extend(
         [
-            "### Memory trend snapshots",
+            "### Container and cgroup identity",
             "",
-            "| Capture UTC | Sample | Run | Node RSS (KiB) | cgroup current (B) | anon (B) | file (B) | inactive_file (B) | cgroup hors inactive_file (pas le heap) (B) |",
-            "|---|---|---|---:|---:|---:|---:|---:|---:|",
+            "| Identity | T0 snapshot | Current capture |",
+            "|---|---|---|",
+            f"| Container identity matches T0 | `{'yes' if t0_identity is not None else 'unavailable'}` | `{_identity_match(t0_identity, current_identity, 0)}` |",
+            f"| Cgroup path identity matches T0 | `{'yes' if t0_identity is not None else 'unavailable'}` | `{_identity_match(t0_identity, current_identity, 1)}` |",
+            f"| Cgroup inode matches T0 | `{'yes' if t0_identity is not None else 'unavailable'}` | `{_identity_match(t0_identity, current_identity, 2)}` |",
+            "",
+            "Identity values are compared internally and omitted from this report. Only allowlisted metrics and match results are included.",
+            "",
         ]
     )
-    for sample in MEMORY_HISTORY:
-        lines.append(
-            f"| {sample['captured_at']} | {sample['label']} | "
-            f"[{sample['run_id']}](https://github.com/teefloo/Lunidex/actions/runs/{sample['run_id']}) | "
-            f"{sample['node_rss_kib']} | {sample['cgroup_current_bytes']} | {sample['cgroup_anon_bytes']} | "
-            f"{sample['cgroup_file_bytes']} | {sample['cgroup_inactive_file_bytes']} | "
-            f"{sample['cgroup_current_bytes'] - sample['cgroup_inactive_file_bytes']} |"
+    if comparison_phase in {"t0", "t24", "t48"}:
+        t0_capture = t0_snapshot.get("captured_at") if t0_snapshot else (
+            current_snapshot.get("captured_at") if comparison_phase == "t0" and current_snapshot else None
         )
-    lines.append(
-        f"| {values.get('audit_captured_at', 'unavailable') or 'unavailable'} | Current audit | current | "
-        f"{show('node_rss_kib')} | {show('cgroup_current_bytes')} | {show('cgroup_anon_bytes')} | "
-        f"{show('cgroup_file_bytes')} | {show('cgroup_inactive_file_bytes')} | "
-        f"{show_cgroup_without_inactive_file(values)} |"
-    )
+        t24_capture = t24_snapshot.get("captured_at") if t24_snapshot else (
+            current_snapshot.get("captured_at") if comparison_phase == "t24" and current_snapshot else None
+        )
+        t48_capture = current_snapshot.get("captured_at") if comparison_phase == "t48" and current_snapshot else None
+        lines.extend(
+            [
+                "### T0 / T+24 / T+48 memory snapshots",
+                "",
+                f"Elapsed T+24 from T0: `{_elapsed_hours(t0_capture, t24_capture)}` hours; elapsed T+48 from T0: `{_elapsed_hours(t0_capture, t48_capture)}` hours.",
+                "Values are point-in-time captures. Use them as a trend only when identity comparison is `COMPARABLE`; an invalidated interval has no valid trend.",
+                "",
+                "| Metric | T0 | T+24 | T+48 |",
+                "|---|---:|---:|---:|",
+            ]
+        )
+        metric_keys = sorted(
+            {
+                key
+                for snapshot in phase_snapshots.values()
+                if snapshot is not None and isinstance(snapshot.get("metrics"), dict)
+                for key in snapshot["metrics"]
+            }
+        )
+        for key in metric_keys:
+            values_for_phase = []
+            for phase_key in ("t0", "t24", "t48"):
+                snapshot = phase_snapshots[phase_key]
+                metrics = snapshot.get("metrics", {}) if snapshot else {}
+                value = metrics.get(key, "unavailable") if isinstance(metrics, dict) else "unavailable"
+                values_for_phase.append(f"`{value}`")
+            lines.append(f"| `{key}` | {values_for_phase[0]} | {values_for_phase[1]} | {values_for_phase[2]} |")
+        lines.append("")
+        if comparison_phase in {"t24", "t48"}:
+            interval_candidates = (
+                [("T0 → T+24", phase_snapshots["t0"], phase_snapshots["t24"])]
+                if comparison_phase == "t24"
+                else [
+                    ("T0 → T+24", phase_snapshots["t0"], phase_snapshots["t24"]),
+                    ("T+24 → T+48", phase_snapshots["t24"], phase_snapshots["t48"]),
+                ]
+            )
+            intervals = [
+                (label, before, after)
+                for label, before, after in interval_candidates
+                if _snapshot_identity(before) is not None
+                and _snapshot_identity(before) == _snapshot_identity(after)
+            ]
+            event_metrics = (
+                ("memory.events:max", "app_cgroup_memory_event_max"),
+                ("memory.events:oom", "app_cgroup_memory_event_oom"),
+                ("memory.events:oom_kill", "app_cgroup_memory_event_oom_kill"),
+                ("memory.events.local:max", "app_cgroup_memory_event_local_max"),
+                ("memory.events.local:oom", "app_cgroup_memory_event_local_oom"),
+                ("memory.events.local:oom_kill", "app_cgroup_memory_event_local_oom_kill"),
+            )
+            if intervals:
+                lines.extend(
+                    [
+                        "### memory.events counter deltas",
+                        "",
+                        "Deltas are shown only for each interval whose snapshots have the same valid container and cgroup identity. Intervals with missing or changed identity are omitted; `unavailable` means a counter was absent or not numeric.",
+                        "",
+                        "| Counter | Interval | From → to | Delta |",
+                        "|---|---|---:|---:|",
+                    ]
+                )
+                for interval, before, after in intervals:
+                    for label, key in event_metrics:
+                        first = _snapshot_counter(before, key)
+                        second = _snapshot_counter(after, key)
+                        from_to = f"`{first} → {second}`" if first is not None and second is not None else "`unavailable`"
+                        delta = f"`{second - first:+d}`" if first is not None and second is not None else "`unavailable`"
+                        lines.append(f"| `{label}` | {interval} | {from_to} | {delta} |")
+                lines.append("")
+    diagnostic_metrics = _report_diagnostic_metrics(values)
+    if diagnostic_metrics:
+        lines.extend(
+            [
+                "### Extended OVH diagnostics",
+                "",
+                "| Metric | Value |",
+                "|---|---:|",
+            ]
+        )
+        for key, value in sorted(diagnostic_metrics.items()):
+            lines.append(f"| `{key}` | `{value}` |")
+        lines.append("")
+    if comparison_phase == "legacy":
+        lines.extend(
+            [
+                "### Memory trend snapshots",
+                "",
+                "| Capture UTC | Sample | Run ID | Node RSS (KiB) | cgroup current (B) | anon (B) | file (B) | inactive_file (B) | cgroup outside inactive_file (B) |",
+                "|---|---|---|---:|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for sample in MEMORY_HISTORY:
+            lines.append(
+                f"| {sample['captured_at']} | {sample['label']} | `{sample['run_id']}` | "
+                f"{sample['node_rss_kib']} | {sample['cgroup_current_bytes']} | {sample['cgroup_anon_bytes']} | "
+                f"{sample['cgroup_file_bytes']} | {sample['cgroup_inactive_file_bytes']} | "
+                f"{sample['cgroup_current_bytes'] - sample['cgroup_inactive_file_bytes']} |"
+            )
+        lines.append(
+            f"| {values.get('audit_captured_at', 'unavailable') or 'unavailable'} | Current audit | current | "
+            f"{show('node_rss_kib')} | {show('cgroup_current_bytes')} | {show('cgroup_anon_bytes')} | "
+            f"{show('cgroup_file_bytes')} | {show('cgroup_inactive_file_bytes')} | "
+            f"{show_cgroup_without_inactive_file(values)} |"
+        )
     lines.extend(
         [
             "",
@@ -345,8 +849,30 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
             "",
         ]
     )
+    heap_sample_status = _sample_status(values, "heap_sample_result")
+    memory_series_status = _sample_status(values, "memory_series_result")
+    lines.extend(
+        [
+            "### Supplementary heap samples",
+            "",
+            f"Heap summary sample: `{heap_sample_status}`.",
+            f"Memory series sample: `{memory_series_status}`.",
+            "These samples are supplementary. Missing or invalid samples do not replace or waive the required direct RSS, cgroup, health, event, Auth, or HTTPS checks.",
+            "",
+        ]
+    )
+    caddy_access_reason = _diagnostic_metrics(values).get("caddy_access_logs_reason", "")
     if values.get("caddy_access_logs_available", "").lower() != "true":
-        lines.extend(["**Observability note:** Caddy access logs are unavailable; this audit cannot calculate an HTTP 5xx rate.", ""])
+        if caddy_access_reason == "container_unavailable_or_unreadable":
+            caddy_log_status = "The bounded six-hour Caddy log read was unavailable"
+        else:
+            caddy_log_status = "No Caddy access events were found in the bounded six-hour log read"
+        lines.extend(
+            [
+                f"**Observability note:** {caddy_log_status}, so this audit cannot calculate an HTTP 5xx rate. The checked-in `Caddyfile` has no `log` directive and Compose only configures Docker stdout/stderr rotation; live production configuration was not inspected by this code-only audit.",
+                "",
+            ]
+        )
     if memory_incomplete:
         lines.append("**OVH memory incomplete:** " + "; ".join(memory_incomplete) + ".")
     if memory_reasons:
@@ -363,20 +889,45 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
         lines.append("**Overall incomplete:** " + "; ".join(overall_incomplete) + ".")
     if overall_reasons:
         lines.append("**Overall NO-GO reasons:** " + "; ".join(overall_reasons) + ".")
-    if is_final:
+    if is_t48:
         lines.extend(
             [
                 "",
-                "T+48 memory gate: OVH memory GO requires Node RSS, cgroup anonymous memory, and cgroup current outside inactive_file each to remain at or below 125% of their T+1 references, zero cgroup max/OOM events, and healthy Docker status. Missing or inconsistent cgroup/current cache metrics make memory INCOMPLETE. The cgroup remainder is not a heap measurement. Neon Auth and HTTPS are reported independently.",
+                "T+48 memory gate: OVH memory GO requires Node RSS, cgroup anonymous memory, and cgroup current outside inactive_file each to remain at or below 125% of that cycle's T0 snapshot, with matching container ID, cgroup path and inode; zero cgroup max/OOM events; and healthy Docker status. Missing or inconsistent T0/current memory metrics or changed identity make memory INCOMPLETE. The cgroup remainder is not a heap measurement. Neon Auth and HTTPS are reported independently.",
             ]
         )
     lines.append("")
-    return "\n".join(lines), exit_code
+    report = "\n".join(lines)
+    if len(report.encode("utf-8")) > MAX_REPORT_BYTES:
+        raise ValueError("sanitized OVH audit report exceeds the 64 KiB size limit")
+    return report, exit_code
 
 
 def normalize_environment(values: Mapping[str, str]) -> dict[str, str]:
-    """Normalize GitHub's uppercase step environment names for report keys."""
-    return {key.lower(): value for key, value in values.items()}
+    """Normalize GitHub step names and expose diagnostic JSON to the classifier."""
+    normalized = {key.lower(): value for key, value in values.items()}
+    diagnostic_metrics = _diagnostic_metrics(normalized)
+    metric_inputs = {
+        "app_cgroup_memory_current_bytes": "cgroup_current_bytes",
+        "app_cgroup_memory_peak_bytes": "cgroup_peak_bytes",
+        "app_cgroup_memory_stat_anon_bytes": "cgroup_anon_bytes",
+        "app_cgroup_memory_stat_file_bytes": "cgroup_file_bytes",
+        "app_cgroup_memory_stat_inactive_file_bytes": "cgroup_inactive_file_bytes",
+        "app_cgroup_memory_stat_slab_bytes": "cgroup_slab_bytes",
+        "app_cgroup_memory_stat_kernel_bytes": "cgroup_kernel_bytes",
+        "app_cgroup_memory_event_max": "cgroup_event_max",
+        "app_cgroup_memory_event_oom": "cgroup_oom",
+        "app_cgroup_memory_event_oom_kill": "cgroup_oom_kill",
+        "app_cgroup_memory_event_oom_group_kill": "cgroup_oom_group_kill",
+        "app_host_runtime_1_vmrss_kib": "node_rss_kib",
+        "app_host_runtime_1_cpu_pct": "node_cpu_pct",
+        "host_mem_available_bytes": "host_ram_available_bytes",
+        "root_fs_free_bytes": "root_fs_free_bytes",
+    }
+    for metric_key, report_key in metric_inputs.items():
+        if metric_key in diagnostic_metrics:
+            normalized[report_key] = diagnostic_metrics[metric_key]
+    return normalized
 
 
 def main() -> int:
@@ -387,6 +938,11 @@ def main() -> int:
             summary_file.write(report)
     else:
         print(report, end="")
+
+    artifact_path = os.environ.get("OVH_AUDIT_REPORT_PATH")
+    if artifact_path:
+        with open(artifact_path, "w", encoding="utf-8") as artifact_file:
+            artifact_file.write(report)
 
     verdict = {0: "GO", 1: "NO-GO", 2: "INCOMPLETE"}[exit_code]
     output_path = os.environ.get("GITHUB_OUTPUT")

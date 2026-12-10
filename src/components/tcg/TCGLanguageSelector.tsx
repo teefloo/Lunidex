@@ -22,6 +22,8 @@ interface TCGLanguageSelectorProps {
   preserveQuery?: boolean;
   /** Accessible context for selectors rendered more than once on a page. */
   ariaLabel?: string;
+  /** Connects concise help text to the selected card-data language. */
+  ariaDescribedBy?: string;
 }
 
 export function TCGLanguageSelector({
@@ -30,6 +32,7 @@ export function TCGLanguageSelector({
   onChange,
   preserveQuery = true,
   ariaLabel,
+  ariaDescribedBy,
 }: TCGLanguageSelectorProps) {
   const { t } = useTranslation();
   const mounted = useMounted();
@@ -86,6 +89,7 @@ export function TCGLanguageSelector({
         onChange={(event) => handleChange(event.target.value)}
         className="min-h-11 max-w-[12rem] cursor-pointer bg-transparent text-xs font-bold normal-case tracking-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         aria-label={accessibleLabel}
+        aria-describedby={ariaDescribedBy}
       >
         {TCG_CARD_LANGUAGES.map((language) => (
           <option key={language} value={language}>

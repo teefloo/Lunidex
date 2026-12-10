@@ -109,4 +109,33 @@ describe('public API OpenAPI contract', () => {
     expect(document.components.schemas.SealedTransactionUpdateWrite.required).toContain('revision');
     expect(document.components.schemas.SealedTransactionWrite.required).not.toContain('revision');
   });
+
+  it('documents additive multi-product exchange legs and manual allocations', async () => {
+    const response = await GET();
+    const document = await response.json() as {
+      components: { schemas: Record<string, {
+        properties?: Record<string, {
+          type?: string;
+          minItems?: number;
+          maxItems?: number;
+          description?: string;
+          items?: {
+            required?: string[];
+            properties?: Record<string, { type?: string; items?: { required?: string[] } }>;
+          };
+        }>;
+      }> };
+    };
+    const properties = document.components.schemas.SealedTransactionWrite.properties;
+
+    expect(properties?.exchangeGive?.type).toBe('object');
+    expect(properties?.selections?.type).toBe('array');
+    expect(properties?.exchangeGives).toMatchObject({
+      type: 'array', minItems: 1, maxItems: 100,
+      items: { required: ['cardmarketProductId', 'language', 'quantity'] },
+    });
+    expect(properties?.exchangeGives?.items?.properties?.selections).toMatchObject({
+      type: 'array', items: { required: ['lotId', 'quantity'] },
+    });
+  });
 });

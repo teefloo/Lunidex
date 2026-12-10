@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 
 import {
   HEAP_SAMPLE_SUMMARY_PREFIX,
+  HEAP_SAMPLE_MEMORY_PREFIX,
   aggregateHeapMemoryPointLines,
+  normalizeHeapSampleMemoryLine,
   normalizeHeapSampleSummaryLine,
   normalizeHeapMemoryPointLine,
 } from './validate-heap-sample-summary.mjs';
@@ -126,6 +128,34 @@ test('requires exactly six non-negative safe integer memory counters', () => {
   assert.equal(normalizeHeapSampleSummaryLine(lineWithMemory(null), runId), null);
 });
 
+test('emits only exact-run heap memory counters and discards frames, stacks, and extra fields', () => {
+  const runId = '123456789-1';
+  const input = `${HEAP_SAMPLE_SUMMARY_PREFIX}${runId}=${JSON.stringify({
+    frames: [{ functionName: 'customer@example.com', sourceFile: '/private/customer.js' }],
+    stacks: [{ frames: [{ functionName: 'private', sourceFile: '/private/stack.js' }] }],
+    memory: SAFE_MEMORY,
+    environment: 'private-secret',
+  })}`;
+
+  const normalized = normalizeHeapSampleMemoryLine(input, runId);
+  assert.equal(
+    normalized,
+    `${HEAP_SAMPLE_MEMORY_PREFIX}${runId}=${JSON.stringify(SAFE_MEMORY)}`,
+  );
+  for (const privateValue of ['customer@example.com', '/private/customer.js', 'private-secret']) {
+    assert.equal(normalized.includes(privateValue), false);
+  }
+  assert.equal(normalizeHeapSampleMemoryLine(input, '123456788-1'), null);
+  assert.equal(normalizeHeapSampleMemoryLine(`${HEAP_SAMPLE_SUMMARY_PREFIX}${runId}=\nsecret`, runId), null);
+  assert.equal(
+    normalizeHeapSampleMemoryLine(
+      `${HEAP_SAMPLE_SUMMARY_PREFIX}${runId}=${JSON.stringify({ memory: { ...SAFE_MEMORY, rss: -1 } })}`,
+      runId,
+    ),
+    null,
+  );
+});
+
 test('accepts only a bounded, ordered relative memory series with exact numeric tuples', () => {
   const runId = '123456789-1';
   const prefix = `${HEAP_SAMPLE_SUMMARY_PREFIX}${runId}=`;
@@ -210,11 +240,11 @@ test('bounds aggregated points to 60 slots and rejects malformed exact-run lines
   assert.equal(aggregateHeapMemoryPointLines('secret=must-not-leak', runId), null);
 });
 
-test('keeps the exact-run memory-series retrieval required when an optional summary is absent', () => {
+test('keeps audit memory-series retrieval supplementary while deploy sampling remains required', () => {
   const workflows = [
     {
       path: '../../.github/workflows/audit-ovh-resources.yml',
-      summaryName: 'Retrieve one matching sanitized heap sample',
+      summaryName: 'Retrieve one matching allowlisted heap memory sample',
       seriesName: 'Retrieve restart-safe memory points for the exact diagnostic run',
       condition: "if: inputs.expected_heap_sample_run_id != ''",
     },
@@ -232,10 +262,18 @@ test('keeps the exact-run memory-series retrieval required when an optional summ
     const summaryStep = readWorkflowStep(workflow.path, workflow.summaryName);
     const seriesStep = readWorkflowStep(workflow.path, workflow.seriesName);
     assert.match(summaryStep, /^        continue-on-error: true$/m);
+    if (workflow.path.includes('audit-ovh-resources')) {
+      assert.match(summaryStep, /validate-heap-sample-summary\.mjs --memory-only/);
+    }
     assert.ok(workflowText.indexOf(`- name: ${workflow.seriesName}`) > workflowText.indexOf(`- name: ${workflow.summaryName}`));
     assert.match(seriesStep, new RegExp(workflow.condition.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.match(seriesStep, /validate-heap-sample-summary\.mjs --memory-series/);
-    assert.doesNotMatch(seriesStep, /^        continue-on-error: true$/m);
+    if (workflow.path.includes('audit-ovh-resources')) {
+      assert.match(seriesStep, /^        continue-on-error: true$/m);
+      assert.ok(workflowText.includes('memory_series_result: ${{ steps.memory_points.outcome }}'));
+    } else {
+      assert.doesNotMatch(seriesStep, /^        continue-on-error: true$/m);
+    }
     assert.ok(seriesStep.includes('HEAP_SAMPLING_RUN_ID') || seriesStep.includes('EXPECTED_HEAP_SAMPLE_RUN_ID'));
     if (workflow.preserveWindowWait) assert.match(summaryStep, /timeout 980s/);
   }

@@ -12,7 +12,7 @@ describe('sealed exchange display helpers', () => {
     }, new Map([
       [100, 'ETB ME04'],
       [200, 'ETB ME03'],
-    ]))).toBe('1 × ETB ME04 → 1 × ETB ME03');
+    ]))).toBe('1 × ETB ME04 (FR) → 1 × ETB ME03 (UNKNOWN)');
   });
 
   it('returns null for non-exchanges and falls back to product ids', () => {
@@ -26,7 +26,7 @@ describe('sealed exchange display helpers', () => {
       quantity: 2,
       cardmarketProductId: 200,
       exchangeGive: { cardmarketProductId: 100, language: 'fr', quantity: 3 },
-    }, new Map())).toBe('3 × #100 → 2 × #200');
+    }, new Map())).toBe('3 × #100 (FR) → 2 × #200 (UNKNOWN)');
   });
 
   it('returns received then given product ids without duplicates', () => {
@@ -45,5 +45,22 @@ describe('sealed exchange display helpers', () => {
       kind: 'buy',
       exchangeGive: undefined,
     })).toEqual([200]);
+  });
+
+  it('formats and indexes every outgoing product in a multi-product exchange', () => {
+    const exchange = {
+      kind: 'exchange',
+      cardmarketProductId: 300,
+      quantity: 1,
+      exchangeGives: [
+        { cardmarketProductId: 100, language: 'fr', quantity: 1 },
+        { cardmarketProductId: 200, language: 'fr', quantity: 2 },
+        { cardmarketProductId: 201, language: 'fr', quantity: 1 },
+      ],
+    } as unknown as SealedTransaction;
+    const names = new Map([[100, 'ETB'], [200, 'Binder'], [201, 'Poster'], [300, 'Display']]);
+
+    expect(formatSealedExchangeSummary(exchange, names)).toBe('1 × ETB (FR) + 2 × Binder (FR) + 1 × Poster (FR) → 1 × Display (UNKNOWN)');
+    expect(getSealedTransactionProductIds(exchange)).toEqual([300, 100, 200, 201]);
   });
 });

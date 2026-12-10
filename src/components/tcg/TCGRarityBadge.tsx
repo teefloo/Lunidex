@@ -3,7 +3,7 @@
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
 import { getCanonicalTcgRarity } from '@/lib/tcg-rarity';
-import { getTCGRarityLabel } from '@/lib/tcg-labels';
+import { getTCGRarityAbbreviation, getTCGRarityLabel } from '@/lib/tcg-labels';
 
 const RARITY_TONES: Record<string, { bg: string; text: string; border: string }> = {
   common: { bg: 'bg-gray-500/10', text: 'text-gray-400', border: 'border-gray-400/15' },
@@ -32,26 +32,34 @@ const RARITY_TONES: Record<string, { bg: string; text: string; border: string }>
 interface TCGRarityBadgeProps {
   rarity?: string | null;
   className?: string;
+  compact?: boolean;
 }
 
-export function TCGRarityBadge({ rarity, className }: TCGRarityBadgeProps) {
+export function TCGRarityBadge({ rarity, className, compact = false }: TCGRarityBadgeProps) {
   const { t } = useTranslation();
   if (!rarity) return null;
 
   const key = getCanonicalTcgRarity(rarity);
   const tone = RARITY_TONES[key];
+  const fullLabel = getTCGRarityLabel(rarity, t);
 
   return (
     <span
+      role={compact ? 'img' : undefined}
+      aria-label={compact ? fullLabel : undefined}
+      title={compact ? fullLabel : undefined}
+      tabIndex={compact ? 0 : undefined}
       className={cn(
-        'inline-flex items-center rounded-sm border px-2 py-0.5 text-[11px] font-black uppercase tracking-[0.1em]',
+        'inline-flex items-center rounded-sm border text-[11px] font-black uppercase',
+        compact ? 'px-1.5 py-0.5 text-[10px] tracking-wide' : 'px-2 py-0.5 tracking-[0.1em]',
+        compact && 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
         tone?.bg ?? 'bg-card/40',
         tone?.text ?? 'text-foreground/60',
         tone?.border ?? 'border-border/30',
         className,
       )}
     >
-      {getTCGRarityLabel(rarity, t)}
+      {compact ? getTCGRarityAbbreviation(rarity) : fullLabel}
     </span>
   );
 }

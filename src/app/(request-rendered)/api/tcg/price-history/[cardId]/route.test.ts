@@ -1,14 +1,15 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ sql: vi.fn(), getNeonClient: vi.fn(), getTCGCardLocalizedCached: vi.fn(), reportSentryException: vi.fn() }));
+const mocks = vi.hoisted(() => ({ sql: vi.fn(), getNeonClient: vi.fn(), getTCGCardLocalizedCached: vi.fn(), reportSentryException: vi.fn(), reportFallback: vi.fn() }));
 vi.mock('@/lib/neon/server', () => ({ getNeonClient: mocks.getNeonClient }));
 vi.mock('@/lib/api/server-cache', () => ({ getTCGCardLocalizedCached: mocks.getTCGCardLocalizedCached }));
 vi.mock('@/lib/rate-limit', () => ({ rateLimit: () => true, ipKey: () => 'test' }));
-vi.mock('@/lib/sentry-observability', () => ({ reportSentryException: mocks.reportSentryException }));
+vi.mock('@/lib/sentry-observability', () => ({ reportSentryException: mocks.reportSentryException, reportFallback: mocks.reportFallback }));
 vi.mock('@/lib/api/observed-route', () => ({ withObservedRouteHandler: (_route: string, _feature: string, handler: unknown) => handler }));
 
 import { GET, POST } from './route';
+import { LocalizedTcgCardNotFoundError } from '@/lib/api/tcg-errors';
 
 const context = { params: Promise.resolve({ cardId: 'base1-4' }) };
 const sourceCard = {
@@ -30,9 +31,15 @@ function requestCapture(body: unknown = { language: 'fr' }) {
 
 describe('qualified card price history route', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-07T13:00:00.000Z'));
     vi.resetAllMocks();
     mocks.getNeonClient.mockReturnValue(mocks.sql);
     mocks.getTCGCardLocalizedCached.mockResolvedValue(sourceCard);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('returns a single exact qualified series with no public caching', async () => {
@@ -127,13 +134,36 @@ describe('qualified card price history route', () => {
   });
 
   it('does not label an English fallback as a French printing when the localized card is unavailable', async () => {
-    mocks.getTCGCardLocalizedCached.mockRejectedValue(new Error('Localized TCG card details are unavailable for base1-4'));
+    mocks.getTCGCardLocalizedCached.mockRejectedValue(new LocalizedTcgCardNotFoundError('base1-4', 'fr'));
+
+    const response = await requestCapture();
+
+    expect(await response.json()).toEqual({ captured: 0, variants: [], status: 'empty' });
+    expect(mocks.getTCGCardLocalizedCached).toHaveBeenCalledWith('base1-4', 'fr');
+    expect(mocks.sql).not.toHaveBeenCalled();
+    expect(mocks.reportSentryException).not.toHaveBeenCalled();
+    expect(mocks.reportFallback).toHaveBeenCalledWith('incomplete-response', {
+      feature: 'tcg',
+      service: 'tcgdex',
+      operation: 'price-history-localized-card-missing',
+    });
+  });
+
+  it('keeps network failures visible while returning an unavailable capture status', async () => {
+    const error = new Error('TCGdex request timed out');
+    mocks.getTCGCardLocalizedCached.mockRejectedValue(error);
 
     const response = await requestCapture();
 
     expect(await response.json()).toEqual({ captured: 0, variants: [], status: 'unavailable' });
-    expect(mocks.getTCGCardLocalizedCached).toHaveBeenCalledWith('base1-4', 'fr');
     expect(mocks.sql).not.toHaveBeenCalled();
+    expect(mocks.reportFallback).not.toHaveBeenCalled();
+    expect(mocks.reportSentryException).toHaveBeenCalledWith(error, {
+      feature: 'tcg',
+      route: '/api/tcg/price-history/:id',
+      method: 'POST',
+      operation: 'price-history-capture',
+    });
   });
 
   it('reports Neon capture errors and leaves the request gracefully unavailable', async () => {

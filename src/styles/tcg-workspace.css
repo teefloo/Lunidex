@@ -163,8 +163,8 @@
 }
 
 .tcg-app .tcg-results-grid {
-  align-items: start;
-  gap: clamp(1rem, 2vw, 1.75rem);
+  align-items: stretch;
+  gap: clamp(0.75rem, 1.5vw, 1.25rem);
 }
 
 .tcg-app .tcg-product-card {

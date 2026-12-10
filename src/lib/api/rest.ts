@@ -113,15 +113,31 @@ export const getAllPokemonNames = async (): Promise<{ name: string; url: string 
   }
 };
 
+/** Live, no-fallback listing used to timestamp indexable sitemap source data. */
+export const getAllPokemonNamesForSitemap = async (): Promise<{ name: string; url: string }[]> => {
+  const { data } = await apiClient.get<PokemonListResponse>('/pokemon?limit=2000', {
+    timeout: 30000,
+    'axios-retry': { retries: 3 },
+  });
+  if (!Array.isArray(data.results)) throw new Error('Invalid PokéAPI Pokémon name list response');
+  return data.results.filter((entry) => (
+    typeof entry?.name === 'string' && entry.name.length > 0 && typeof entry.url === 'string'
+  ));
+};
+
 type NamedResource = 'move' | 'ability' | 'item';
 
-async function getAllNamedResourceNames(resource: NamedResource, limit: number): Promise<string[]> {
+async function getAllNamedResourceNames(
+  resource: NamedResource,
+  limit: number,
+  options: { noStore?: boolean } = {},
+): Promise<string[]> {
   const route = `/${resource}`;
   let status: number | undefined;
   try {
-    const response = await fetch(`${REST_API_BASE}/${resource}?limit=${limit}`, {
-      next: { revalidate: 3600 },
-    });
+    const response = await fetch(`${REST_API_BASE}/${resource}?limit=${limit}`, options.noStore
+      ? { cache: 'no-store' }
+      : { next: { revalidate: 3600 } });
     status = response.status;
     if (!response.ok) {
       reportHttpFailure(new Error('PokéAPI name list request failed'), {
@@ -176,6 +192,9 @@ async function getAllNamedResourceNames(resource: NamedResource, limit: number):
 export const getAllMoveNames = () => getAllNamedResourceNames('move', 2000);
 export const getAllAbilityNames = () => getAllNamedResourceNames('ability', 1000);
 export const getAllItemNames = () => getAllNamedResourceNames('item', 2000);
+export const getAllMoveNamesForSitemap = () => getAllNamedResourceNames('move', 2000, { noStore: true });
+export const getAllAbilityNamesForSitemap = () => getAllNamedResourceNames('ability', 1000, { noStore: true });
+export const getAllItemNamesForSitemap = () => getAllNamedResourceNames('item', 2000, { noStore: true });
 
 export const getPokemonByGeneration = async (id: string): Promise<{ name: string; url: string }[]> => {
   const cacheKey = `gen-pokemon-${id}`;

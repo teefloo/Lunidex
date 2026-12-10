@@ -59,7 +59,7 @@ function exchangeTransaction(
   id: string,
   overrides: Record<string, unknown> = {},
 ): SealedTransaction {
-  const { exchangeGive: exchangeGiveOverride, ...transactionOverrides } = overrides;
+  const { exchangeGive: exchangeGiveOverride, exchangeGives: exchangeGivesOverride, ...transactionOverrides } = overrides;
   const value = transaction(id, {
     cardmarketProductId: 200,
     language: 'fr',
@@ -76,11 +76,10 @@ function exchangeTransaction(
   return {
     ...value,
     kind: 'exchange',
-    exchangeGive: exchangeGiveOverride ?? {
-      cardmarketProductId: 100,
-      language: 'fr',
-      quantity: 1,
-    },
+    ...(exchangeGiveOverride ? { exchangeGive: exchangeGiveOverride } : exchangeGivesOverride ? {} : {
+      exchangeGive: { cardmarketProductId: 100, language: 'fr', quantity: 1 },
+    }),
+    ...(exchangeGivesOverride ? { exchangeGives: exchangeGivesOverride } : {}),
   } as unknown as SealedTransaction;
 }
 
@@ -304,6 +303,189 @@ describe('sealed exchanges', () => {
     ]));
   });
 
+  it('transfers the exact FIFO cost across several outgoing products in one exchange', () => {
+    const lots = [
+      transaction('fixture-etb-lot', {
+        cardmarketProductId: 895551,
+        quantity: 1,
+        unitPriceCents: 5_999,
+        feesCents: 0,
+        shippingCents: 0,
+        discountCents: 0,
+      }),
+      transaction('fixture-binder-lot', {
+        cardmarketProductId: 895560,
+        quantity: 2,
+        unitPriceCents: 1_999,
+        feesCents: 0,
+        shippingCents: 0,
+        discountCents: 0,
+      }),
+      transaction('fixture-poster-lot', {
+        cardmarketProductId: 895553,
+        quantity: 1,
+        unitPriceCents: 1_200,
+        feesCents: 0,
+        shippingCents: 0,
+        discountCents: 0,
+      }),
+      transaction('fixture-pokemon-day-lot', {
+        cardmarketProductId: 859327,
+        quantity: 2,
+        unitPriceCents: 1_250,
+        feesCents: 0,
+        shippingCents: 0,
+        discountCents: 0,
+      }),
+    ];
+    const exchange = exchangeTransaction('fixture-multi-exchange', {
+      cardmarketProductId: 818574,
+      language: 'fr',
+      date: '2026-12-04',
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
+        { cardmarketProductId: 895553, language: 'fr', quantity: 1 },
+      ],
+    });
+    delete (exchange as unknown as { exchangeGive?: unknown }).exchangeGive;
+
+    const result = replaySealedLedger([...lots, exchange]);
+    const positions = new Map(result.positions.map((position) => [position.cardmarketProductId, position]));
+
+    expect(positions.get(818574)).toMatchObject({ quantity: 1, exchangeIn: 1, costCents: 11_197 });
+    expect(positions.get(895551)).toMatchObject({ quantity: 0, exchangeOut: 1, costCents: 0 });
+    expect(positions.get(895560)).toMatchObject({ quantity: 0, exchangeOut: 2, costCents: 0 });
+    expect(positions.get(895553)).toMatchObject({ quantity: 0, exchangeOut: 1, costCents: 0 });
+    expect(positions.get(859327)).toMatchObject({ quantity: 2, costCents: 2_500 });
+    expect(result.exchanges).toHaveLength(1);
+    expect(result.exchanges[0].costCents).toBe(11_197);
+    expect(result.exchanges[0].allocations).toHaveLength(3);
+    expect(result.sales).toHaveLength(0);
+    expect(calculateSealedCashCents(exchange)).toBe(0);
+    expect([...positions.values()].reduce((total, position) => total + position.costCents, 0)).toBe(13_697);
+  });
+
+  it('allocates manual lots independently for each outgoing exchange product', () => {
+    const firstLot = transaction('fixture-manual-etb-a', {
+      cardmarketProductId: 895551,
+      quantity: 1,
+      unitPriceCents: 5_000,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+    });
+    const secondLot = transaction('fixture-manual-etb-b', {
+      cardmarketProductId: 895551,
+      date: '2026-09-02',
+      quantity: 1,
+      unitPriceCents: 6_000,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+    });
+    const binderLot = transaction('fixture-manual-binder', {
+      cardmarketProductId: 895560,
+      quantity: 1,
+      unitPriceCents: 2_000,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+    });
+    const exchange = exchangeTransaction('fixture-manual-exchange', {
+      cardmarketProductId: 818574,
+      date: '2026-09-04',
+      allocationMethod: 'manual',
+      exchangeGives: [
+        {
+          cardmarketProductId: 895551,
+          language: 'fr',
+          quantity: 1,
+          selections: [{ lotId: secondLot.id, quantity: 1 }],
+        },
+        {
+          cardmarketProductId: 895560,
+          language: 'fr',
+          quantity: 1,
+          selections: [{ lotId: binderLot.id, quantity: 1 }],
+        },
+      ],
+    });
+
+    const result = replaySealedLedger([firstLot, secondLot, binderLot, exchange]);
+
+    expect(result.exchanges[0].costCents).toBe(8_000);
+    expect(result.exchanges[0].allocations.map(({ lotId, costCents }) => ({ lotId, costCents }))).toEqual([
+      { lotId: secondLot.id, costCents: 6_000 },
+      { lotId: binderLot.id, costCents: 2_000 },
+    ]);
+    expect(result.lots.find(({ transaction: lotTransaction }) => lotTransaction.id === firstLot.id)?.remaining).toBe(1);
+    expect(result.lots.find(({ transaction: lotTransaction }) => lotTransaction.id === secondLot.id)?.remaining).toBe(0);
+  });
+
+  it('keeps legacy single-product exchanges compatible with transaction-level manual selections', () => {
+    const firstLot = transaction('fixture-legacy-manual-lot-a', {
+      cardmarketProductId: 100,
+      quantity: 1,
+      unitPriceCents: 1_000,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+    });
+    const selectedLot = transaction('fixture-legacy-manual-lot-b', {
+      cardmarketProductId: 100,
+      date: '2026-09-02',
+      quantity: 1,
+      unitPriceCents: 2_000,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+    });
+    const exchange = exchangeTransaction('fixture-legacy-manual-exchange', {
+      date: '2026-09-03',
+      allocationMethod: 'manual',
+      exchangeGive: { cardmarketProductId: 100, language: 'fr', quantity: 1 },
+      selections: [{ lotId: selectedLot.id, quantity: 1 }],
+    });
+
+    const result = replaySealedLedger([firstLot, selectedLot, exchange]);
+
+    expect(result.exchanges[0].costCents).toBe(2_000);
+    expect(result.exchanges[0].allocations).toMatchObject([{ lotId: selectedLot.id, quantity: 1, costCents: 2_000 }]);
+    expect(result.lots.find(({ transaction: lotTransaction }) => lotTransaction.id === firstLot.id)?.remaining).toBe(1);
+  });
+
+  it('does not partially consume earlier legs when a later leg has insufficient stock', () => {
+    const etbLot = transaction('fixture-invalid-etb-lot', {
+      cardmarketProductId: 895551,
+      quantity: 1,
+      unitPriceCents: 5_999,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+    });
+    const binderLot = transaction('fixture-invalid-binder-lot', {
+      cardmarketProductId: 895560,
+      quantity: 1,
+      unitPriceCents: 1_999,
+      feesCents: 0,
+      shippingCents: 0,
+      discountCents: 0,
+    });
+    const exchange = exchangeTransaction('fixture-insufficient-multi-exchange', {
+      date: '2026-09-04',
+      exchangeGives: [
+        { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
+        { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
+      ],
+    });
+    const input = [etbLot, binderLot, exchange];
+    const before = JSON.stringify(input);
+
+    expect(() => replaySealedLedger(input)).toThrow(SealedDomainError);
+    expect(JSON.stringify(input)).toBe(before);
+  });
+
   it('rejects invalid exchange legs, money fields and allocations', () => {
     const source = transaction('buy-validation-source', {
       cardmarketProductId: 100,
@@ -320,6 +502,23 @@ describe('sealed exchanges', () => {
     expect(() => replaySealedLedger([source, exchangeTransaction('zero-receive', { quantity: 0 })])).toThrow(SealedDomainError);
     expect(() => replaySealedLedger([source, exchangeTransaction('negative-give', {
       exchangeGive: { cardmarketProductId: 100, language: 'fr', quantity: -1 },
+    })])).toThrow(SealedDomainError);
+    expect(() => replaySealedLedger([source, exchangeTransaction('invalid-language-multi', {
+      exchangeGives: [{ cardmarketProductId: 100, language: 'xx', quantity: 1 }],
+    })])).toThrow(SealedDomainError);
+    expect(() => replaySealedLedger([source, exchangeTransaction('unknown-reference-multi', {
+      exchangeGives: [{ cardmarketProductId: 999, language: 'fr', quantity: 1 }],
+    })])).toThrow(SealedDomainError);
+    expect(() => replaySealedLedger([source, exchangeTransaction('ambiguous-selections-single-array', {
+      exchangeGives: [{ cardmarketProductId: 100, language: 'fr', quantity: 1, selections: [] }],
+      selections: [{ lotId: source.id, quantity: 1 }],
+    })])).toThrow(SealedDomainError);
+    expect(() => replaySealedLedger([source, exchangeTransaction('ambiguous-selections-multi-array', {
+      exchangeGives: [
+        { cardmarketProductId: 100, language: 'fr', quantity: 1, selections: [] },
+        { cardmarketProductId: 101, language: 'fr', quantity: 1, selections: [] },
+      ],
+      selections: [{ lotId: source.id, quantity: 1 }],
     })])).toThrow(SealedDomainError);
     expect(() => replaySealedLedger([source, exchangeTransaction('money', { unitPriceCents: 1 })])).toThrow(SealedDomainError);
 

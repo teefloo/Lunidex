@@ -56,6 +56,12 @@ export interface SealedExchangeLeg {
   cardmarketProductId: number;
   language: SealedProductLanguage;
   quantity: number;
+  /** Per-leg manual selection; legacy single-leg drafts use transaction.selections. */
+  selections?: SealedAllocationSelection[];
+  /** Resolved lot allocation returned by the journal read API. */
+  allocations?: SealedAllocation[];
+  /** Resolved basis transferred by this leg, in EUR cents. */
+  costCents?: number;
 }
 
 export interface SealedAllocationSelection {
@@ -68,6 +74,7 @@ export interface SealedTransactionDraft {
   cardmarketProductId: number;
   language: SealedProductLanguage;
   exchangeGive?: SealedExchangeLeg;
+  exchangeGives?: SealedExchangeLeg[];
   date: string;
   quantity: number;
   unitPriceCents: number;
@@ -123,6 +130,7 @@ export interface SealedExchange {
   transaction: SealedTransaction;
   costCents: number;
   allocations: SealedAllocation[];
+  gives: SealedExchangeLeg[];
 }
 
 export interface SealedPosition {

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTCGCardLocalizedCached } from '@/lib/api/server-cache';
+import { LocalizedTcgCardNotFoundError } from '@/lib/api/tcg-errors';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import { getNeonClient } from '@/lib/neon/server';
+import { reportFallback } from '@/lib/sentry-observability';
 import { isValidTcgCardId } from '@/lib/tcg-owned-cards';
 import { isTCGCardLanguage } from '@/lib/tcg-language';
 import { getQualifiedCardmarketObservations, type TCGPriceVariant } from '@/lib/tcg-qualified-price-history';
@@ -182,6 +184,14 @@ async function capturePriceHistory(request: NextRequest, { params }: RouteParams
       status: captured > 0 ? 'captured' : 'already-current',
     });
   } catch (error) {
+    if (error instanceof LocalizedTcgCardNotFoundError) {
+      reportFallback('incomplete-response', {
+        feature: 'tcg',
+        service: 'tcgdex',
+        operation: 'price-history-localized-card-missing',
+      });
+      return noStoreJson({ captured: 0, variants: [], status: 'empty' });
+    }
     reportSentryException(error, {
       feature: 'tcg',
       route: '/api/tcg/price-history/:id',

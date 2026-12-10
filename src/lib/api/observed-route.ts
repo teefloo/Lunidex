@@ -7,6 +7,72 @@ export interface ObservedRouteHandlerOptions {
    * exception by the handler. Avoid creating a second synthetic Sentry issue.
    */
   skipSentryResponseFailureStatuses?: readonly number[];
+  /** Use only the diagnostic attached to a caught 5xx response; thrown errors keep the existing flow. */
+  safeResponseFailureDiagnostics?: boolean;
+}
+
+interface SafeRouteFailureDiagnostic {
+  errorType: string;
+  sqlState?: string;
+}
+
+const observedFailureDiagnostics = new WeakMap<Response, SafeRouteFailureDiagnostic>();
+const SAFE_ERROR_TYPE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
+// Checking both shape and PostgreSQL's known classes excludes unrelated codes such as EPIPE.
+const SQLSTATE_CLASSES = new Set([
+  '00', '01', '02', '03', '08', '09', '0A', '0B', '0F', '0L', '0P', '0Z',
+  '20', '21', '22', '23', '24', '25', '26', '27', '28', '2B', '2D', '2F',
+  '34', '38', '39', '3B', '3D', '3F', '40', '42', '44', '53', '54', '55',
+  '57', '58', '72', 'F0', 'HV', 'P0', 'XX',
+]);
+
+function classifyRouteFailure(error: unknown): SafeRouteFailureDiagnostic {
+  if (!(error instanceof Error)) return { errorType: 'UnknownError' };
+
+  let errorType = 'Error';
+  let sqlState: string | undefined;
+  try {
+    const constructorName = error.constructor.name;
+    if (SAFE_ERROR_TYPE.test(constructorName)) errorType = constructorName;
+    const code = (error as Error & { code?: unknown }).code;
+    if (typeof code === 'string'
+      && SQLSTATE_PATTERN.test(code)
+      && SQLSTATE_CLASSES.has(code.slice(0, 2))) {
+      sqlState = code;
+    }
+  } catch {
+    return { errorType: 'UnknownError' };
+  }
+
+  return { errorType, ...(sqlState ? { sqlState } : {}) };
+}
+
+function createSafeRouteFailureError(diagnostic: SafeRouteFailureDiagnostic): Error {
+  const suffix = diagnostic.sqlState ? `; SQLSTATE ${diagnostic.sqlState}` : '';
+  const error = new Error(`Observed route failure (${diagnostic.errorType}${suffix})`);
+  error.name = diagnostic.errorType;
+  return error;
+}
+
+function reportSafeRouteFailure(
+  diagnostic: SafeRouteFailureDiagnostic,
+  context: { feature: string; route: string; method?: string; status?: number; operation: string },
+): Error {
+  const safeError = createSafeRouteFailureError(diagnostic);
+  reportSentryException(safeError, {
+    ...context,
+    kind: 'route-failure',
+    error_type: diagnostic.errorType,
+    ...(diagnostic.sqlState ? { sqlstate: diagnostic.sqlState } : {}),
+  });
+  return safeError;
+}
+
+/** Associate a caught cause with a response without exposing it in HTTP headers or body. */
+export function markObservedRouteFailure<T extends Response>(response: T, error: unknown): T {
+  observedFailureDiagnostics.set(response, classifyRouteFailure(error));
+  return response;
 }
 
 export function withObservedRouteHandler<F extends (...args: never[]) => Response | Promise<Response>>(
@@ -25,13 +91,18 @@ export function withObservedRouteHandler<F extends (...args: never[]) => Respons
       const response = await handler(...args);
       if (response.status >= 500) {
         if (!options.skipSentryResponseFailureStatuses?.includes(response.status)) {
-          reportHttpFailure(new Error('Route handler returned a server failure'), {
+          const context = {
             feature,
             route,
             method: request?.method,
             status: response.status,
             operation: 'route-handler',
-          });
+          };
+          const diagnostic = options.safeResponseFailureDiagnostics
+            ? observedFailureDiagnostics.get(response)
+            : undefined;
+          if (diagnostic) reportSafeRouteFailure(diagnostic, context);
+          else reportHttpFailure(new Error('Route handler returned a server failure'), context);
         }
         await capturePostHogServerException(new Error('Route handler returned a server failure'), {
           feature,
