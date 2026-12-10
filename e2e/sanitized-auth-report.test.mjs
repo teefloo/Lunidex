@@ -23,6 +23,22 @@ test('classifies only static phases into a bounded category enum', () => {
   assert.equal(classifySanitizedAuthFailure('lunidex-e2e+0123456789abcdef0123456789abcdef@example.test'), 'unknown');
 });
 
+test('retry-save subphases are recognized as synchronization diagnostics', () => {
+  const retryPhases = [
+    'retry-save-button-wait-started',
+    'retry-save-button-enabled',
+    'retry-save-click-started',
+    'retry-save-click-completed',
+    'retry-binder-visibility-started',
+    'retry-binder-visible',
+  ];
+
+  for (const phase of retryPhases) {
+    assert.equal(parseSanitizedAuthPhaseLine('[authenticated-binder-e2e] phase=' + phase), phase);
+    assert.equal(classifySanitizedAuthFailure(phase), 'synchronization');
+  }
+});
+
 test('classifies global Playwright errors into fixed categories without retaining messages', () => {
   assert.equal(classifyPlaywrightGlobalError('Error in playwright.config.ts'), 'playwright_config');
   assert.equal(classifyPlaywrightGlobalError('Unknown option in test configuration'), 'test_configuration');

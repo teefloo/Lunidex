@@ -54,6 +54,12 @@ type BinderPhase = AuthFlowPhase
   | 'transient-sync-failure-observed'
   | 'sync-error-visible'
   | 'retry-save-started'
+  | 'retry-save-button-wait-started'
+  | 'retry-save-button-enabled'
+  | 'retry-save-click-started'
+  | 'retry-save-click-completed'
+  | 'retry-binder-visibility-started'
+  | 'retry-binder-visible'
   | 'retry-save-confirmed'
   | 'remote-state-after-save-confirmed'
   | 'reload-started'
@@ -289,11 +295,17 @@ test.describe('authenticated custom binder lifecycle', () => {
       await expect(nameInput).toHaveAttribute('aria-invalid', 'false');
 
       markPhase('retry-save-started');
+      markPhase('retry-save-button-wait-started');
       await expect(binderDialog.getByRole('button', { name: 'Save', exact: true })).toBeEnabled({ timeout: 30_000 });
+      markPhase('retry-save-button-enabled');
+      markPhase('retry-save-click-started');
       await binderDialog.getByRole('button', { name: 'Save', exact: true }).click();
+      markPhase('retry-save-click-completed');
 
       const binderList = page.getByRole('list', { name: 'Custom collections' });
+      markPhase('retry-binder-visibility-started');
       await expect(binderList.getByRole('heading', { name: binderName, exact: true })).toBeVisible({ timeout: 45_000 });
+      markPhase('retry-binder-visible');
       markPhase('retry-save-confirmed');
       const remoteAfterSave = await readRemoteUserState(page);
       const accountId = await readAuthSessionUserId(page);
