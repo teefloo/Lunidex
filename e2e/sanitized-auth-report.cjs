@@ -184,7 +184,7 @@ const errorCategories = new Set([
 const cleanupStatuses = new Set(['not-needed', 'not-run', 'confirmed', 'unconfirmed']);
 const phaseStatuses = new Set(['passed', 'failed']);
 
-export function classifySanitizedAuthFailure(lastCompletedPhase) {
+function classifySanitizedAuthFailure(lastCompletedPhase) {
   if (!lastCompletedPhase || !allowedPhases.has(lastCompletedPhase)) return 'unknown';
   if (lastCompletedPhase === 'session-api-confirmation-timed-out') return 'timeout';
   if (lastCompletedPhase.startsWith('cleanup-') || lastCompletedPhase === 'cleanup-not-confirmed') return 'cleanup';
@@ -195,7 +195,7 @@ export function classifySanitizedAuthFailure(lastCompletedPhase) {
   return 'assertion';
 }
 
-export function classifyPlaywrightGlobalError(message) {
+function classifyPlaywrightGlobalError(message) {
   if (typeof message !== 'string') return 'test_setup';
   if (/\b(?:err_module_not_found|module_not_found)\b|cannot find (?:the )?(?:module|package)|cannot resolve (?:the )?(?:module|package)|failed to resolve (?:the )?(?:module|package)/i.test(message)) {
     return 'module_resolution';
@@ -215,7 +215,7 @@ export function classifyPlaywrightGlobalError(message) {
   return 'test_setup';
 }
 
-export function parseSanitizedAuthPhaseLine(line) {
+function parseSanitizedAuthPhaseLine(line) {
   if (typeof line !== 'string') return null;
   const match = /^\[authenticated-binder-e2e\] phase=([a-z0-9-]+)$/.exec(line);
   return match && allowedPhases.has(match[1]) ? match[1] : null;
@@ -235,7 +235,7 @@ function isPossibleSanitizedPhasePrefix(line) {
 }
 
 /** Reads only fixed phase markers from Playwright's completed TestResult.stdout. */
-export function extractSanitizedAuthPhases(stdout) {
+function extractSanitizedAuthPhases(stdout) {
   if (!Array.isArray(stdout)) return [];
 
   const phases = [];
@@ -258,7 +258,7 @@ export function extractSanitizedAuthPhases(stdout) {
   return phases;
 }
 
-export function buildSanitizedAuthReport(phases, failedPhase, failureCategory, cleanupStatus) {
+function buildSanitizedAuthReport(phases, failedPhase, failureCategory, cleanupStatus) {
   const safePhaseNames = Array.isArray(phases)
     ? phases.filter((phase) => typeof phase === 'string'
       && allowedPhases.has(phase)
@@ -296,7 +296,7 @@ export function buildSanitizedAuthReport(phases, failedPhase, failureCategory, c
   };
 }
 
-export function sanitizeSanitizedAuthAnnotation(value) {
+function sanitizeSanitizedAuthAnnotation(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return {
       phases: [],
@@ -340,3 +340,10 @@ export function sanitizeSanitizedAuthAnnotation(value) {
 
   return { phases, outcome, failurePhase, errorCategory, cleanupStatus };
 }
+
+exports.classifySanitizedAuthFailure = classifySanitizedAuthFailure;
+exports.classifyPlaywrightGlobalError = classifyPlaywrightGlobalError;
+exports.parseSanitizedAuthPhaseLine = parseSanitizedAuthPhaseLine;
+exports.extractSanitizedAuthPhases = extractSanitizedAuthPhases;
+exports.buildSanitizedAuthReport = buildSanitizedAuthReport;
+exports.sanitizeSanitizedAuthAnnotation = sanitizeSanitizedAuthAnnotation;

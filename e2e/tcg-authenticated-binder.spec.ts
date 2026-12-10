@@ -22,7 +22,7 @@ import {
   classifySanitizedAuthFailure,
   type SanitizedCleanupStatus,
   type SanitizedErrorCategory,
-} from './sanitized-auth-report.mjs';
+} from './sanitized-auth-report.cjs';
 
 type BinderPhase = AuthFlowPhase
   | 'test-setup-started'

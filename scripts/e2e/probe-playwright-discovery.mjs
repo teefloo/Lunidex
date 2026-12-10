@@ -1,13 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PROJECT_ROOT = resolve(SCRIPT_DIRECTORY, '../..');
 const DEFAULT_PLAYWRIGHT_CLI = resolve(DEFAULT_PROJECT_ROOT, 'node_modules/@playwright/test/cli.js');
 const SANITIZED_REPORTER = resolve(DEFAULT_PROJECT_ROOT, 'e2e/sanitized-auth-reporter.mjs');
+const DISCOVERY_TARGETS = Object.freeze({
+  binder: Object.freeze({ specPath: 'e2e/tcg-authenticated-binder.spec.ts', expectedCount: 1 }),
+  'demo-transfer': Object.freeze({ specPath: 'e2e/tcg-authenticated-demo-transfer.spec.ts', expectedCount: 2 }),
+});
 const DISCOVERY_ENVIRONMENT = Object.freeze({
   E2E_AUTH_TESTS: '1',
   E2E_AUTH_TEST_MODE: 'remote',
@@ -70,7 +74,7 @@ function classifyDiscoveryError(run) {
   return 'runner_error';
 }
 
-export function summarizeDiscoveryRuns(realRun, minimalRun) {
+export function summarizeDiscoveryRuns(realRun, minimalRun, expectedCount = 1) {
   const realMetrics = parseDiscoveryMetrics(realRun?.stdout, realRun?.stderr);
   const minimalMetrics = parseDiscoveryMetrics(minimalRun?.stdout, minimalRun?.stderr);
   const realCount = realMetrics.cliCount ?? realMetrics.reporterCount;
@@ -78,7 +82,9 @@ export function summarizeDiscoveryRuns(realRun, minimalRun) {
   let category = 'probe_failed';
 
   if (realCount !== null && minimalCount !== null) {
-    if (realCount === 1 && minimalCount === 1) category = 'both_configs_found';
+    if (realCount === expectedCount && minimalCount === expectedCount) {
+      category = realRun?.status === 0 && minimalRun?.status === 0 ? 'both_configs_found' : 'probe_failed';
+    }
     else if (realCount === 0 && minimalCount === 0) category = 'both_configs_empty';
     else if (realCount === 0) category = 'real_config_empty_minimal_found';
     else if (minimalCount === 0) category = 'minimal_config_empty_real_found';
@@ -101,15 +107,16 @@ export function summarizeDiscoveryRuns(realRun, minimalRun) {
   };
 }
 
-export function formatDiscoverySummary(summary) {
+export function formatDiscoverySummary(summary, target = 'binder') {
   const safeCount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : -1;
   const safeExitCode = (value) => Number.isInteger(value) ? value : -1;
   const category = categoryNames.has(summary?.category) ? summary.category : 'probe_failed';
   const errorCategory = (value) => errorCategoryNames.has(value) ? value : 'process_not_started';
   const specPresent = summary?.specPresent === true ? 'true' : summary?.specPresent === false ? 'false' : 'unknown';
-  return `::notice title=Sanitized Playwright discovery probe::expected_count=1 spec_present=${specPresent} real_count=${safeCount(summary?.realCount)} real_reporter_count=${safeCount(summary?.realReporterCount)} real_cli_count=${safeCount(summary?.realCliCount)} real_exit_code=${safeExitCode(summary?.realExitCode)} real_error_category=${errorCategory(summary?.realErrorCategory)} minimal_count=${safeCount(summary?.minimalCount)} minimal_reporter_count=${safeCount(summary?.minimalReporterCount)} minimal_cli_count=${safeCount(summary?.minimalCliCount)} minimal_exit_code=${safeExitCode(summary?.minimalExitCode)} minimal_error_category=${errorCategory(summary?.minimalErrorCategory)} required_env_missing_count=${safeCount(summary?.requiredEnvMissingCount)} category=${category}\n`;
+  const targetName = Object.hasOwn(DISCOVERY_TARGETS, target) ? target : 'unknown';
+  const expectedCount = DISCOVERY_TARGETS[targetName]?.expectedCount ?? -1;
+  return `::notice title=Sanitized Playwright discovery probe::target=${targetName} expected_count=${expectedCount} spec_present=${specPresent} real_count=${safeCount(summary?.realCount)} real_reporter_count=${safeCount(summary?.realReporterCount)} real_cli_count=${safeCount(summary?.realCliCount)} real_exit_code=${safeExitCode(summary?.realExitCode)} real_error_category=${errorCategory(summary?.realErrorCategory)} minimal_count=${safeCount(summary?.minimalCount)} minimal_reporter_count=${safeCount(summary?.minimalReporterCount)} minimal_cli_count=${safeCount(summary?.minimalCliCount)} minimal_exit_code=${safeExitCode(summary?.minimalExitCode)} minimal_error_category=${errorCategory(summary?.minimalErrorCategory)} required_env_missing_count=${safeCount(summary?.requiredEnvMissingCount)} category=${category}\n`;
 }
-
 function allowlistedEnvironment(overrides = {}, sourceEnvironment = process.env) {
   return {
     PATH: sourceEnvironment.PATH ?? '/usr/bin:/bin',
@@ -134,19 +141,30 @@ function runList(playwrightCliPath, args, cwd, env, outputDirectory, spawnSyncIm
 
 /** Runs only Playwright test discovery and publishes numeric counts plus one enum. */
 export function runPlaywrightDiscoveryProbe({
+  target = 'binder',
   projectRoot = DEFAULT_PROJECT_ROOT,
   playwrightCliPath = DEFAULT_PLAYWRIGHT_CLI,
   spawnSyncImpl = spawnSync,
   sourceEnvironment = process.env,
 } = {}) {
   const root = resolve(projectRoot);
+  const discoveryTarget = Object.hasOwn(DISCOVERY_TARGETS, target) ? DISCOVERY_TARGETS[target] : null;
+  if (!discoveryTarget) {
+    return {
+      ...summarizeDiscoveryRuns(null, null, -1),
+      requiredEnvMissingCount: Object.keys(DISCOVERY_ENVIRONMENT).length,
+      specPresent: false,
+    };
+  }
+  const specPath = discoveryTarget.specPath;
+  const specName = basename(specPath);
   let temporaryDirectory = null;
   let realRun = { status: null, stdout: '', stderr: '' };
   let minimalRun = { status: null, stdout: '', stderr: '' };
   let setupFailed = false;
   let cleanupFailed = false;
   let requiredEnvMissingCount = Object.keys(DISCOVERY_ENVIRONMENT).length;
-  const specPresent = existsSync(join(root, 'e2e/tcg-authenticated-binder.spec.ts'));
+  const specPresent = existsSync(join(root, specPath));
 
   try {
     temporaryDirectory = mkdtempSync(join(tmpdir(), 'lunidex-playwright-discovery-'));
@@ -154,7 +172,7 @@ export function runPlaywrightDiscoveryProbe({
     const temporaryConfig = [
       'export default {',
       `  testDir: ${JSON.stringify(resolve(root, 'e2e'))},`,
-      "  testMatch: '**/tcg-authenticated-binder.spec.ts',",
+      `  testMatch: '**/${specName}',`,
       '  testIgnore: [],',
       `  reporter: [[${JSON.stringify(SANITIZED_REPORTER)}]],`,
       `  outputDir: ${JSON.stringify(join(temporaryDirectory, 'minimal-results'))},`,
@@ -171,7 +189,7 @@ export function runPlaywrightDiscoveryProbe({
 
     realRun = runList(
       playwrightCliPath,
-      ['e2e/tcg-authenticated-binder.spec.ts'],
+      [specPath],
       root,
       realEnvironment,
       join(temporaryDirectory, 'real-results'),
@@ -179,7 +197,7 @@ export function runPlaywrightDiscoveryProbe({
     );
     minimalRun = runList(
       playwrightCliPath,
-      ['--config', temporaryConfigPath, 'e2e/tcg-authenticated-binder.spec.ts'],
+      ['--config', temporaryConfigPath, specPath],
       root,
       minimalEnvironment,
       join(temporaryDirectory, 'minimal-results'),
@@ -197,13 +215,19 @@ export function runPlaywrightDiscoveryProbe({
     }
   }
 
-  const summary = summarizeDiscoveryRuns(realRun, minimalRun);
+  const summary = summarizeDiscoveryRuns(realRun, minimalRun, discoveryTarget.expectedCount);
   if (setupFailed || cleanupFailed) return { ...summary, category: 'probe_failed', requiredEnvMissingCount, specPresent };
   return { ...summary, requiredEnvMissingCount, specPresent };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const summary = runPlaywrightDiscoveryProbe();
-  process.stdout.write(formatDiscoverySummary(summary));
-  if (summary.category !== 'both_configs_found' || summary.requiredEnvMissingCount !== 0) process.exitCode = 1;
+  const target = process.argv[2] ?? 'binder';
+  const summary = runPlaywrightDiscoveryProbe({ target });
+  process.stdout.write(formatDiscoverySummary(summary, target));
+  if (!Object.hasOwn(DISCOVERY_TARGETS, target)
+    || !summary.specPresent
+    || summary.category !== 'both_configs_found'
+    || summary.realExitCode !== 0
+    || summary.minimalExitCode !== 0
+    || summary.requiredEnvMissingCount !== 0) process.exitCode = 1;
 }

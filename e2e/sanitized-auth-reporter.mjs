@@ -4,7 +4,7 @@ import {
   classifyPlaywrightGlobalError,
   extractSanitizedAuthPhases,
   sanitizeSanitizedAuthAnnotation,
-} from './sanitized-auth-report.mjs';
+} from './sanitized-auth-report.cjs';
 
 const SANITIZED_REPORT_ATTACHMENT = 'sanitized-authenticated-e2e-report.json';
 

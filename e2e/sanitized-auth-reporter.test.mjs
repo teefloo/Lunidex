@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sanitizeSanitizedAuthAnnotation } from './sanitized-auth-report.mjs';
+import { sanitizeSanitizedAuthAnnotation } from './sanitized-auth-report.cjs';
 import SanitizedAuthenticatedE2EReporter from './sanitized-auth-reporter.mjs';
 
 test('authenticated reporter emits status only and never inspects test details', () => {

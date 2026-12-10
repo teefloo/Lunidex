@@ -5,7 +5,7 @@ import {
   classifySanitizedAuthFailure,
   classifyPlaywrightGlobalError,
   parseSanitizedAuthPhaseLine,
-} from './sanitized-auth-report.mjs';
+} from './sanitized-auth-report.cjs';
 
 test('classifies only static phases into a bounded category enum', () => {
   assert.equal(classifySanitizedAuthFailure('signup-ui-completed'), 'authentication');
