@@ -183,16 +183,20 @@ test('discovery uses a fixed remote target and requires no authentication secret
   assert.doesNotMatch(formatDiscoverySummary(result), /secret|token|password|url|private/i);
 });
 
-test('real Playwright discovery finds the binder test with both configurations', { timeout: 120_000 }, () => {
+test('real Playwright discovery finds the selected authenticated test with both configurations', { timeout: 120_000 }, () => {
+  const target = process.env.AUTHENTICATED_E2E_DISCOVERY_TARGET ?? 'binder';
+  assert.ok(target === 'binder' || target === 'demo-transfer');
+  const expectedCount = target === 'demo-transfer' ? 2 : 1;
   const result = runPlaywrightDiscoveryProbe({
+    target,
     projectRoot: resolve(new URL('../..', import.meta.url).pathname),
   });
 
   assert.equal(result.specPresent, true);
   assert.equal(result.requiredEnvMissingCount, 0);
   assert.equal(result.category, 'both_configs_found');
-  assert.equal(result.realCount, 1);
-  assert.equal(result.minimalCount, 1);
+  assert.equal(result.realCount, expectedCount);
+  assert.equal(result.minimalCount, expectedCount);
   assert.equal(result.realExitCode, 0);
   assert.equal(result.minimalExitCode, 0);
 });
