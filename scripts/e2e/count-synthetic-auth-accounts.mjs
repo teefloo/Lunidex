@@ -12,7 +12,7 @@ import {
   syntheticAuthCountIsZero,
   syntheticAuthAccountCountStatus,
 } from './lunidex-test-neon.mjs';
-import { sanitizeSanitizedAuthAnnotation } from '../../e2e/sanitized-auth-report.mjs';
+import { sanitizeSanitizedAuthAnnotation } from '../../e2e/sanitized-auth-report.cjs';
 
 const mode = process.argv[2];
 const validStatuses = new Set(['verified_zero', 'residual_synthetic_accounts', 'verification_unavailable']);

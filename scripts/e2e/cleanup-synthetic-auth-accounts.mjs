@@ -11,7 +11,7 @@ import {
   runPsql,
   SYNTHETIC_AUTH_ACCOUNT_CLEANUP_SQL,
 } from './lunidex-test-neon.mjs';
-import { sanitizeSanitizedAuthAnnotation } from '../../e2e/sanitized-auth-report.mjs';
+import { sanitizeSanitizedAuthAnnotation } from '../../e2e/sanitized-auth-report.cjs';
 
 const workflowCommandEscape = (value) => value.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 
