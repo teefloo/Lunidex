@@ -520,6 +520,74 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertIn("| Cgroup path identity matches T0 | `unavailable` | `unavailable` |", report)
         self.assertIn("| Cgroup inode matches T0 | `unavailable` | `unavailable` |", report)
 
+    def test_main_uses_diagnostic_metrics_json_for_t0_verdict(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        metric_values = {
+            "app_cgroup_memory_current_bytes": "2236342272",
+            "app_cgroup_memory_peak_bytes": "2282012672",
+            "app_cgroup_memory_stat_anon_bytes": "1446457344",
+            "app_cgroup_memory_stat_file_bytes": "686518272",
+            "app_cgroup_memory_stat_inactive_file_bytes": "679534592",
+            "app_cgroup_memory_stat_slab_bytes": "79534560",
+            "app_cgroup_memory_stat_kernel_bytes": "103362560",
+            "app_cgroup_memory_event_max": "42439",
+            "app_cgroup_memory_event_oom": "0",
+            "app_cgroup_memory_event_oom_kill": "0",
+            "app_cgroup_memory_event_oom_group_kill": "0",
+            "app_host_runtime_1_vmrss_kib": "1467792",
+        }
+        values = healthy_audit(
+            event_name="workflow_dispatch",
+            event_schedule="",
+            audit_utc_date="2026-12-09",
+            audit_captured_at="2026-12-09T23:54:10Z",
+            comparison_phase="t0",
+            current_run_id="48434780415",
+            container_id=container_id,
+            cgroup_identity_path=cgroup_path,
+            cgroup_identity_inode="987654",
+            cgroup_current_bytes="",
+            cgroup_peak_bytes="",
+            cgroup_anon_bytes="",
+            cgroup_file_bytes="",
+            cgroup_inactive_file_bytes="",
+            cgroup_slab_bytes="",
+            cgroup_kernel_bytes="",
+            cgroup_event_max="",
+            cgroup_oom="",
+            cgroup_oom_kill="",
+            cgroup_oom_group_kill="",
+            node_rss_kib="",
+        )
+        with TemporaryDirectory() as temp_dir:
+            summary_path = Path(temp_dir) / "summary.md"
+            artifact_path = Path(temp_dir) / "ovh-stability-report.md"
+            output_path = Path(temp_dir) / "output.txt"
+            environment = {key.upper(): value for key, value in values.items()}
+            environment.update(
+                {
+                    "DIAGNOSTIC_METRICS": json.dumps(metric_values),
+                    "AUDIT_UTC_DATE": "2026-12-09",
+                    "REPORT_RUNNER_UTC_DATE": "2026-12-09",
+                    "GITHUB_STEP_SUMMARY": str(summary_path),
+                    "GITHUB_OUTPUT": str(output_path),
+                    "OVH_AUDIT_REPORT_PATH": str(artifact_path),
+                }
+            )
+            with patch.dict(os.environ, environment, clear=True):
+                self.assertEqual(main(), 0)
+
+            report = artifact_path.read_text()
+            self.assertIn("**Verdict: NO-GO**", report)
+            self.assertNotIn("**OVH memory incomplete:**", report)
+            self.assertIn("cgroup memory.events max pressure count is 42439", report)
+            self.assertIn("| 42439 / 0 / 0 / 0 |", report)
+            self.assertIn("| 2236342272 / 2282012672 B | 2236342272 / 2282012672 B |", report)
+            self.assertIn("| 1467792 KiB | 1467792 KiB |", report)
+            self.assertEqual(output_path.read_text().strip(), "audit_verdict=NO-GO")
+            self.assertEqual(report, summary_path.read_text())
+
     def test_main_writes_the_same_report_to_the_artifact_path(self):
         values = healthy_audit()
         with TemporaryDirectory() as temp_dir:

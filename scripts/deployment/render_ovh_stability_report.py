@@ -904,8 +904,29 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
 
 
 def normalize_environment(values: Mapping[str, str]) -> dict[str, str]:
-    """Normalize GitHub's uppercase step environment names for report keys."""
-    return {key.lower(): value for key, value in values.items()}
+    """Normalize GitHub step names and expose diagnostic JSON to the classifier."""
+    normalized = {key.lower(): value for key, value in values.items()}
+    diagnostic_metrics = _diagnostic_metrics(normalized)
+    metric_inputs = {
+        "app_cgroup_memory_current_bytes": "cgroup_current_bytes",
+        "app_cgroup_memory_peak_bytes": "cgroup_peak_bytes",
+        "app_cgroup_memory_stat_anon_bytes": "cgroup_anon_bytes",
+        "app_cgroup_memory_stat_file_bytes": "cgroup_file_bytes",
+        "app_cgroup_memory_stat_inactive_file_bytes": "cgroup_inactive_file_bytes",
+        "app_cgroup_memory_stat_slab_bytes": "cgroup_slab_bytes",
+        "app_cgroup_memory_stat_kernel_bytes": "cgroup_kernel_bytes",
+        "app_cgroup_memory_event_max": "cgroup_event_max",
+        "app_cgroup_memory_event_oom": "cgroup_oom",
+        "app_cgroup_memory_event_oom_kill": "cgroup_oom_kill",
+        "app_cgroup_memory_event_oom_group_kill": "cgroup_oom_group_kill",
+        "app_host_runtime_1_vmrss_kib": "node_rss_kib",
+        "host_mem_available_bytes": "host_ram_available_bytes",
+        "root_fs_free_bytes": "root_fs_free_bytes",
+    }
+    for metric_key, report_key in metric_inputs.items():
+        if metric_key in diagnostic_metrics:
+            normalized[report_key] = diagnostic_metrics[metric_key]
+    return normalized
 
 
 def main() -> int:
