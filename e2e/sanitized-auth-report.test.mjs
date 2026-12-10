@@ -29,6 +29,16 @@ test('retry-save subphases are recognized as synchronization diagnostics', () =>
     'retry-save-button-enabled',
     'retry-save-click-started',
     'retry-save-click-completed',
+    'retry-user-state-put-started',
+    'retry-user-state-put-succeeded',
+    'retry-user-state-put-conflict',
+    'retry-user-state-put-server-error',
+    'retry-user-state-put-rejected',
+    'retry-user-state-put-network-error',
+    'retry-save-dialog-close-started',
+    'retry-save-dialog-closed',
+    'retry-remote-state-confirmation-started',
+    'retry-remote-state-confirmed',
     'retry-binder-visibility-started',
     'retry-binder-visible',
   ];
@@ -37,6 +47,24 @@ test('retry-save subphases are recognized as synchronization diagnostics', () =>
     assert.equal(parseSanitizedAuthPhaseLine('[authenticated-binder-e2e] phase=' + phase), phase);
     assert.equal(classifySanitizedAuthFailure(phase), 'synchronization');
   }
+});
+
+test('retry transport report exposes only fixed response categories', () => {
+  const phase = 'retry-user-state-put-server-error';
+  const report = buildSanitizedAuthReport(
+    ['retry-user-state-put-started', phase],
+    phase,
+    'synchronization',
+    'confirmed',
+  );
+
+  assert.deepEqual(report.phases, [
+    { phase: 'retry-user-state-put-started', status: 'passed' },
+    { phase, status: 'failed' },
+  ]);
+  assert.equal(report.lastFailedPhase, phase);
+  assert.equal(parseSanitizedAuthPhaseLine('[authenticated-binder-e2e] phase=retry-user-state-put-status-503'), null);
+  assert.equal(JSON.stringify(report).includes('503'), false);
 });
 
 test('classifies global Playwright errors into fixed categories without retaining messages', () => {

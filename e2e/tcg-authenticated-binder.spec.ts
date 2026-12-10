@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext } from '@playwright/test';
+import { expect, test, type BrowserContext, type Request } from '@playwright/test';
 import { appendFile } from 'node:fs/promises';
 import {
   authE2EEnabled,
@@ -58,6 +58,16 @@ type BinderPhase = AuthFlowPhase
   | 'retry-save-button-enabled'
   | 'retry-save-click-started'
   | 'retry-save-click-completed'
+  | 'retry-user-state-put-started'
+  | 'retry-user-state-put-succeeded'
+  | 'retry-user-state-put-conflict'
+  | 'retry-user-state-put-server-error'
+  | 'retry-user-state-put-rejected'
+  | 'retry-user-state-put-network-error'
+  | 'retry-save-dialog-close-started'
+  | 'retry-save-dialog-closed'
+  | 'retry-remote-state-confirmation-started'
+  | 'retry-remote-state-confirmed'
   | 'retry-binder-visibility-started'
   | 'retry-binder-visible'
   | 'retry-save-confirmed'
@@ -229,6 +239,10 @@ test.describe('authenticated custom binder lifecycle', () => {
       markPhase('page-created');
       markPhase('test-body-started');
       let injectedSyncFailure = false;
+      const retryPutRequests = new WeakSet<Request>();
+      page.on('requestfailed', (request) => {
+        if (retryPutRequests.has(request)) markPhase('retry-user-state-put-network-error');
+      });
 
       const emptyState = await context.storageState();
       expect(emptyState.cookies).toHaveLength(0);
@@ -275,10 +289,14 @@ test.describe('authenticated custom binder lifecycle', () => {
 
       await context.route('**/api/user-state', async (route) => {
         const request = route.request();
-        if (request.method() === 'PUT' && !injectedSyncFailure && request.postData()?.includes(binderName)) {
-          injectedSyncFailure = true;
-          await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"E2E transient sync failure"}' });
-          return;
+        if (request.method() === 'PUT' && request.postData()?.includes(binderName)) {
+          if (!injectedSyncFailure) {
+            injectedSyncFailure = true;
+            await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"E2E transient sync failure"}' });
+            return;
+          }
+          retryPutRequests.add(request);
+          markPhase('retry-user-state-put-started');
         }
         await route.continue();
       });
@@ -298,21 +316,40 @@ test.describe('authenticated custom binder lifecycle', () => {
       markPhase('retry-save-button-wait-started');
       await expect(binderDialog.getByRole('button', { name: 'Save', exact: true })).toBeEnabled({ timeout: 30_000 });
       markPhase('retry-save-button-enabled');
+      const retryUiDeadline = Date.now() + 45_000;
+      const retryPutResponsePromise = page.waitForResponse(
+        (response) => retryPutRequests.has(response.request()),
+        { timeout: Math.max(1, retryUiDeadline - Date.now()) },
+      );
       markPhase('retry-save-click-started');
       await binderDialog.getByRole('button', { name: 'Save', exact: true }).click();
       markPhase('retry-save-click-completed');
 
-      const binderList = page.getByRole('list', { name: 'Custom collections' });
-      markPhase('retry-binder-visibility-started');
-      await expect(binderList.getByRole('heading', { name: binderName, exact: true })).toBeVisible({ timeout: 45_000 });
-      markPhase('retry-binder-visible');
-      markPhase('retry-save-confirmed');
+      const retryPutResponse = await retryPutResponsePromise;
+      if (retryPutResponse.status() === 409) markPhase('retry-user-state-put-conflict');
+      else if (retryPutResponse.ok()) markPhase('retry-user-state-put-succeeded');
+      else if (retryPutResponse.status() >= 500) markPhase('retry-user-state-put-server-error');
+      else markPhase('retry-user-state-put-rejected');
+      expect(retryPutResponse.ok()).toBe(true);
+
+      markPhase('retry-remote-state-confirmation-started');
       const remoteAfterSave = await readRemoteUserState(page);
       const accountId = await readAuthSessionUserId(page);
       const bindersAfterSave = remoteAfterSave.data.tcgCustomCollections;
       expect(Array.isArray(bindersAfterSave)).toBe(true);
       expect((bindersAfterSave as Array<{ name?: string }>).filter((entry) => entry.name === binderName)).toHaveLength(1);
+      markPhase('retry-remote-state-confirmed');
       markPhase('remote-state-after-save-confirmed');
+
+      markPhase('retry-save-dialog-close-started');
+      await expect(binderDialog).toBeHidden({ timeout: Math.max(1, retryUiDeadline - Date.now()) });
+      markPhase('retry-save-dialog-closed');
+      const binderList = page.getByRole('list', { name: 'Custom collections' });
+      markPhase('retry-binder-visibility-started');
+      await expect(binderList.getByRole('heading', { name: binderName, exact: true }))
+        .toBeVisible({ timeout: Math.max(1, retryUiDeadline - Date.now()) });
+      markPhase('retry-binder-visible');
+      markPhase('retry-save-confirmed');
 
       markPhase('reload-started');
       await page.reload();
