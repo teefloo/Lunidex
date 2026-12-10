@@ -390,6 +390,6 @@ test('PR #99 binder command targets the configured testDir', () => {
   const binderCommand = packageJson.scripts['test:e2e:auth:binder'];
 
   assert.match(playwrightConfig, /testDir: '\.\/e2e'/);
-  assert.match(binderCommand, /playwright test tcg-authenticated-binder\.spec\.ts$/);
-  assert.doesNotMatch(binderCommand, /playwright test e2e\/tcg-authenticated-binder\.spec\.ts$/);
+  assert.match(binderCommand, /playwright test e2e\/tcg-authenticated-binder\.spec\.ts$/);
+  assert.doesNotMatch(binderCommand, /playwright test tcg-authenticated-binder\.spec\.ts$/);
 });
