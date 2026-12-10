@@ -53,7 +53,6 @@ interface TCGAlbumPageProps {
   returnQuery?: string;
   headerAction?: ReactNode;
   demoOwnership?: TCGDemoOwnership;
-  onDemoInteraction?: () => void;
   startQuery?: string;
 }
 
@@ -66,7 +65,6 @@ export function TCGAlbumPage({
   returnQuery,
   headerAction,
   demoOwnership,
-  onDemoInteraction,
   startQuery,
 }: TCGAlbumPageProps) {
   const { t } = useTranslation();
@@ -181,10 +179,10 @@ export function TCGAlbumPage({
   useEffect(() => {
     completionSnapshotRef.current = { owned: completion.owned, total: completion.total };
   }, [completion.owned, completion.total]);
-  const ownershipChangeContextRef = useRef({ demoOwnership, onDemoInteraction, selectedLanguage, setId: set.id });
+  const ownershipChangeContextRef = useRef({ demoOwnership, selectedLanguage, setId: set.id });
   useEffect(() => {
-    ownershipChangeContextRef.current = { demoOwnership, onDemoInteraction, selectedLanguage, setId: set.id };
-  }, [demoOwnership, onDemoInteraction, selectedLanguage, set.id]);
+    ownershipChangeContextRef.current = { demoOwnership, selectedLanguage, setId: set.id };
+  }, [demoOwnership, selectedLanguage, set.id]);
   const rarityCompletion = useMemo(() => getDisplayableCompletionByRarity(cards, ownedIds), [cards, ownedIds]);
   const missingCards = useMemo(() => getMissingCardsInSet(cards, ownedIds), [cards, ownedIds]);
   const estimateCardsQuery = useQuery({
@@ -240,11 +238,10 @@ export function TCGAlbumPage({
   }, [openCard, resolvedCollectionKey]);
 
   const handleOwnershipChange = useCallback((nowOwned: boolean): TCGCollectionMilestone | null => {
-    const { demoOwnership: currentDemoOwnership, onDemoInteraction: currentOnDemoInteraction, selectedLanguage: currentLanguage, setId } = ownershipChangeContextRef.current;
+    const { demoOwnership: currentDemoOwnership, selectedLanguage: currentLanguage, setId } = ownershipChangeContextRef.current;
     if (currentDemoOwnership) {
       if (!firstValueReachedRef.current) {
         firstValueReachedRef.current = true;
-        currentOnDemoInteraction?.();
         void trackProductEvent('tcg_demo_first_interaction', undefined, undefined, { set_id: setId, tcg_language: currentLanguage });
       }
       return null;
@@ -342,7 +339,7 @@ export function TCGAlbumPage({
         <TCGProgressBar owned={completion.owned} total={completion.total} size="lg" className="max-w-md" />
         {demoOwnership && <>
           <p role="status" aria-live="polite" aria-atomic="true" className="mt-2 text-sm font-semibold tabular-nums">{t('tcg.demo.progress', { owned: completion.owned, total: completion.total, percent: completion.total > 0 && completion.owned > 0 && completion.percentage === 0 ? '<1' : completion.percentage })}</p>
-          <TCGDemoNotice setId={set.id} language={selectedLanguage} />
+          <TCGDemoNotice setId={set.id} language={selectedLanguage} ownedCardIds={ownedIds} />
         </>}
         {activation && !demoOwnership && firstValueReached && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-emerald-500/35 bg-emerald-500/10 p-3" role="status" aria-live="polite">
