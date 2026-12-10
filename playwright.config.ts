@@ -63,7 +63,7 @@ export default defineConfig({
   expect: { timeout: 5_000 },
   fullyParallel: false,
   workers: 1,
-  reporter: [['list']],
+  reporter: authenticatedE2E ? [['./e2e/sanitized-auth-reporter.mjs']] : [['list']],
   outputDir: authenticatedE2E ? 'test-results/authenticated-e2e' : 'test-results/hermes-retest',
   testMatch: authenticatedE2E ? '**/tcg-authenticated-*.spec.ts' : '**/*.spec.ts',
   testIgnore: authenticatedE2E ? [] : ['**/tcg-authenticated-*.spec.ts'],
