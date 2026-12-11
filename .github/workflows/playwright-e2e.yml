@@ -1,9 +1,6 @@
 name: Playwright E2E — TCG catalog
 
 on:
-  push:
-    branches:
-      - codex/tcg-binder-access-prerequisite
   pull_request:
     branches:
       - master
@@ -143,7 +140,6 @@ jobs:
       (github.event_name == 'workflow_dispatch' &&
        ((inputs.manual_target == 'codex/tcg-binder-access-prerequisite' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
         (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))) ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.number == 99 &&
        github.event.pull_request.head.ref == 'codex/tcg-binder-access-prerequisite' &&
@@ -184,7 +180,6 @@ jobs:
        inputs.discovery_only != true &&
       ((inputs.manual_target == 'codex/tcg-binder-access-prerequisite' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
        (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))) ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.number == 99 &&
        github.event.pull_request.head.ref == 'codex/tcg-binder-access-prerequisite' &&
@@ -195,7 +190,6 @@ jobs:
     env:
       AUTHENTICATED_E2E_TARGET: >-
         ${{ inputs.manual_target ||
-            (github.event_name == 'push' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite' && 'codex/tcg-binder-access-prerequisite') ||
             (github.event_name == 'pull_request' && github.event.pull_request.number == 99 && github.event.pull_request.head.ref == 'codex/tcg-binder-access-prerequisite' && github.event.pull_request.head.repo.full_name == 'teefloo/Lunidex' && 'codex/tcg-binder-access-prerequisite') }}
     concurrency:
       group: lunidex-test-neon-schema

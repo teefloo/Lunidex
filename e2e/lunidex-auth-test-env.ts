@@ -1,4 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 
 export interface SyntheticCredentials {
@@ -391,6 +393,52 @@ export async function deleteSyntheticAccountThroughUi(
   } finally {
     page.off('dialog', handlePrompt);
   }
+}
+
+export function cleanupSyntheticAccountInLunidexTest(
+  credentials: SyntheticCredentials,
+  reportPhase: PhaseReporter = () => {},
+): boolean {
+  if (!isSyntheticAccountEmail(credentials.email)) return false;
+  if (process.env.E2E_AUTH_TEST_ENVIRONMENT !== 'lunidex-test') return false;
+
+  const databaseUrl = process.env.E2E_AUTH_TEST_NEON_DATABASE_URL;
+  const authBaseUrl = process.env.E2E_AUTH_TEST_NEON_AUTH_BASE_URL;
+  const authJwksUrl = process.env.E2E_AUTH_TEST_NEON_AUTH_JWKS_URL;
+  if (!databaseUrl || !authBaseUrl || !authJwksUrl) {
+    reportPhase('cleanup-deletion-incomplete');
+    return false;
+  }
+
+  const env: Partial<NodeJS.ProcessEnv> = {
+    PATH: process.env.PATH ?? '/usr/bin:/bin',
+    ...(process.env.HOME ? { HOME: process.env.HOME } : {}),
+    E2E_AUTH_TEST_NEON_DATABASE_URL: databaseUrl,
+    E2E_AUTH_TEST_NEON_AUTH_BASE_URL: authBaseUrl,
+    E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: authJwksUrl,
+  };
+
+  const cleanupResult = spawnSync(
+    process.execPath,
+    [path.resolve(process.cwd(), 'scripts/e2e/cleanup-synthetic-auth-accounts.mjs')],
+    { env: env as NodeJS.ProcessEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  if (cleanupResult.error || cleanupResult.status !== 0) {
+    reportPhase('cleanup-deletion-incomplete');
+    return false;
+  }
+
+  const countResult = spawnSync(
+    process.execPath,
+    [path.resolve(process.cwd(), 'scripts/e2e/count-synthetic-auth-accounts.mjs'), 'after'],
+    { env: env as NodeJS.ProcessEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  const verifiedZero = !countResult.error
+    && countResult.status === 0
+    && typeof countResult.stdout === 'string'
+    && countResult.stdout.includes('synthetic_auth_account_count_status=verified_zero');
+  reportPhase(verifiedZero ? 'cleanup-deletion-confirmed' : 'cleanup-deletion-incomplete');
+  return verifiedZero;
 }
 
 export function ensureSignedIn(page: Page, reportPhase?: PhaseReporter): Promise<string>;

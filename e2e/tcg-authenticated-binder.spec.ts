@@ -5,8 +5,8 @@ import {
   authE2ESkipReason,
   type AuthFlowPhase,
   blockTelemetryRequests,
+  cleanupSyntheticAccountInLunidexTest,
   createSyntheticCredentials,
-  deleteSyntheticAccountThroughUi,
   getAuthDialog,
   openDashboardAccountSection,
   readAuthSessionUserId,
@@ -173,7 +173,7 @@ test.describe('authenticated custom binder lifecycle', () => {
 
   let pendingCleanup: PendingBinderCleanup | null = null;
 
-  test.afterEach(async ({ browser }) => {
+  test.afterEach(async () => {
     let cleanupStatus: SanitizedCleanupStatus = 'not-needed';
     const cleanup = pendingCleanup;
     pendingCleanup = null;
@@ -193,27 +193,15 @@ test.describe('authenticated custom binder lifecycle', () => {
       cleanupConfirmed = workContextClosed && !cleanup.accountMayExist;
       if (cleanup.accountMayExist) {
         markPhase('cleanup-account-removal-started');
-        let cleanupContext: BrowserContext | null = null;
-        let cleanupContextClosed = true;
         let accountDeleted = false;
         try {
-          cleanupContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-          await blockTelemetryRequests(cleanupContext);
-          const cleanupPage = await cleanupContext.newPage();
-          accountDeleted = await deleteSyntheticAccountThroughUi(cleanupPage, cleanup.credentials, markPhase);
+          // UI account deletion returns 202 pending on Managed Neon Auth /delete-user (tracked in #112);
+          // use the validated lunidex-test synthetic cleanup and verified_zero check here.
+          accountDeleted = cleanupSyntheticAccountInLunidexTest(cleanup.credentials, markPhase);
         } catch {
           markPhase('cleanup-ui-operation-threw');
-        } finally {
-          if (cleanupContext) {
-            try {
-              await cleanupContext.close();
-            } catch {
-              markPhase('cleanup-context-close-failed');
-              cleanupContextClosed = false;
-            }
-          }
         }
-        cleanupConfirmed = accountDeleted && workContextClosed && cleanupContextClosed;
+        cleanupConfirmed = accountDeleted && workContextClosed;
       }
 
       if (cleanupConfirmed) {
@@ -222,7 +210,7 @@ test.describe('authenticated custom binder lifecycle', () => {
         test.info().annotations.push({
           type: 'synthetic-account-cleanup',
           description: cleanup.accountMayExist
-            ? 'Deletion was confirmed through the normal account UI.'
+            ? 'Deletion was confirmed via the isolated lunidex-test synthetic cleanup and verified_zero check (UI Delete account tracked in #112).'
             : 'No signup attempt reached the account-creation phase.',
         });
       } else {
