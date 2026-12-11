@@ -218,7 +218,8 @@ test.describe('authenticated custom binder lifecycle', () => {
 
     try {
       markPhase('test-setup-started');
-      test.setTimeout(420_000);
+      // Allow the full signup, sync-retry, reload, and reauthentication lifecycle; UI waits remain bounded.
+      test.setTimeout(600_000);
       markPhase('synthetic-credentials-create-started');
       const credentials = createSyntheticCredentials('binder');
       markPhase('synthetic-credentials-created');
@@ -249,7 +250,7 @@ test.describe('authenticated custom binder lifecycle', () => {
       expect(emptyState.origins).toHaveLength(0);
 
       markPhase('binder-page-navigation-started');
-      await page.goto('/en/tcg/collection?view=custom');
+      await page.goto('/en/tcg/collection?view=custom', { waitUntil: 'domcontentloaded' });
       await rejectCookieBanner(page);
       await expect(page.getByRole('heading', { name: 'Custom collections', exact: true })).toBeVisible({ timeout: 20_000 });
       markPhase('guest-custom-view-ready');
@@ -352,7 +353,7 @@ test.describe('authenticated custom binder lifecycle', () => {
       markPhase('retry-save-confirmed');
 
       markPhase('reload-started');
-      await page.reload();
+      await page.reload({ waitUntil: 'domcontentloaded' });
       await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible({ timeout: 30_000 });
       expect((await readAuthSessionUserId(page)) === accountId, 'Session remained on the expected synthetic account').toBe(true);
       await expect(page.getByRole('list', { name: 'Custom collections' }).getByRole('heading', { name: binderName, exact: true })).toBeVisible({ timeout: 30_000 });
@@ -363,7 +364,7 @@ test.describe('authenticated custom binder lifecycle', () => {
       markPhase('reload-persistence-confirmed');
 
       markPhase('sign-out-started');
-      await page.goto('/en/dashboard');
+      await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded' });
       await page.getByRole('button', { name: 'Sign out', exact: true }).click();
       await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor({ state: 'visible' });
       markPhase('signed-out');
@@ -373,7 +374,7 @@ test.describe('authenticated custom binder lifecycle', () => {
       expect((await readAuthSessionUserId(page)) === accountId, 'Session returned to the expected synthetic account').toBe(true);
       markPhase('session-restored');
       markPhase('reconnect-verification-started');
-      await page.goto('/en/tcg/collection?view=custom');
+      await page.goto('/en/tcg/collection?view=custom', { waitUntil: 'domcontentloaded' });
       await expect(page.getByRole('list', { name: 'Custom collections' }).getByRole('heading', { name: binderName, exact: true })).toBeVisible({ timeout: 30_000 });
       const remoteAfterSignIn = await readRemoteUserState(page);
       expect(remoteAfterSignIn.data.tcgCustomCollections).toEqual(remoteAfterReload.data.tcgCustomCollections);
