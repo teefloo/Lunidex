@@ -10,6 +10,7 @@ vi.mock('@neondatabase/auth/next/server', () => ({
   })),
 }));
 
+import { rewriteDevelopmentAuthResponse } from './local-cookies';
 import {
   deleteNeonAuthUser,
   extractNeonAuthSessionToken,
@@ -151,5 +152,105 @@ describe('Neon Auth user deletion', () => {
     );
     expect(await forwardedRequest.json()).toEqual({ password: 'secret-password' });
     expect(await context.params).toEqual({ path: ['delete-user'] });
+  });
+
+  it('strips Authorization bearer JWT when a development session cookie is present in development', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const upstreamResponse = new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    mocks.post.mockResolvedValue(upstreamResponse);
+
+    const request = new Request('http://127.0.0.1:3000/api/account', {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer short-lived-neon-jwt',
+        Cookie: 'lunidex-neon-auth.session_token=dev-token',
+        Origin: 'http://127.0.0.1:3000',
+      },
+    });
+
+    const result = await deleteNeonAuthUser(request, 'secret-password');
+
+    expect(result).toEqual({ success: true, response: upstreamResponse });
+    expect(mocks.post).toHaveBeenCalledOnce();
+    const [forwardedRequest, context] = mocks.post.mock.calls[0] as [Request, { params: Promise<unknown> }];
+    expect(forwardedRequest.headers.get('authorization')).toBeNull();
+    expect(forwardedRequest.headers.get('cookie')).toBe('__Secure-neon-auth.session_token=dev-token');
+    expect(await context.params).toEqual({ path: ['delete-user'] });
+  });
+
+  it('strips Authorization bearer JWT when a secure session cookie is present outside development', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    const upstreamResponse = new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    mocks.post.mockResolvedValue(upstreamResponse);
+
+    const request = new Request('https://lunidex.app/api/account', {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer short-lived-neon-jwt',
+        Cookie: '__Secure-neon-auth.session_token=prod-token',
+        Origin: 'https://lunidex.app',
+      },
+    });
+
+    const result = await deleteNeonAuthUser(request, 'secret-password');
+
+    expect(result).toEqual({ success: true, response: upstreamResponse });
+    expect(mocks.post).toHaveBeenCalledOnce();
+    const [forwardedRequest, context] = mocks.post.mock.calls[0] as [Request, { params: Promise<unknown> }];
+    expect(forwardedRequest.headers.get('authorization')).toBeNull();
+    expect(forwardedRequest.headers.get('cookie')).toBe('__Secure-neon-auth.session_token=prod-token');
+    expect(await context.params).toEqual({ path: ['delete-user'] });
+  });
+
+  it('preserves Authorization bearer token when no session cookie is present', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    const upstreamResponse = new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    mocks.post.mockResolvedValue(upstreamResponse);
+
+    const request = new Request('https://lunidex.app/api/account', {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer native-session-token',
+        Origin: 'https://lunidex.app',
+      },
+    });
+
+    const result = await deleteNeonAuthUser(request, 'secret-password');
+
+    expect(result).toEqual({ success: true, response: upstreamResponse });
+    expect(mocks.post).toHaveBeenCalledOnce();
+    const [forwardedRequest, context] = mocks.post.mock.calls[0] as [Request, { params: Promise<unknown> }];
+    expect(forwardedRequest.headers.get('authorization')).toBe('Bearer native-session-token');
+    expect(forwardedRequest.headers.get('cookie')).toBeNull();
+    expect(await context.params).toEqual({ path: ['delete-user'] });
+  });
+
+  it('rewrites Set-Cookie headers on a 204 response for plain HTTP development requests', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const request = new Request('http://127.0.0.1:3000/api/account', { method: 'DELETE' });
+    const response = new Response(null, { status: 204 });
+    response.headers.append(
+      'Set-Cookie',
+      '__Secure-neon-auth.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict; Secure',
+    );
+
+    const rewritten = rewriteDevelopmentAuthResponse(response, request);
+
+    expect(rewritten.status).toBe(204);
+    expect(rewritten.headers.getSetCookie()).toEqual([
+      'lunidex-neon-auth.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict',
+    ]);
   });
 });

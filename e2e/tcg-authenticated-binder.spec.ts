@@ -121,8 +121,20 @@ async function publishSanitizedReport(cleanupStatus: SanitizedCleanupStatus): Pr
   const effectiveFailedPhase = failedPhase ?? (testFailed ? lastTestBodyPhase : null);
   const effectiveFailureCategory = failureCategory
     ?? (testFailed ? classifySanitizedAuthFailure(effectiveFailedPhase) : null);
+  const hasSpecificCleanupSubPhase = cleanupStatus === 'unconfirmed'
+    && phaseHistory.some((phase) => (
+      phase.startsWith('cleanup-')
+      && phase !== 'cleanup-not-confirmed'
+      && phase !== 'cleanup-ui-operation-threw'
+    ));
+  const phasesForReport = hasSpecificCleanupSubPhase
+    ? phaseHistory.filter((phase) => (
+      phase !== 'cleanup-not-confirmed'
+      && phase !== 'cleanup-ui-operation-threw'
+    ))
+    : phaseHistory;
   const report = buildSanitizedAuthReport(
-    phaseHistory,
+    phasesForReport,
     effectiveFailedPhase,
     effectiveFailureCategory,
     cleanupStatus,

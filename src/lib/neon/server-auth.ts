@@ -118,6 +118,13 @@ export async function deleteNeonAuthUser(
   if (!auth) return null;
 
   const headers = new Headers(request.headers);
+  // Browser requests via fetchAppApi attach a short-lived Neon JWT in Authorization
+  // alongside the session cookie; strip it when a session cookie is present so
+  // Neon Auth /delete-user authenticates with the session cookie while preserving
+  // bearer-only native clients when no session cookie is sent.
+  if (extractNeonAuthSessionToken(request.headers.get('cookie'))) {
+    headers.delete('authorization');
+  }
   headers.set('Content-Type', 'application/json');
   headers.delete('Content-Length');
   const body = password ? { password } : {};
