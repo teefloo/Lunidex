@@ -361,6 +361,17 @@ jobs:
           echo "::error title=Authenticated E2E cleanup unverified::Cleanup and zero-count verification were not both confirmed after the test."
           exit 1
 
+      - name: Publish sanitized authenticated E2E report
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanitized-authenticated-e2e-report
+          path: test-results/authenticated-e2e/sanitized-authenticated-e2e-report.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run PR #100 authenticated demo transfer regression
         if: inputs.manual_target == 'codex/tcg-demo-account-transfer'
         env:

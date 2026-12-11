@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import {
   buildSanitizedAuthReport,
   classifySanitizedAuthFailure,
@@ -7,6 +9,7 @@ import {
 } from './sanitized-auth-report.cjs';
 
 const SANITIZED_REPORT_ATTACHMENT = 'sanitized-authenticated-e2e-report.json';
+const DEFAULT_SANITIZED_REPORT_PATH = 'test-results/authenticated-e2e/sanitized-authenticated-e2e-report.json';
 
 function safeTestStatus(status) {
   if (status === 'passed') return 'passed';
@@ -104,7 +107,11 @@ function fallbackReport(stdout, testStatus) {
 
 /** Publishes only fixed status enums and the exact sanitized test attachment. */
 export default class SanitizedAuthenticatedE2EReporter {
-  constructor() {
+  constructor(options = {}) {
+    const configuredReportPath = options?.reportPath;
+    this.reportPath = resolve(typeof configuredReportPath === 'string'
+      ? configuredReportPath
+      : DEFAULT_SANITIZED_REPORT_PATH);
     this.reports = [];
     this.testStatuses = [];
     this.startedTestCount = 0;
@@ -186,6 +193,12 @@ export default class SanitizedAuthenticatedE2EReporter {
       runStatus,
       this.discoveredTestCount,
     );
+    try {
+      mkdirSync(dirname(this.reportPath), { recursive: true, mode: 0o700 });
+      writeFileSync(this.reportPath, `${JSON.stringify(annotation)}\n`, { mode: 0o600 });
+    } catch {
+      throw new Error('Sanitized authenticated E2E report publication failed');
+    }
     process.stdout.write(`::notice title=Sanitized authenticated E2E report::${escapeWorkflowData(JSON.stringify(annotation))}\n`);
   }
 }

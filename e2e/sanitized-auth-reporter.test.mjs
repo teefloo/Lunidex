@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { sanitizeSanitizedAuthAnnotation } from './sanitized-auth-report.cjs';
 import SanitizedAuthenticatedE2EReporter from './sanitized-auth-reporter.mjs';
@@ -67,6 +70,67 @@ test('authenticated reporter emits status only and never inspects test details',
   ].join('\n'));
   assert.equal((output.match(/::notice/g) ?? []).length, 1);
   assert.doesNotMatch(output, /private-email|example\.test|secret text|lastFailedPhase|raw secret|password/i);
+});
+
+test('publishes only the sanitized report file after a failed E2E run', () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'lunidex-auth-e2e-report-'));
+  const reportPath = join(tempDir, 'sanitized-authenticated-e2e-report.json');
+  const reporter = new SanitizedAuthenticatedE2EReporter({ reportPath });
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    const reportBody = Buffer.from(JSON.stringify({
+      phases: [
+        { phase: 'signup-ui-completed', status: 'passed' },
+        { phase: 'account-session-check-started', status: 'failed' },
+        { phase: 'private@example.test', status: 'failed' },
+      ],
+      outcome: 'failed',
+      lastFailedPhase: 'account-session-check-started',
+      errorCategory: 'authentication',
+      cleanupStatus: 'confirmed',
+      email: 'private@example.test',
+      userId: 'synthetic-user-id',
+      accessToken: 'secret-token-value',
+      error: 'raw failure text',
+    }));
+    reporter.onBegin({}, { allTests: () => [{}] });
+    reporter.onTestBegin({});
+    reporter.onTestEnd({}, {
+      status: 'failed',
+      attachments: [{
+        name: 'sanitized-authenticated-e2e-report.json',
+        contentType: 'application/json',
+        body: reportBody,
+      }],
+      stdout: [Buffer.from('private@example.test secret-token-value raw failure text')],
+    });
+    reporter.onEnd({ status: 'failed' });
+
+    const published = JSON.parse(readFileSync(reportPath, 'utf8'));
+    assert.deepEqual(published, {
+      phases: [
+        { phase: 'signup-ui-completed', status: 'passed' },
+        { phase: 'account-session-check-started', status: 'failed' },
+      ],
+      outcome: 'failed',
+      failurePhase: 'account-session-check-started',
+      errorCategory: 'authentication',
+      cleanupStatus: 'confirmed',
+      discoveredTestCount: 1,
+    });
+    assert.doesNotMatch(JSON.stringify(published), /private@example\.test|synthetic-user-id|secret-token-value|raw failure text/i);
+    assert.match(output, /::notice title=Sanitized authenticated E2E report::/);
+    assert.doesNotMatch(output, /private@example\.test|synthetic-user-id|secret-token-value|raw failure text/i);
+  } finally {
+    process.stdout.write = originalWrite;
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });
 
 test('emits only the number of discovered tests without reading test details', () => {
