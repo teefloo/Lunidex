@@ -5,6 +5,7 @@ import {
   classifySanitizedAuthFailure,
   classifyPlaywrightGlobalError,
   parseSanitizedAuthPhaseLine,
+  sanitizeSanitizedAuthAnnotation,
 } from './sanitized-auth-report.cjs';
 
 test('classifies only static phases into a bounded category enum', () => {
@@ -103,6 +104,7 @@ test('setup phase markers are retained as fixed labels and arbitrary text is dis
     lastFailedPhase: 'browser-context-create-started',
     errorCategory: 'browser_setup',
     cleanupStatus: 'not-needed',
+    lastCleanupPhase: null,
   });
   assert.doesNotMatch(JSON.stringify(report), /email@example\.test/);
 });
@@ -140,6 +142,7 @@ test('sanitized report retains known phases and exposes only enum status fields'
     lastFailedPhase: 'session-api-confirmation-started',
     errorCategory: 'authentication',
     cleanupStatus: 'unconfirmed',
+    lastCleanupPhase: 'cleanup-not-confirmed',
   });
   assert.equal(JSON.stringify(report).includes('@example.test'), false);
   assert.deepEqual(Object.keys(report), [
@@ -148,6 +151,7 @@ test('sanitized report retains known phases and exposes only enum status fields'
     'lastFailedPhase',
     'errorCategory',
     'cleanupStatus',
+    'lastCleanupPhase',
   ]);
   assert.deepEqual(Object.keys(report.phases[0]), ['phase', 'status']);
 });
@@ -166,6 +170,7 @@ test('defaults invalid categories and cleanup statuses without retaining caller 
     lastFailedPhase: null,
     errorCategory: 'cleanup',
     cleanupStatus: 'unconfirmed',
+    lastCleanupPhase: null,
   });
 });
 
@@ -178,6 +183,32 @@ test('marks a completed test with confirmed cleanup as no error', () => {
       lastFailedPhase: null,
       errorCategory: 'none',
       cleanupStatus: 'confirmed',
+      lastCleanupPhase: null,
     },
   );
+});
+
+test('unconfirmed cleanup exposes only its last allowlisted phase', () => {
+  const report = buildSanitizedAuthReport(
+    [
+      'test-flow-completed',
+      'cleanup-started',
+      'cleanup-account-removal-started',
+      'cleanup-deletion-incomplete',
+      'cleanup-secret-user-value',
+    ],
+    'cleanup-started',
+    'cleanup',
+    'unconfirmed',
+  );
+
+  assert.equal(report.lastCleanupPhase, 'cleanup-deletion-incomplete');
+  assert.deepEqual(report.phases, [{ phase: 'test-flow-completed', status: 'passed' }]);
+
+  const annotation = sanitizeSanitizedAuthAnnotation({
+    ...report,
+    lastCleanupPhase: 'cleanup-secret-user-value',
+  });
+  assert.equal(annotation.lastCleanupPhase, null);
+  assert.doesNotMatch(JSON.stringify({ report, annotation }), /secret-user-value/);
 });

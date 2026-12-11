@@ -14,6 +14,7 @@ const DEFAULT_SANITIZED_REPORT_PATH = 'test-results/authenticated-e2e/sanitized-
 function safeTestStatus(status) {
   if (status === 'passed') return 'passed';
   if (status === 'skipped') return 'skipped';
+  if (status === 'timedOut' || status === 'timedout') return 'timed_out';
   return 'failed';
 }
 
@@ -56,14 +57,24 @@ function aggregateSanitizedReports(reports, testStatuses, runStatus, discoveredT
     ? 'unconfirmed'
     : reports.some((report) => report.cleanupStatus === 'confirmed') ? 'confirmed' : 'not-needed';
   const reportFailure = reports.find((report) => report.errorCategory !== 'none')?.errorCategory;
-  const errorCategory = outcome === 'passed' ? 'none' : reportFailure ?? 'unknown';
+  const timedOut = testStatuses.includes('timed_out');
+  const errorCategory = outcome === 'passed' ? 'none' : timedOut ? 'timeout' : reportFailure ?? 'unknown';
+  const testStatus = timedOut
+    ? 'timed_out'
+    : outcome === 'passed' ? 'passed'
+      : testStatuses.length > 0 && testStatuses.every((status) => status === 'skipped') ? 'skipped' : 'failed';
+  const failurePhase = timedOut
+    ? reports.flatMap((report) => report.phases).at(-1)?.phase ?? 'playwright-test-started'
+    : reports.find((report) => report.failurePhase)?.failurePhase ?? null;
 
   return {
     phases: reports.flatMap((report) => report.phases),
     outcome,
-    failurePhase: reports.find((report) => report.failurePhase)?.failurePhase ?? null,
+    testStatus,
+    failurePhase,
     errorCategory,
     cleanupStatus,
+    lastCleanupPhase: reports.find((report) => report.cleanupStatus === 'unconfirmed' && report.lastCleanupPhase)?.lastCleanupPhase ?? null,
     discoveredTestCount,
   };
 }
@@ -91,7 +102,9 @@ function fallbackReport(stdout, testStatus) {
     ? phases[bodyFailureIndex - 1] ?? null
     : cleanupFailed ? phases.findLast((phase) => phase.startsWith('cleanup-')) ?? null
       : testStatus === 'failed' ? operationPhases.at(-1) ?? null : null;
-  const errorCategory = testStatus === 'passed' && !cleanupFailed
+  const errorCategory = testStatus === 'timed_out'
+    ? 'timeout'
+    : testStatus === 'passed' && !cleanupFailed
     ? 'none'
     : cleanupFailed && bodyFailureIndex < 0
       ? 'cleanup'
@@ -147,11 +160,11 @@ export default class SanitizedAuthenticatedE2EReporter {
       return;
     }
 
-    if (status === 'failed' && this.startedTestCount > 0) {
+    if ((status === 'failed' || status === 'timed_out') && this.startedTestCount > 0) {
       this.reports.push(sanitizeSanitizedAuthAnnotation(buildSanitizedAuthReport(
         ['playwright-test-started'],
         'playwright-test-started',
-        'test_setup',
+        status === 'timed_out' ? 'timeout' : 'test_setup',
         'unconfirmed',
       )));
       return;

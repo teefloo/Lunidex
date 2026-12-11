@@ -298,6 +298,11 @@ function buildSanitizedAuthReport(phases, failedPhase, failureCategory, cleanupS
       && phase !== 'test-body-failed')
     : [];
   const safeCleanupStatus = cleanupStatuses.has(cleanupStatus) ? cleanupStatus : 'unconfirmed';
+  const safeLastCleanupPhase = safeCleanupStatus === 'unconfirmed' && Array.isArray(phases)
+    ? phases.filter((phase) => typeof phase === 'string'
+      && allowedPhases.has(phase)
+      && phase.startsWith('cleanup-')).at(-1) ?? null
+    : null;
   const safeFailedPhase = typeof failedPhase === 'string'
     && allowedPhases.has(failedPhase)
     && failedPhase !== 'test-body-failed'
@@ -325,6 +330,7 @@ function buildSanitizedAuthReport(phases, failedPhase, failureCategory, cleanupS
     lastFailedPhase: safeFailedPhase,
     errorCategory: safeFailureCategory,
     cleanupStatus: safeCleanupStatus,
+    lastCleanupPhase: safeLastCleanupPhase,
   };
 }
 
@@ -335,6 +341,7 @@ function sanitizeSanitizedAuthAnnotation(value) {
       outcome: 'failed',
       errorCategory: 'unknown',
       cleanupStatus: 'unconfirmed',
+      lastCleanupPhase: null,
     };
   }
 
@@ -356,6 +363,12 @@ function sanitizeSanitizedAuthAnnotation(value) {
   const cleanupStatus = cleanupStatuses.has(candidate.cleanupStatus)
     ? candidate.cleanupStatus
     : 'unconfirmed';
+  const lastCleanupPhase = cleanupStatus === 'unconfirmed'
+    && typeof candidate.lastCleanupPhase === 'string'
+    && allowedPhases.has(candidate.lastCleanupPhase)
+    && candidate.lastCleanupPhase.startsWith('cleanup-')
+    ? candidate.lastCleanupPhase
+    : null;
   const reportedFailurePhase = typeof candidate.lastFailedPhase === 'string'
     && allowedPhases.has(candidate.lastFailedPhase)
     && candidate.lastFailedPhase !== 'test-body-failed'
@@ -370,7 +383,7 @@ function sanitizeSanitizedAuthAnnotation(value) {
     ? 'passed'
     : 'failed';
 
-  return { phases, outcome, failurePhase, errorCategory, cleanupStatus };
+  return { phases, outcome, failurePhase, errorCategory, cleanupStatus, lastCleanupPhase };
 }
 
 exports.classifySanitizedAuthFailure = classifySanitizedAuthFailure;

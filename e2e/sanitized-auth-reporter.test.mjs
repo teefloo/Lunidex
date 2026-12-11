@@ -65,7 +65,7 @@ test('authenticated reporter emits status only and never inspects test details',
     '[authenticated-e2e] tests-discovered=0',
     '[authenticated-e2e] test=failed',
     '[authenticated-e2e] run=failed',
-    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"signup-ui-completed","status":"passed"},{"phase":"account-session-check-started","status":"failed"}],"outcome":"failed","failurePhase":"account-session-check-started","errorCategory":"authentication","cleanupStatus":"unconfirmed","discoveredTestCount":0}',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"signup-ui-completed","status":"passed"},{"phase":"account-session-check-started","status":"failed"}],"outcome":"failed","testStatus":"failed","failurePhase":"account-session-check-started","errorCategory":"authentication","cleanupStatus":"unconfirmed","lastCleanupPhase":null,"discoveredTestCount":0}',
     '',
   ].join('\n'));
   assert.equal((output.match(/::notice/g) ?? []).length, 1);
@@ -119,9 +119,11 @@ test('publishes only the sanitized report file after a failed E2E run', () => {
         { phase: 'account-session-check-started', status: 'failed' },
       ],
       outcome: 'failed',
+      testStatus: 'failed',
       failurePhase: 'account-session-check-started',
       errorCategory: 'authentication',
       cleanupStatus: 'confirmed',
+      lastCleanupPhase: null,
       discoveredTestCount: 1,
     });
     assert.doesNotMatch(JSON.stringify(published), /private@example\.test|synthetic-user-id|secret-token-value|raw failure text/i);
@@ -164,7 +166,7 @@ test('emits only the number of discovered tests without reading test details', (
   assert.doesNotMatch(output, /test titles|configuration details/);
 });
 
-test('other test statuses are reduced to a fixed enum', () => {
+test('timedOut remains a fixed status and timeout category', () => {
   const reporter = new SanitizedAuthenticatedE2EReporter();
   const originalWrite = process.stdout.write;
   let output = '';
@@ -183,11 +185,53 @@ test('other test statuses are reduced to a fixed enum', () => {
 
   assert.equal(output, [
     '[authenticated-e2e] test=skipped',
-    '[authenticated-e2e] test=failed',
+    '[authenticated-e2e] test=timed_out',
     '[authenticated-e2e] run=failed',
-    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"playwright-test-started","status":"failed"}],"outcome":"failed","failurePhase":"playwright-test-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed","discoveredTestCount":null}',
+    '::notice title=Sanitized authenticated E2E report::{"phases":[{"phase":"playwright-test-started","status":"failed"}],"outcome":"failed","testStatus":"timed_out","failurePhase":"playwright-test-started","errorCategory":"timeout","cleanupStatus":"unconfirmed","lastCleanupPhase":null,"discoveredTestCount":null}',
     '',
   ].join('\n'));
+});
+
+test('timeout remains the root failure while unconfirmed cleanup reports only its safe phase', () => {
+  const reporter = new SanitizedAuthenticatedE2EReporter();
+  const originalWrite = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => {
+    output += String(chunk);
+    return true;
+  };
+
+  try {
+    reporter.onTestBegin({});
+    reporter.onTestEnd({}, {
+      status: 'timedOut',
+      attachments: [{
+        name: 'sanitized-authenticated-e2e-report.json',
+        contentType: 'application/json',
+        body: Buffer.from(JSON.stringify({
+          phases: [{ phase: 'test-flow-completed', status: 'passed' }],
+          outcome: 'failed',
+          lastFailedPhase: 'cleanup-started',
+          errorCategory: 'cleanup',
+          cleanupStatus: 'unconfirmed',
+          lastCleanupPhase: 'cleanup-deletion-incomplete',
+          email: 'private@example.test',
+          error: 'raw failure details',
+        })),
+      }],
+    });
+    reporter.onEnd({ status: 'failed' });
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+
+  assert.match(output, /"testStatus":"timed_out"/);
+  assert.match(output, /"failurePhase":"test-flow-completed"/);
+  assert.match(output, /"errorCategory":"timeout"/);
+  assert.match(output, /"cleanupStatus":"unconfirmed"/);
+  assert.match(output, /"lastCleanupPhase":"cleanup-deletion-incomplete"/);
+  assert.doesNotMatch(output, /"failurePhase":"cleanup-started"/);
+  assert.doesNotMatch(output, /private@example\.test|raw failure details/);
 });
 
 test('failed test with no phase data gets only the fixed Playwright start fallback', () => {
@@ -217,7 +261,7 @@ test('failed test with no phase data gets only the fixed Playwright start fallba
 
   assert.match(output, /\[authenticated-e2e\] test=started/);
   assert.match(output, /"phases":\[\{"phase":"playwright-test-started","status":"failed"\}\]/);
-  assert.match(output, /"failurePhase":"playwright-test-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed"/);
+  assert.match(output, /"failurePhase":"playwright-test-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed","lastCleanupPhase":null/);
   assert.doesNotMatch(output, /private@example\.test|failure detail/);
 });
 
@@ -280,7 +324,7 @@ test('failed runner with no test results gets only the fixed run-start fallback'
   }
 
   assert.match(output, /"phases":\[\{"phase":"playwright-run-started","status":"failed"\}\]/);
-  assert.match(output, /"failurePhase":"playwright-run-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed","discoveredTestCount":null/);
+  assert.match(output, /"failurePhase":"playwright-run-started","errorCategory":"test_setup","cleanupStatus":"unconfirmed","lastCleanupPhase":null,"discoveredTestCount":null/);
   assert.doesNotMatch(output, /arbitrary|secret-value|example\.test/i);
 });
 
@@ -314,7 +358,7 @@ test('global Playwright errors contribute only a classified enum to fallback rep
   }
 
   assert.match(output, /"phase":"playwright-run-started","status":"failed"/);
-  assert.match(output, /"errorCategory":"playwright_config","cleanupStatus":"unconfirmed","discoveredTestCount":0/);
+  assert.match(output, /"errorCategory":"playwright_config","cleanupStatus":"unconfirmed","lastCleanupPhase":null,"discoveredTestCount":0/);
   assert.doesNotMatch(output, /private@example\.test|secret-value|Failed to load/);
 });
 
@@ -370,7 +414,8 @@ test('fallback report recovers static phases from test output when its attachmen
   assert.match(output, /"phases":\[\{"phase":"browser-context-created","status":"passed"\},\{"phase":"auth-form-visible","status":"passed"\},\{"phase":"account-session-check-started","status":"failed"\}\]/);
   assert.match(output, /"failurePhase":"account-session-check-started"/);
   assert.match(output, /"errorCategory":"authentication","cleanupStatus":"unconfirmed"/);
-  assert.doesNotMatch(output, /arbitrary output|test-body-failed|cleanup-not-confirmed/);
+  assert.match(output, /"lastCleanupPhase":"cleanup-not-confirmed"/);
+  assert.doesNotMatch(output, /arbitrary output|test-body-failed/);
 });
 
 test('fallback report identifies browser setup failure and actual no-account cleanup status', () => {
@@ -454,7 +499,7 @@ test('fallback report confirms a completed flow when its attachment is unavailab
     process.stdout.write = originalWrite;
   }
 
-  assert.match(output, /"outcome":"passed","failurePhase":null,"errorCategory":"none","cleanupStatus":"confirmed"/);
+  assert.match(output, /"outcome":"passed","testStatus":"passed","failurePhase":null,"errorCategory":"none","cleanupStatus":"confirmed","lastCleanupPhase":null/);
 });
 
 test('preflight annotations preserve only fixed metadata phases and enums', () => {
@@ -475,6 +520,7 @@ test('preflight annotations preserve only fixed metadata phases and enums', () =
     failurePhase: 'synthetic-auth-preflight',
     errorCategory: 'auth_relation_missing',
     cleanupStatus: 'not-run',
+    lastCleanupPhase: null,
   });
   assert.equal(JSON.stringify(annotation).includes('@example.test'), false);
   assert.equal(JSON.stringify(annotation).includes('secret.example'), false);

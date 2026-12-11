@@ -1,4 +1,5 @@
 export type SanitizedCleanupStatus = 'not-needed' | 'not-run' | 'confirmed' | 'unconfirmed';
+export type SanitizedAuthTestStatus = 'passed' | 'failed' | 'skipped' | 'timed_out';
 
 export type SanitizedErrorCategory =
   | 'none'
@@ -37,14 +38,22 @@ export interface SanitizedAuthReport {
   lastFailedPhase?: string | null;
   errorCategory: SanitizedErrorCategory;
   cleanupStatus: SanitizedCleanupStatus;
+  lastCleanupPhase?: string | null;
 }
 
 export interface SanitizedAuthAnnotation {
   phases: Array<{ phase: string; status: 'passed' | 'failed' }>;
   outcome: 'passed' | 'failed';
+  testStatus?: SanitizedAuthTestStatus;
   failurePhase?: string | null;
   errorCategory: SanitizedErrorCategory;
   cleanupStatus: SanitizedCleanupStatus;
+  lastCleanupPhase?: string | null;
+}
+
+export interface SanitizedAuthenticatedE2EReport extends SanitizedAuthAnnotation {
+  testStatus: SanitizedAuthTestStatus;
+  discoveredTestCount: number | null;
 }
 
 export function classifySanitizedAuthFailure(lastCompletedPhase: string | null | undefined): SanitizedErrorCategory;
