@@ -48,6 +48,13 @@ export type AuthFlowPhase =
   | 'cleanup-deletion-prompt-received'
   | 'cleanup-deletion-prompt-accept-failed'
   | 'cleanup-deletion-result-wait-started'
+  | 'cleanup-delete-api-no-request'
+  | 'cleanup-delete-api-204'
+  | 'cleanup-delete-api-202'
+  | 'cleanup-delete-api-503'
+  | 'cleanup-delete-api-4xx'
+  | 'cleanup-delete-api-5xx'
+  | 'cleanup-delete-api-other'
   | 'cleanup-deletion-confirmed'
   | 'cleanup-deletion-incomplete';
 
@@ -340,8 +347,43 @@ export async function deleteSyntheticAccountThroughUi(
     await deleteButton.waitFor({ state: 'visible', timeout: 10_000 });
     reportPhase('cleanup-delete-button-visible');
     reportPhase('cleanup-deletion-request-started');
+    const deleteResponsePromise = page.waitForResponse(
+      (response) => {
+        if (response.request().method() !== 'DELETE') return false;
+        try {
+          return new URL(response.url()).pathname === '/api/account';
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 20_000 },
+    ).catch(() => null);
     await deleteButton.click({ timeout: 10_000 });
     reportPhase('cleanup-deletion-result-wait-started');
+    const deleteResponse = await deleteResponsePromise;
+    if (!deleteResponse) {
+      reportPhase('cleanup-delete-api-no-request');
+      return false;
+    }
+    const status = deleteResponse.status();
+    if (status === 204) {
+      reportPhase('cleanup-delete-api-204');
+    } else if (status === 202) {
+      reportPhase('cleanup-delete-api-202');
+      return false;
+    } else if (status === 503) {
+      reportPhase('cleanup-delete-api-503');
+      return false;
+    } else if (status >= 400 && status < 500) {
+      reportPhase('cleanup-delete-api-4xx');
+      return false;
+    } else if (status >= 500) {
+      reportPhase('cleanup-delete-api-5xx');
+      return false;
+    } else {
+      reportPhase('cleanup-delete-api-other');
+      return false;
+    }
     await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor({ state: 'visible', timeout: 30_000 });
     const deletionConfirmed = promptCount === 2;
     reportPhase(deletionConfirmed ? 'cleanup-deletion-confirmed' : 'cleanup-deletion-incomplete');

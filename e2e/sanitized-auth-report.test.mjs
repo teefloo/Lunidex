@@ -212,3 +212,42 @@ test('unconfirmed cleanup exposes only its last allowlisted phase', () => {
   assert.equal(annotation.lastCleanupPhase, null);
   assert.doesNotMatch(JSON.stringify({ report, annotation }), /secret-user-value/);
 });
+
+test('bounded cleanup-delete-api phases classify as cleanup and surface in lastCleanupPhase without leaks', () => {
+  const deleteApiPhases = [
+    'cleanup-delete-api-no-request',
+    'cleanup-delete-api-204',
+    'cleanup-delete-api-202',
+    'cleanup-delete-api-503',
+    'cleanup-delete-api-4xx',
+    'cleanup-delete-api-5xx',
+    'cleanup-delete-api-other',
+  ];
+
+  for (const phase of deleteApiPhases) {
+    assert.equal(parseSanitizedAuthPhaseLine('[authenticated-binder-e2e] phase=' + phase), phase);
+    assert.equal(classifySanitizedAuthFailure(phase), 'cleanup');
+  }
+
+  for (const phase of ['cleanup-delete-api-202', 'cleanup-delete-api-204', 'cleanup-delete-api-no-request']) {
+    const report = buildSanitizedAuthReport(
+      [
+        'test-flow-completed',
+        'cleanup-started',
+        'cleanup-deletion-result-wait-started',
+        phase,
+        'cleanup-delete-api-raw-body-secret@example.test',
+      ],
+      null,
+      null,
+      'unconfirmed',
+    );
+
+    assert.equal(report.errorCategory, 'cleanup');
+    assert.equal(report.cleanupStatus, 'unconfirmed');
+    assert.equal(report.lastCleanupPhase, phase);
+    assert.deepEqual(report.phases, [{ phase: 'test-flow-completed', status: 'passed' }]);
+    assert.equal(parseSanitizedAuthPhaseLine('[authenticated-binder-e2e] phase=cleanup-delete-api-401-secret'), null);
+    assert.doesNotMatch(JSON.stringify(report), /raw-body-secret|@example\.test/);
+  }
+});
