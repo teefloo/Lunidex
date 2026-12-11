@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   },
   syncStatus: 'checking' as 'checking' | 'loading' | 'ready' | 'unauthenticated' | 'unavailable',
   search: '',
+  routerReplace: vi.fn(),
   store: {
     tcgBrowseLanguage: 'fr',
     _hasHydrated: true,
@@ -41,7 +42,7 @@ vi.mock('next/link', async () => {
 });
 vi.mock('next/navigation', () => ({
   usePathname: () => '/fr/tcg/collection',
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: mocks.routerReplace }),
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 vi.mock('@/hooks/useLocaleHref', () => ({ useLocaleHref: () => (path: string) => `/fr${path}` }));
@@ -54,6 +55,11 @@ vi.mock('@/lib/i18n', () => ({
       'tcg.collection_guest_title': 'Collection en mode invité',
       'tcg.collection_guest_description': 'La connexion et la synchronisation ne sont pas configurées.',
       'tcg.collection_guest_cta': 'Ouvrir la checklist',
+      'tcg.custom_collections.title': 'Custom collections',
+      'tcg.custom_collections.description': 'Create binders for cards you want to organize.',
+      'tcg.custom_collections.create': 'Create collection',
+      'tcg.custom_collections.tab_series': 'By set',
+      'tcg.custom_collections.tab_custom': 'Custom',
       'tcg.demo.try_checklist': 'Essayer la checklist',
       'auth.session_unavailable_title': 'Vérification de la session indisponible',
       'auth.session_unavailable': 'La connexion n’a pas pu être confirmée. Réessayez.',
@@ -81,7 +87,26 @@ vi.mock('@/lib/tcg-collection-overview', () => ({ buildTCGCollectionOverviewEntr
 vi.mock('@/components/layout/Header', () => ({ default: () => null }));
 vi.mock('@/components/tcg/TCGPageTabs', () => ({ TCGPageTabs: () => null }));
 vi.mock('@/components/tcg/TCGCollectionOverview', () => ({ TCGCollectionOverview: () => null }));
-vi.mock('@/components/tcg/TCGCustomCollectionOverview', () => ({ TCGCustomCollectionOverview: () => null }));
+vi.mock('@/components/tcg/TCGCustomCollectionOverview', async () => {
+  const { createElement } = await import('react');
+  return {
+    TCGCustomCollectionOverview: () => createElement('div', { 'data-testid': 'private-custom-collection-overview' }, 'Existing private binder'),
+  };
+});
+vi.mock('@/components/tcg/TCGCustomCollectionFormDialog', async () => {
+  const { createElement, useState } = await import('react');
+  return {
+    TCGCustomCollectionFormDialog: ({ open }: { open: boolean }) => {
+      const [draftName, setDraftName] = useState('');
+      if (!open) return null;
+      return createElement('section', { role: 'dialog', 'data-testid': 'guest-binder-form' }, createElement('input', {
+        'aria-label': 'Draft binder name',
+        value: draftName,
+        onChange: (event) => setDraftName(event.target.value),
+      }));
+    },
+  };
+});
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 vi.mock('@/components/auth/AuthModalBoundary', () => ({ AuthModalBoundary: () => null }));
 
@@ -102,6 +127,7 @@ describe('TCGCollectionPage access states', () => {
     mocks.auth.retrySession.mockClear();
     mocks.syncStatus = 'checking';
     mocks.search = '';
+    mocks.routerReplace.mockClear();
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -153,6 +179,44 @@ describe('TCGCollectionPage access states', () => {
     expect(retry).toBeInstanceOf(HTMLButtonElement);
     await act(async () => retry?.click());
     expect(mocks.auth.retrySession).toHaveBeenCalledOnce();
+  });
+
+  it('lets a signed-out visitor open a blank binder draft without showing private collections, then preserves it through sign-in', async () => {
+    mocks.auth.enabled = true;
+    mocks.auth.sessionStatus = 'resolved';
+    mocks.syncStatus = 'unauthenticated';
+    await renderPage();
+    const customTab = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Custom');
+    expect(customTab).toBeInstanceOf(HTMLButtonElement);
+    await act(async () => customTab?.click());
+    expect(mocks.routerReplace).toHaveBeenCalledWith('/fr/tcg/collection?view=custom', { scroll: false });
+
+    mocks.search = 'view=custom';
+    await renderPage();
+
+    const guestEntry = container.querySelector('[data-testid="tcg-custom-collection-guest-entry"]');
+    expect(guestEntry?.textContent).toContain('Custom collections');
+    expect(guestEntry?.textContent).toContain('Create collection');
+    expect(container.querySelector('[data-testid="private-custom-collection-overview"]')).toBeNull();
+    expect(container.textContent).not.toContain('Existing private binder');
+
+    const createButton = Array.from(guestEntry!.querySelectorAll('button')).find((button) => button.textContent === 'Create collection');
+    expect(createButton).toBeInstanceOf(HTMLButtonElement);
+    await act(async () => createButton?.click());
+
+    const draftInput = container.querySelector<HTMLInputElement>('[data-testid="guest-binder-form"] input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(draftInput, 'Trade binder');
+      draftInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(draftInput.value).toBe('Trade binder');
+
+    mocks.auth.user = { id: 'collector-1' };
+    mocks.syncStatus = 'ready';
+    await renderPage();
+
+    expect(container.querySelector('[data-testid="private-custom-collection-overview"]')).not.toBeNull();
+    expect(container.querySelector<HTMLInputElement>('[data-testid="guest-binder-form"] input')?.value).toBe('Trade binder');
   });
 
   it.each(supportedLanguages)('provides guest-state copy in the %s locale', (locale) => {

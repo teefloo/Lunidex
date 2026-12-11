@@ -8,6 +8,7 @@ on:
       - '.github/workflows/playwright-e2e.yml'
       - 'e2e/tcg-catalog-first-use.spec.ts'
       - 'playwright.config.ts'
+      - 'scripts/e2e/**'
       - 'package.json'
       - 'package-lock.json'
       - 'src/app/(request-rendered)/tcg/**'
@@ -22,19 +23,40 @@ on:
       - 'src/lib/i18n/ko.ts'
       - 'src/lib/i18n/zh.ts'
   workflow_dispatch:
+    inputs:
+      manual_target:
+        description: Run catalog, an authenticated PR branch, or isolated-schema preflight/bootstrap
+        required: true
+        default: tcg-catalog
+        type: choice
+        options:
+          - tcg-catalog
+          - codex/tcg-binder-access-prerequisite
+          - codex/tcg-demo-account-transfer
+          - lunidex-test-preflight
+          - lunidex-test-bootstrap
+      discovery_only:
+        description: Run sanitized Playwright discovery only; do not run authenticated tests or connect to a database
+        required: false
+        default: false
+        type: boolean
+      schema_confirmation:
+        description: For bootstrap only, type the exact phrase from docs/testing/authenticated-e2e.md
+        required: false
+        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: playwright-tcg-catalog-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   tcg-catalog:
     name: TCG catalog first-use regression
+    if: github.event_name == 'pull_request' || inputs.manual_target == 'tcg-catalog'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: playwright-tcg-catalog-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     steps:
       - name: Check out the pull request revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -50,8 +72,371 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify isolated auth E2E guards without secrets
+        run: node --test scripts/e2e/lunidex-test-neon.test.mjs
+
       - name: Install Playwright Chromium and system dependencies
         run: npx playwright install --with-deps chromium
 
       - name: Run the TCG catalog first-use spec
         run: npx playwright test e2e/tcg-catalog-first-use.spec.ts
+
+  postgres-schema-classification:
+    name: Disposable PostgreSQL schema preflight checks
+    if: inputs.discovery_only != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: lunidex-ci-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out the workflow revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
+          fi
+
+      - name: Verify extension ownership and failure classification
+        env:
+          LUNIDEX_SCHEMA_TEST_PGHOST: 127.0.0.1
+          LUNIDEX_SCHEMA_TEST_PGPORT: '5432'
+          LUNIDEX_SCHEMA_TEST_PGUSER: postgres
+          LUNIDEX_SCHEMA_TEST_PGPASSWORD: lunidex-ci-only
+        run: >-
+          node --test
+          scripts/e2e/lunidex-test-neon.test.mjs
+          scripts/e2e/cleanup-synthetic-auth-accounts.test.mjs
+          scripts/e2e/lunidex-test-empty-schema-postgres.test.mjs
+          e2e/sanitized-auth-report.test.mjs
+          e2e/sanitized-auth-reporter.test.mjs
+
+  authenticated-playwright-discovery:
+    name: Authenticated Playwright discovery
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       ((inputs.manual_target == 'codex/tcg-binder-access-prerequisite' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
+        (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.number == 99 &&
+       github.event.pull_request.head.ref == 'codex/tcg-binder-access-prerequisite' &&
+       github.event.pull_request.head.repo.full_name == 'teefloo/Lunidex')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the selected PR branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test sanitized discovery guard without secrets
+        run: node --test scripts/e2e/probe-playwright-discovery.test.mjs
+
+      - name: Run sanitized Playwright test discovery only
+        env:
+          AUTHENTICATED_E2E_DISCOVERY_TARGET: >-
+            ${{ inputs.manual_target == 'codex/tcg-demo-account-transfer' && 'demo-transfer' || 'binder' }}
+        run: node scripts/e2e/probe-playwright-discovery.mjs "$AUTHENTICATED_E2E_DISCOVERY_TARGET"
+
+  authenticated-e2e:
+    name: Authenticated E2E on lunidex-test
+    needs: authenticated-playwright-discovery
+    if: >-
+      needs.authenticated-playwright-discovery.result == 'success' &&
+      ((github.event_name == 'workflow_dispatch' &&
+       inputs.discovery_only != true &&
+      ((inputs.manual_target == 'codex/tcg-binder-access-prerequisite' && github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite') ||
+       (inputs.manual_target == 'codex/tcg-demo-account-transfer' && github.ref == 'refs/heads/codex/tcg-demo-account-transfer'))) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.number == 99 &&
+       github.event.pull_request.head.ref == 'codex/tcg-binder-access-prerequisite' &&
+       github.event.pull_request.head.repo.full_name == 'teefloo/Lunidex'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: lunidex-test
+    env:
+      AUTHENTICATED_E2E_TARGET: >-
+        ${{ inputs.manual_target ||
+            (github.event_name == 'pull_request' && github.event.pull_request.number == 99 && github.event.pull_request.head.ref == 'codex/tcg-binder-access-prerequisite' && github.event.pull_request.head.repo.full_name == 'teefloo/Lunidex' && 'codex/tcg-binder-access-prerequisite') }}
+    concurrency:
+      group: lunidex-test-neon-schema
+      cancel-in-progress: false
+    steps:
+      - name: Check out only the selected PR branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.manual_target || github.ref }}
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
+          fi
+
+      - name: Verify the exact test endpoint and schema metadata (read only)
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/check-lunidex-test-schema-readiness.mjs
+
+      - name: Clean exact-pattern synthetic Auth leftovers before PR #99
+        id: synthetic_cleanup_before
+        if: env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite'
+        continue-on-error: true
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/cleanup-synthetic-auth-accounts.mjs
+
+      - name: Count exact synthetic Auth accounts before PR #99 (read only)
+        id: synthetic_count_before
+        if: >-
+          env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.synthetic_cleanup_before.outputs.cleanup_status == 'confirmed'
+        continue-on-error: true
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/count-synthetic-auth-accounts.mjs before
+
+      - name: Synthetic account preflight marker — verified zero
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.synthetic_count_before.outputs.status == 'verified_zero'
+        run: echo "::notice title=Synthetic account preflight::verified_zero error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
+
+      - name: Synthetic account preflight marker — residual synthetic accounts
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.synthetic_count_before.outputs.status == 'residual_synthetic_accounts'
+        run: echo "::notice title=Synthetic account preflight::residual_synthetic_accounts error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
+
+      - name: Synthetic account preflight marker — verification unavailable
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.synthetic_count_before.outputs.status != 'verified_zero' &&
+          steps.synthetic_count_before.outputs.status != 'residual_synthetic_accounts'
+        run: echo "::notice title=Synthetic account preflight::verification_unavailable error_category=${{ steps.synthetic_count_before.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_before.outputs.contract_status || 'not-run' }}"
+
+      - name: Require verified zero before authenticated Playwright
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          (steps.synthetic_cleanup_before.outcome != 'success' ||
+          steps.synthetic_cleanup_before.outputs.cleanup_status != 'confirmed' ||
+          steps.synthetic_count_before.outcome != 'success' ||
+          steps.synthetic_count_before.outputs.status != 'verified_zero')
+        run: |
+          echo "::error title=Authenticated E2E blocked::Synthetic account cleanup and zero-count preflight were not both verified."
+          exit 1
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run PR #99 authenticated binder regression
+        id: authenticated_binder
+        if: env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite'
+        env:
+          E2E_AUTH_TESTS: '1'
+          E2E_AUTH_TEST_SCHEMA_READY: '1'
+          E2E_AUTH_TEST_LOCAL: '1'
+          E2E_AUTH_TEST_ENVIRONMENT: lunidex-test
+          E2E_AUTH_TEST_TELEMETRY_DISABLED: '1'
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET: ${{ secrets.NEON_AUTH_COOKIE_SECRET }}
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run test:e2e:auth:binder
+
+      - name: Clean exact-pattern synthetic Auth leftovers after PR #99 (always)
+        id: synthetic_cleanup_after
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/cleanup-synthetic-auth-accounts.mjs
+
+      - name: Count exact synthetic Auth accounts after PR #99 cleanup (read only)
+        id: synthetic_count_after
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node scripts/e2e/count-synthetic-auth-accounts.mjs after
+
+      - name: Synthetic account cleanup marker — verified zero
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped' &&
+          steps.synthetic_count_after.outputs.status == 'verified_zero'
+        run: echo "::notice title=Synthetic account cleanup::verified_zero error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
+
+      - name: Synthetic account cleanup marker — residual synthetic accounts
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped' &&
+          steps.synthetic_count_after.outputs.status == 'residual_synthetic_accounts'
+        run: echo "::notice title=Synthetic account cleanup::residual_synthetic_accounts error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
+
+      - name: Synthetic account cleanup marker — verification unavailable
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped' &&
+          steps.synthetic_count_after.outputs.status != 'verified_zero' &&
+          steps.synthetic_count_after.outputs.status != 'residual_synthetic_accounts'
+        run: echo "::notice title=Synthetic account cleanup::verification_unavailable error_category=${{ steps.synthetic_count_after.outputs.error_category || 'unknown' }} contract_status=${{ steps.synthetic_count_after.outputs.contract_status || 'not-run' }}"
+
+      - name: Require verified zero after authenticated cleanup
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped' &&
+          (steps.synthetic_cleanup_after.outcome != 'success' ||
+          steps.synthetic_cleanup_after.outputs.cleanup_status != 'confirmed' ||
+          steps.synthetic_count_after.outcome != 'success' ||
+          steps.synthetic_count_after.outputs.status != 'verified_zero')
+        run: |
+          echo "::error title=Authenticated E2E cleanup unverified::Cleanup and zero-count verification were not both confirmed after the test."
+          exit 1
+
+      - name: Publish sanitized authenticated E2E report
+        if: >-
+          always() && env.AUTHENTICATED_E2E_TARGET == 'codex/tcg-binder-access-prerequisite' &&
+          steps.authenticated_binder.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanitized-authenticated-e2e-report
+          path: test-results/authenticated-e2e/sanitized-authenticated-e2e-report.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run PR #100 authenticated demo transfer regression
+        if: inputs.manual_target == 'codex/tcg-demo-account-transfer'
+        env:
+          E2E_AUTH_TESTS: '1'
+          E2E_AUTH_TEST_LOCAL: '1'
+          E2E_AUTH_TEST_ENVIRONMENT: lunidex-test
+          E2E_AUTH_TEST_TELEMETRY_DISABLED: '1'
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET: ${{ secrets.NEON_AUTH_COOKIE_SECRET }}
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: npm run test:e2e:auth:demo-transfer
+
+  bootstrap-test-schema:
+    name: ${{ inputs.manual_target == 'lunidex-test-preflight' && 'Preflight isolated schema' || 'Bootstrap isolated schema' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.manual_target == 'lunidex-test-preflight' || inputs.manual_target == 'lunidex-test-bootstrap') &&
+      (github.ref == 'refs/heads/master' ||
+       github.ref == 'refs/heads/codex/tcg-binder-access-prerequisite' ||
+       github.ref == 'refs/heads/codex/tcg-demo-account-transfer')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: lunidex-test
+    concurrency:
+      group: lunidex-test-neon-schema
+      cancel-in-progress: false
+    steps:
+      - name: Check out the exact workflow source ref
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref }}
+          path: runner-source
+          persist-credentials: false
+
+      - name: Check out pinned master schema
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: c27b24741c586fae9c4a03b244e9ac3bdefb1b40
+          path: master-source
+          persist-credentials: false
+
+      - name: Check out pinned repair migrations
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: 5c6b9fb493d9a11897ebdaa810f01dbe13855199
+          path: repair-source
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
+          fi
+
+      - name: Verify pinned sources, target identity, and schema emptiness
+        env:
+          E2E_AUTH_TEST_BOOTSTRAP_MODE: ${{ inputs.manual_target == 'lunidex-test-preflight' && 'preflight' || 'bootstrap' }}
+          E2E_AUTH_TEST_BOOTSTRAP_CONFIRMATION: ${{ inputs.schema_confirmation }}
+          E2E_AUTH_TEST_BOOTSTRAP_WORKFLOW_REF: ${{ github.ref }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          E2E_AUTH_TEST_NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_BASE_URL: ${{ secrets.NEON_AUTH_BASE_URL }}
+          E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: ${{ secrets.NEON_AUTH_JWKS_URL }}
+        run: node runner-source/scripts/e2e/bootstrap-lunidex-test-schema.mjs master-source repair-source

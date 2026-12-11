@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Search, Sparkles } from 'lucide-react';
 import Header from '@/components/layout/Header';
@@ -46,8 +46,6 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
   const { t } = useTranslation();
   const mounted = useMounted();
   const searchParams = useSearchParams();
-  const pathname = usePathname();
-  const router = useRouter();
   const interfaceLanguage = useClientLanguage();
   const suggestedLanguage = suggestTCGCardLanguage(interfaceLanguage);
   const localeHref = useLocaleHref();
@@ -152,19 +150,29 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
     </div>
   );
 
+  const updateCardLanguageInUrl = useCallback((language: TCGCardLanguage) => {
+    const currentUrl = new URL(window.location.href);
+    currentUrl.searchParams.set('tcgLang', language);
+    // This is client-only preference state on the start page. Keep the address
+    // bar in sync without waiting for an otherwise redundant RSC navigation.
+    // Read the address bar at interaction time so concurrent URL updates and
+    // fragments are preserved even before Next commits another render.
+    window.history.replaceState(
+      null,
+      '',
+      `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
+    );
+  }, []);
+
   const tryEnglish = useCallback(() => {
     setBrowseLanguage('en');
-    const params = new URLSearchParams(searchParams.toString());
-    params.set('tcgLang', 'en');
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [pathname, router, searchParams, setBrowseLanguage]);
+    updateCardLanguageInUrl('en');
+  }, [setBrowseLanguage, updateCardLanguageInUrl]);
 
   const useSuggestedLanguage = useCallback(() => {
     setBrowseLanguage(suggestedLanguage);
-    const params = new URLSearchParams(searchParams.toString());
-    params.set('tcgLang', suggestedLanguage);
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [pathname, router, searchParams, setBrowseLanguage, suggestedLanguage]);
+    updateCardLanguageInUrl(suggestedLanguage);
+  }, [setBrowseLanguage, suggestedLanguage, updateCardLanguageInUrl]);
 
   useEffect(() => {
     if (!mounted || !hasHydrated || authLoading || consent.productMeasurement !== 'granted') return;

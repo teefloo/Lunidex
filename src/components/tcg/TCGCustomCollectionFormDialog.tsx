@@ -11,10 +11,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';
 import { useTranslation } from '@/lib/i18n';
+import { useAuth } from '@/lib/neon/AuthProvider';
 import { usePrimeDexStore } from '@/store/primedex';
 import type { TCGCustomCollection } from '@primedex/core/lib/tcg-custom-collections';
-import { hasSyncAccess, requestSyncAccess } from '@/store/sync-access';
+import { requestSyncAccess, retrySyncAccess, type SyncAccessStatus } from '@/store/sync-access';
 import { pickSyncState } from '@/lib/supabase/sync-state';
 import { waitForSyncChange, type SyncChangeFailure } from '@/lib/sync-confirmation';
 
@@ -32,13 +34,41 @@ export function TCGCustomCollectionFormDialog({
   onSaved,
 }: TCGCustomCollectionFormDialogProps) {
   const { t } = useTranslation();
+  const { enabled: authEnabled, loading: authLoading, sessionStatus, user, retrySession } = useAuth();
+  const syncStatus = useSyncAccessStatus();
   const createCollection = usePrimeDexStore((state) => state.createTCGCustomCollection);
   const editCollection = usePrimeDexStore((state) => state.editTCGCustomCollection);
   const [name, setName] = useState(collection?.name ?? '');
   const [description, setDescription] = useState(collection?.description ?? '');
-  const [error, setError] = useState('');
+  const [nameError, setNameError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [formErrorSyncStatus, setFormErrorSyncStatus] = useState<SyncAccessStatus | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const submitGuard = useRef(false);
+  const pendingCreateId = useRef<string | null>(null);
+  const accessReady = authEnabled
+    && !authLoading
+    && sessionStatus === 'resolved'
+    && Boolean(user)
+    && syncStatus === 'ready';
+
+  const accessPrompt = !authEnabled
+    ? 'unconfigured'
+    : sessionStatus === 'unavailable'
+      ? 'session-unavailable'
+      : user && syncStatus === 'unavailable'
+        ? 'sync-unavailable'
+        : !user && !authLoading && sessionStatus === 'resolved' && syncStatus === 'unauthenticated'
+          ? 'sign-in-required'
+          : accessReady
+            ? 'ready'
+            : 'checking';
+
+  const visibleFormError = formErrorSyncStatus !== null
+    && formErrorSyncStatus !== 'ready'
+    && syncStatus === 'ready'
+    ? ''
+    : formError;
 
   const syncErrorMessage = (reason: SyncChangeFailure): string => t(reason === 'too-large'
     ? 'common.sync_too_large'
@@ -53,40 +83,51 @@ export function TCGCustomCollectionFormDialog({
     if (submitGuard.current) return;
     const normalizedName = name.trim();
     if (!normalizedName || normalizedName.length > 120) {
-      setError(t('tcg.custom_collections.invalid_name'));
+      setNameError(t('tcg.custom_collections.invalid_name'));
+      setFormError('');
+      setFormErrorSyncStatus(null);
       return;
     }
-    if (!hasSyncAccess()) {
-      requestSyncAccess();
-      setError(t('tcg.custom_collections.sync_required'));
-      return;
-    }
+    setNameError('');
+    if (!accessReady) return;
+
     const normalizedDescription = description.trim();
     let collectionId: string;
     submitGuard.current = true;
     setIsSaving(true);
-    setError('');
-    if (collection) {
-      if (!editCollection(collection.id, normalizedName, normalizedDescription)) {
-        setError(t('tcg.custom_collections.save_error'));
+    setFormError('');
+    setFormErrorSyncStatus(null);
+
+    const savedDraftId = pendingCreateId.current;
+    const hasSavedDraft = savedDraftId !== null
+      && usePrimeDexStore.getState().tcgCustomCollections.some((entry) => entry.id === savedDraftId);
+    const existingId = collection?.id ?? (hasSavedDraft ? savedDraftId : null);
+
+    if (existingId) {
+      if (!editCollection(existingId, normalizedName, normalizedDescription)) {
+        setFormError(t('tcg.custom_collections.save_error'));
+        setFormErrorSyncStatus(null);
         submitGuard.current = false;
         setIsSaving(false);
         return;
       }
-      collectionId = collection.id;
+      collectionId = existingId;
     } else {
       collectionId = createCollection(normalizedName, normalizedDescription);
       if (!collectionId) {
-        setError(t('tcg.custom_collections.save_error'));
+        setFormError(t('tcg.custom_collections.save_error'));
+        setFormErrorSyncStatus(null);
         submitGuard.current = false;
         setIsSaving(false);
         return;
       }
+      pendingCreateId.current = collectionId;
     }
     try {
       const result = await waitForSyncChange(pickSyncState(), pickSyncState);
       if (!result.ok) {
-        setError(syncErrorMessage(result.reason));
+        setFormError(syncErrorMessage(result.reason));
+        setFormErrorSyncStatus(syncStatus);
         return;
       }
       onSaved?.(collectionId);
@@ -106,37 +147,81 @@ export function TCGCustomCollectionFormDialog({
           </DialogTitle>
           <DialogDescription>{t('tcg.custom_collections.description')}</DialogDescription>
         </DialogHeader>
+        {accessPrompt !== 'ready' && (
+          <div role="status" aria-live="polite" className="space-y-3 rounded-sm border border-primary/30 bg-primary/10 px-4 py-3 text-sm leading-6 text-foreground">
+            <p>
+              {accessPrompt === 'unconfigured'
+                ? t('tcg.custom_collections.account_sync_unconfigured')
+                : accessPrompt === 'session-unavailable'
+                  ? t('tcg.custom_collections.account_session_unavailable')
+                  : accessPrompt === 'sync-unavailable'
+                    ? t('tcg.custom_collections.account_sync_unavailable')
+                    : accessPrompt === 'sign-in-required'
+                      ? t('tcg.custom_collections.account_required')
+                      : t('tcg.custom_collections.account_checking')}
+            </p>
+            {accessPrompt === 'sign-in-required' && (
+              <button
+                type="button"
+                onClick={() => requestSyncAccess()}
+                className="inline-flex min-h-11 items-center justify-center rounded-sm border border-primary/40 bg-background/80 px-4 font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {t('tcg.custom_collections.account_sign_in')}
+              </button>
+            )}
+            {accessPrompt === 'session-unavailable' && (
+              <button
+                type="button"
+                onClick={retrySession}
+                className="inline-flex min-h-11 items-center justify-center rounded-sm border border-primary/40 bg-background/80 px-4 font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {t('tcg.custom_collections.account_retry_session')}
+              </button>
+            )}
+            {accessPrompt === 'sync-unavailable' && (
+              <button
+                type="button"
+                onClick={retrySyncAccess}
+                className="inline-flex min-h-11 items-center justify-center rounded-sm border border-primary/40 bg-background/80 px-4 font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {t('tcg.custom_collections.account_retry_sync')}
+              </button>
+            )}
+          </div>
+        )}
         <form onSubmit={(event) => void submit(event)} className="space-y-4">
-          <label className="block space-y-2 text-sm font-bold" htmlFor="custom-collection-name">
-            <span>{t('tcg.custom_collections.name')}</span>
+          <div className="space-y-2 text-sm font-bold">
+            <label className="block" htmlFor="custom-collection-name">{t('tcg.custom_collections.name')}</label>
             <Input
               id="custom-collection-name"
               autoFocus
               value={name}
-              onChange={(event) => { setName(event.target.value); setError(''); }}
-              disabled={isSaving}
+              onChange={(event) => { setName(event.target.value); setNameError(''); setFormError(''); setFormErrorSyncStatus(null); }}
+              disabled={isSaving || !authEnabled}
               maxLength={120}
               required
               placeholder={t('tcg.custom_collections.name_placeholder')}
-              aria-invalid={Boolean(error)}
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? 'custom-collection-name-error' : undefined}
             />
+            {nameError && <p id="custom-collection-name-error" role="alert" className="text-sm font-semibold text-destructive">{nameError}</p>}
             <span className="block text-right text-xs font-medium text-muted-foreground">{name.length}/120</span>
-          </label>
-          <label className="block space-y-2 text-sm font-bold" htmlFor="custom-collection-description">
-            <span>{t('tcg.custom_collections.description_label')}</span>
+          </div>
+          <div className="space-y-2 text-sm font-bold">
+            <label className="block" htmlFor="custom-collection-description">{t('tcg.custom_collections.description_label')}</label>
             <textarea
               id="custom-collection-description"
               value={description}
-              onChange={(event) => { setDescription(event.target.value); setError(''); }}
-              disabled={isSaving}
+              onChange={(event) => { setDescription(event.target.value); setFormError(''); setFormErrorSyncStatus(null); }}
+              disabled={isSaving || !authEnabled}
               maxLength={2_000}
               rows={4}
               placeholder={t('tcg.custom_collections.description_placeholder')}
               className="glass-control min-h-24 w-full resize-y rounded-sm border border-input/70 px-4 py-3 text-base outline-none transition focus-visible:ring-2 focus-visible:ring-primary/50 md:text-sm"
             />
             <span className="block text-right text-xs font-medium text-muted-foreground">{description.length}/2000</span>
-          </label>
-          {error && <p role="alert" className="text-sm font-semibold text-destructive">{error}</p>}
+          </div>
+          {visibleFormError && <p role="alert" className="text-sm font-semibold text-destructive">{visibleFormError}</p>}
           <DialogFooter>
             <button
               type="button"
@@ -148,7 +233,7 @@ export function TCGCustomCollectionFormDialog({
             </button>
             <button
               type="submit"
-              disabled={isSaving}
+              disabled={isSaving || !accessReady}
               aria-busy={isSaving}
               className="inline-flex min-h-11 items-center justify-center rounded-sm bg-primary px-4 font-black text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >

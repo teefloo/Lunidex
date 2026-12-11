@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useMounted } from '@/hooks/useMounted';
 import { fetchCollectionSetCatalog } from '@/lib/api/tcg';
 import { TCGCollectionOverview } from '@/components/tcg/TCGCollectionOverview';
@@ -20,6 +20,7 @@ import { RefreshCw } from 'lucide-react';
 import { resolveRequestedTCGCardLanguage } from '@/lib/tcg-language';
 import { buildTCGCollectionOverviewEntries } from '@/lib/tcg-collection-overview';
 import { TCGCustomCollectionOverview } from '@/components/tcg/TCGCustomCollectionOverview';
+import { TCGCustomCollectionFormDialog } from '@/components/tcg/TCGCustomCollectionFormDialog';
 
 export function TCGCollectionPage() {
   const { t } = useTranslation();
@@ -29,8 +30,9 @@ export function TCGCollectionPage() {
   const pathname = usePathname();
   const router = useRouter();
   const activeView = searchParams.get('view') === 'custom' ? 'custom' : 'series';
-  const { enabled: authEnabled, loading: authLoading, user } = useAuth();
+  const { enabled: authEnabled, loading: authLoading, sessionStatus, user } = useAuth();
   const syncStatus = useSyncAccessStatus();
+  const [guestCreateDialogOpen, setGuestCreateDialogOpen] = useState(false);
   const browseLanguage = usePrimeDexStore((state) => state.tcgBrowseLanguage);
   const hasHydrated = usePrimeDexStore((state) => state._hasHydrated);
   const legacyOwnedCards = usePrimeDexStore((state) => state.tcgLegacyOwnedCards);
@@ -51,6 +53,17 @@ export function TCGCollectionPage() {
   );
   const setsLoading = catalogQuery.isPending;
   const setsError = catalogQuery.isError;
+  const canStartCustomCollectionDraft = activeView === 'custom'
+    && authEnabled
+    && !authLoading
+    && sessionStatus === 'resolved'
+    && !user
+    && syncStatus === 'unauthenticated';
+  const canChooseCustomCollectionView = authEnabled
+    && !authLoading
+    && sessionStatus === 'resolved'
+    && !user
+    && syncStatus === 'unauthenticated';
   const refetchSets = () => catalogQuery.refetch();
   const changeView = (view: 'series' | 'custom') => {
     const params = new URLSearchParams(searchParams.toString());
@@ -59,6 +72,26 @@ export function TCGCollectionPage() {
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
+  const viewTabs = (
+    <div className="mb-6 inline-flex rounded-sm border border-border/60 bg-card/50 p-1" role="group" aria-label={t('tcg.custom_collections.title')}>
+      <button
+        type="button"
+        onClick={() => changeView('series')}
+        aria-pressed={activeView === 'series'}
+        className={`min-h-11 rounded-sm px-4 text-sm font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'series' ? 'bg-primary text-primary-foreground shadow-[var(--shadow-pixel-sm)]' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
+      >
+        {t('tcg.custom_collections.tab_series')}
+      </button>
+      <button
+        type="button"
+        onClick={() => changeView('custom')}
+        aria-pressed={activeView === 'custom'}
+        className={`min-h-11 rounded-sm px-4 text-sm font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'custom' ? 'bg-primary text-primary-foreground shadow-[var(--shadow-pixel-sm)]' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
+      >
+        {t('tcg.custom_collections.tab_custom')}
+      </button>
+    </div>
+  );
 
   return (
     <div className="app-page">
@@ -101,36 +134,44 @@ export function TCGCollectionPage() {
           </section>
         ) : !user || syncStatus === 'unauthenticated' ? (
           <>
-            {!user && <Link
-              href={localeHref(`/tcg/start?tcgLang=${collectionLanguage}`)}
-              className="mb-6 inline-flex min-h-12 items-center rounded-sm border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-bold text-primary hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-            >
-              {t('tcg.demo.try_checklist')}
-            </Link>}
-            <SyncRequiredPanel headingLevel={2} />
+            {canChooseCustomCollectionView && viewTabs}
+            {canStartCustomCollectionDraft ? (
+              <section
+                data-testid="tcg-custom-collection-guest-entry"
+                className="mx-auto max-w-2xl page-surface px-5 py-8 text-center sm:px-8"
+                aria-labelledby="tcg-custom-collection-guest-title"
+              >
+                <h2 id="tcg-custom-collection-guest-title" className="text-xl font-black uppercase tracking-tight sm:text-2xl">
+                  {t('tcg.custom_collections.title')}
+                </h2>
+                <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-foreground/65">
+                  {t('tcg.custom_collections.description')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setGuestCreateDialogOpen(true)}
+                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-sm bg-primary px-4 text-sm font-black text-primary-foreground shadow-[var(--shadow-pixel-sm)] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                >
+                  {t('tcg.custom_collections.create')}
+                </button>
+              </section>
+            ) : (
+              <>
+                {!user && <Link
+                  href={localeHref(`/tcg/start?tcgLang=${collectionLanguage}`)}
+                  className="mb-6 inline-flex min-h-12 items-center rounded-sm border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-bold text-primary hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                >
+                  {t('tcg.demo.try_checklist')}
+                </Link>}
+                <SyncRequiredPanel headingLevel={2} />
+              </>
+            )}
           </>
         ) : syncStatus !== 'ready' ? (
           <SyncStatusPanel status={syncStatus} headingLevel={2} />
         ) : (
           <>
-            <div className="mb-6 inline-flex rounded-sm border border-border/60 bg-card/50 p-1" role="group" aria-label={t('tcg.custom_collections.title')}>
-              <button
-                type="button"
-                onClick={() => changeView('series')}
-                aria-pressed={activeView === 'series'}
-                className={`min-h-11 rounded-sm px-4 text-sm font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'series' ? 'bg-primary text-primary-foreground shadow-[var(--shadow-pixel-sm)]' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
-              >
-                {t('tcg.custom_collections.tab_series')}
-              </button>
-              <button
-                type="button"
-                onClick={() => changeView('custom')}
-                aria-pressed={activeView === 'custom'}
-                className={`min-h-11 rounded-sm px-4 text-sm font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'custom' ? 'bg-primary text-primary-foreground shadow-[var(--shadow-pixel-sm)]' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
-              >
-                {t('tcg.custom_collections.tab_custom')}
-              </button>
-            </div>
+            {viewTabs}
             {activeView === 'custom' ? <TCGCustomCollectionOverview /> : setsError && sets.length === 0 ? (
               <div className="rounded-sm border border-destructive/30 bg-destructive/10 p-5" role="alert">
                 <p className="text-sm text-foreground/75">
@@ -186,6 +227,12 @@ export function TCGCollectionPage() {
               </>
             )}
           </>
+        )}
+        {guestCreateDialogOpen && (
+          <TCGCustomCollectionFormDialog
+            open={guestCreateDialogOpen}
+            onOpenChange={setGuestCreateDialogOpen}
+          />
         )}
       </main>
     </div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-helpers';
 import { ensureNeonUser, getNeonUserFromRequest } from '@/lib/neon/auth';
+import { rewriteDevelopmentAuthResponse } from '@/lib/neon/local-cookies';
 import { deleteNeonAuthUser, getNeonAuthServer } from '@/lib/neon/server-auth';
 import { getNeonClient, type NeonSql } from '@/lib/neon/server';
 import { rateLimit } from '@/lib/rate-limit';
@@ -95,7 +96,7 @@ async function markDeleted(sql: NeonSql, userId: string): Promise<void> {
   `;
 }
 
-async function deleteAccount(request: NextRequest): Promise<NextResponse> {
+async function deleteAccount(request: NextRequest): Promise<Response> {
   const originError = requireTrustedMutationOrigin(request);
   if (originError) return originError;
 
@@ -170,7 +171,7 @@ async function deleteAccount(request: NextRequest): Promise<NextResponse> {
   const response = new NextResponse(null, { status: 204, headers: NO_STORE_HEADERS });
   const setCookies = authDeletion.response.headers.getSetCookie?.() ?? [];
   for (const cookie of setCookies) response.headers.append('Set-Cookie', cookie);
-  return response;
+  return rewriteDevelopmentAuthResponse(response, request);
 }
 
 export const DELETE = withObservedRouteHandler('/api/account', 'profile', deleteAccount);

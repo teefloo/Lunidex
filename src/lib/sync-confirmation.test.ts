@@ -20,6 +20,27 @@ describe('sync write confirmations', () => {
     await expect(result).resolves.toEqual({ ok: true });
   });
 
+  it('treats object key order as irrelevant when confirming a JSON snapshot', async () => {
+    const expected = { binder: { id: 'binder-1', title: 'Collection' }, cards: ['base1-1'] };
+    const current = { cards: ['base1-1'], binder: { title: 'Collection', id: 'binder-1' } };
+    const accepted = { binder: { title: 'Collection', id: 'binder-1' }, cards: ['base1-1'] };
+    const result = waitForSyncChange(expected, () => current);
+
+    confirmPendingSyncChanges(accepted);
+
+    await expect(result).resolves.toEqual({ ok: true });
+  });
+
+  it('preserves array order when confirming a JSON snapshot', async () => {
+    const expected = { cards: ['base1-1', 'base1-2'] };
+    const result = waitForSyncChange(expected, () => expected);
+
+    confirmPendingSyncChanges({ cards: ['base1-2', 'base1-1'] });
+    rejectPendingSyncChanges('unavailable');
+
+    await expect(result).resolves.toEqual({ ok: false, reason: 'unavailable' });
+  });
+
   it('rejects a request if the user has since made a different edit', async () => {
     const expected = { cards: ['base1-1'] };
     let current = expected;
