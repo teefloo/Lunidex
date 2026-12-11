@@ -27,10 +27,26 @@ type PendingSave = PendingInvestmentSave | PendingSnapshotSave;
 const pendingSaves = new Set<PendingSave>();
 const DEFAULT_SYNC_CONFIRMATION_TIMEOUT_MS = 30_000;
 
+function canonicalizeJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalizeJson).join(',')}]`;
+  }
+
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value).sort(([first], [second]) => (
+      first < second ? -1 : first > second ? 1 : 0
+    ));
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalizeJson(entry)}`).join(',')}}`;
+  }
+
+  return JSON.stringify(value) ?? 'null';
+}
+
 function serialize(snapshot: unknown): string | null {
   try {
-    const value = JSON.stringify(snapshot);
-    return typeof value === 'string' ? value : null;
+    const json = JSON.stringify(snapshot);
+    if (typeof json !== 'string') return null;
+    return canonicalizeJson(JSON.parse(json) as unknown);
   } catch {
     return null;
   }
