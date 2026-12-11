@@ -137,6 +137,20 @@ export async function rejectCookieBanner(page: Page): Promise<void> {
   if (await reject.isVisible().catch(() => false)) await reject.click();
 }
 
+export async function openDashboardAccountSection(page: Page, timeoutMs = 15_000): Promise<Locator> {
+  const section = page
+    .locator('details.dashboard-section')
+    .filter({ has: page.locator('summary', { hasText: 'Account and data' }) })
+    .first();
+  await section.waitFor({ state: 'visible', timeout: timeoutMs });
+  const isOpen = await section.evaluate((element) => (element as HTMLDetailsElement).open);
+  if (!isOpen) {
+    await section.locator('summary').first().click({ timeout: timeoutMs });
+  }
+  await section.locator('.dashboard-section-content').waitFor({ state: 'visible', timeout: timeoutMs });
+  return section;
+}
+
 /** Finds the auth modal by its form, even while another dialog remains open. */
 export function getAuthDialog(page: Page): Locator {
   return page.getByRole('dialog').filter({
@@ -256,6 +270,8 @@ export async function deleteSyntheticAccountThroughUi(
 
   reportPhase('cleanup-dashboard-navigation-started');
   await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded', timeout: 15_000 });
+  await rejectCookieBanner(page);
+  await openDashboardAccountSection(page, 15_000);
   reportPhase('cleanup-dashboard-navigation-complete');
   reportPhase('cleanup-account-email-probe-started');
   const accountEmail = page.getByText(credentials.email, { exact: true });
@@ -282,6 +298,8 @@ export async function deleteSyntheticAccountThroughUi(
     verifiedSessionId = signedInAccountId;
     reportPhase('cleanup-dashboard-reopen-started');
     await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded', timeout: 15_000 });
+    await rejectCookieBanner(page);
+    await openDashboardAccountSection(page, 15_000);
     reportPhase('cleanup-dashboard-reopened');
     reportPhase('cleanup-account-email-recheck-started');
     await accountEmail.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);

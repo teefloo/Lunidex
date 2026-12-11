@@ -11,6 +11,7 @@ vi.mock('@neondatabase/auth/next/server', () => ({
 }));
 
 import {
+  deleteNeonAuthUser,
   extractNeonAuthSessionToken,
   revokeNeonAuthSession,
 } from './server-auth';
@@ -81,5 +82,74 @@ describe('Neon Auth session revocation', () => {
     await expect(revokeNeonAuthSession(makeRequest('__Secure-neon-auth.session_data=stale')))
       .resolves.toEqual({ attempted: false, success: true });
     expect(mocks.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('Neon Auth user deletion', () => {
+  beforeEach(() => {
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('NEON_AUTH_BASE_URL', 'https://auth.example.test');
+    vi.stubEnv('NEON_AUTH_COOKIE_SECRET', 'a'.repeat(32));
+    mocks.post.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('rewrites development cookies on plain HTTP requests in development', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const upstreamResponse = new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    mocks.post.mockResolvedValue(upstreamResponse);
+
+    const request = new Request('http://127.0.0.1:3000/api/account', {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Cookie: 'lunidex-neon-auth.session_token=dev-token',
+        Origin: 'http://127.0.0.1:3000',
+      },
+    });
+
+    const result = await deleteNeonAuthUser(request, 'secret-password');
+
+    expect(result).toEqual({ success: true, response: upstreamResponse });
+    expect(mocks.post).toHaveBeenCalledOnce();
+    const [forwardedRequest, context] = mocks.post.mock.calls[0] as [Request, { params: Promise<unknown> }];
+    expect(forwardedRequest.headers.get('cookie')).toBe('__Secure-neon-auth.session_token=dev-token');
+    expect(await forwardedRequest.json()).toEqual({ password: 'secret-password' });
+    expect(await context.params).toEqual({ path: ['delete-user'] });
+  });
+
+  it('passes secure session cookies untouched and does not rewrite development cookies outside development', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    const upstreamResponse = new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    mocks.post.mockResolvedValue(upstreamResponse);
+
+    const request = new Request('http://127.0.0.1:3000/api/account', {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        Cookie: '__Secure-neon-auth.session_token=prod-token; lunidex-neon-auth.session_token=dev-token',
+        Origin: 'http://127.0.0.1:3000',
+      },
+    });
+
+    const result = await deleteNeonAuthUser(request, 'secret-password');
+
+    expect(result).toEqual({ success: true, response: upstreamResponse });
+    expect(mocks.post).toHaveBeenCalledOnce();
+    const [forwardedRequest, context] = mocks.post.mock.calls[0] as [Request, { params: Promise<unknown> }];
+    expect(forwardedRequest.headers.get('cookie')).toBe(
+      '__Secure-neon-auth.session_token=prod-token; lunidex-neon-auth.session_token=dev-token',
+    );
+    expect(await forwardedRequest.json()).toEqual({ password: 'secret-password' });
+    expect(await context.params).toEqual({ path: ['delete-user'] });
   });
 });

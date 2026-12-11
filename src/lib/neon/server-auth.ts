@@ -121,11 +121,11 @@ export async function deleteNeonAuthUser(
   headers.set('Content-Type', 'application/json');
   headers.delete('Content-Length');
   const body = password ? { password } : {};
-  const authRequest = new Request(request.url, {
+  const authRequest = rewriteDevelopmentAuthRequest(new Request(request.url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-  });
+  }));
   const response = await auth.handler().POST(authRequest, {
     params: Promise.resolve({ path: ['delete-user'] }),
   });

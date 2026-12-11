@@ -28,11 +28,16 @@ export default function DashboardPage() {
   const { enabled } = useAuth();
   const [accountExpanded, setAccountExpanded] = useState(false);
   const progressionRef = useRef<HTMLDetailsElement>(null);
+  const accountDetailsRef = useRef<HTMLDetailsElement>(null);
   const { data, isLoading, isFetching, isError, refetch } = useDashboardData();
 
   useEffect(() => {
     incrementVisit();
   }, [incrementVisit]);
+
+  useEffect(() => {
+    if (accountDetailsRef.current?.open) setAccountExpanded(true);
+  }, []);
 
   return (
     <div className="app-page relative overflow-hidden">
@@ -146,6 +151,7 @@ export default function DashboardPage() {
 
         {enabled && (
           <details
+            ref={accountDetailsRef}
             className="dashboard-section mt-6"
             onToggle={(event) => setAccountExpanded(event.currentTarget.open)}
           >

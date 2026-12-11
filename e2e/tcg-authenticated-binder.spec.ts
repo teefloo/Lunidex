@@ -8,6 +8,7 @@ import {
   createSyntheticCredentials,
   deleteSyntheticAccountThroughUi,
   getAuthDialog,
+  openDashboardAccountSection,
   readAuthSessionUserId,
   readRemoteUserState,
   rejectCookieBanner,
@@ -103,12 +104,29 @@ function markPhase(phase: BinderPhase): void {
   console.info(`[authenticated-binder-e2e] phase=${phase}`);
 }
 
+function markTestPhase(phase: BinderPhase): void {
+  if (!phase.startsWith('cleanup-') && phase !== 'test-body-failed') {
+    lastTestBodyPhase = phase;
+  }
+  markPhase(phase);
+}
+
 let phaseHistory: BinderPhase[] = [];
 let failureCategory: SanitizedErrorCategory | null = null;
 let failedPhase: BinderPhase | null = null;
+let lastTestBodyPhase: BinderPhase | null = null;
 
 async function publishSanitizedReport(cleanupStatus: SanitizedCleanupStatus): Promise<void> {
-  const report = buildSanitizedAuthReport(phaseHistory, failedPhase, failureCategory, cleanupStatus);
+  const testFailed = test.info().status !== 'passed' && test.info().status !== undefined;
+  const effectiveFailedPhase = failedPhase ?? (testFailed ? lastTestBodyPhase : null);
+  const effectiveFailureCategory = failureCategory
+    ?? (testFailed ? classifySanitizedAuthFailure(effectiveFailedPhase) : null);
+  const report = buildSanitizedAuthReport(
+    phaseHistory,
+    effectiveFailedPhase,
+    effectiveFailureCategory,
+    cleanupStatus,
+  );
   const json = JSON.stringify(report, null, 2);
   let published = false;
 
@@ -215,78 +233,79 @@ test.describe('authenticated custom binder lifecycle', () => {
     phaseHistory = [];
     failureCategory = null;
     failedPhase = null;
+    lastTestBodyPhase = null;
 
     try {
-      markPhase('test-setup-started');
+      markTestPhase('test-setup-started');
       // Allow the full signup, sync-retry, reload, and reauthentication lifecycle; UI waits remain bounded.
       test.setTimeout(600_000);
-      markPhase('synthetic-credentials-create-started');
+      markTestPhase('synthetic-credentials-create-started');
       const credentials = createSyntheticCredentials('binder');
-      markPhase('synthetic-credentials-created');
+      markTestPhase('synthetic-credentials-created');
       const binderName = 'E2E binder ' + credentials.name.slice(-8);
       const binderDescription = 'Synthetic regression record for authenticated binder recovery.';
       const cleanup: PendingBinderCleanup = { credentials, context: null, accountMayExist: false };
       pendingCleanup = cleanup;
 
-      markPhase('browser-context-create-started');
+      markTestPhase('browser-context-create-started');
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       cleanup.context = context;
-      markPhase('browser-context-created');
-      markPhase('telemetry-routing-install-started');
+      markTestPhase('browser-context-created');
+      markTestPhase('telemetry-routing-install-started');
       const telemetryHosts = await blockTelemetryRequests(context);
-      markPhase('telemetry-routing-installed');
-      markPhase('page-create-started');
+      markTestPhase('telemetry-routing-installed');
+      markTestPhase('page-create-started');
       const page = await context.newPage();
-      markPhase('page-created');
-      markPhase('test-body-started');
+      markTestPhase('page-created');
+      markTestPhase('test-body-started');
       let injectedSyncFailure = false;
       const retryPutRequests = new WeakSet<Request>();
       page.on('requestfailed', (request) => {
-        if (retryPutRequests.has(request)) markPhase('retry-user-state-put-network-error');
+        if (retryPutRequests.has(request)) markTestPhase('retry-user-state-put-network-error');
       });
 
       const emptyState = await context.storageState();
       expect(emptyState.cookies).toHaveLength(0);
       expect(emptyState.origins).toHaveLength(0);
 
-      markPhase('binder-page-navigation-started');
-      await page.goto('/en/tcg/collection?view=custom', { waitUntil: 'domcontentloaded' });
+      markTestPhase('binder-page-navigation-started');
+      await page.goto('/en/tcg/collection?view=custom', { waitUntil: 'domcontentloaded', timeout: 30_000 });
       await rejectCookieBanner(page);
       await expect(page.getByRole('heading', { name: 'Custom collections', exact: true })).toBeVisible({ timeout: 20_000 });
-      markPhase('guest-custom-view-ready');
-      await page.getByRole('button', { name: 'Create collection', exact: true }).first().click();
+      markTestPhase('guest-custom-view-ready');
+      await page.getByRole('button', { name: 'Create collection', exact: true }).first().click({ timeout: 15_000 });
 
       const binderDialog = page.getByRole('dialog', { name: 'New collection', exact: true });
       const nameInput = binderDialog.getByRole('textbox', { name: 'Name', exact: true });
       const descriptionInput = binderDialog.getByRole('textbox', { name: 'Description', exact: true });
       await expect(binderDialog).toBeVisible({ timeout: 20_000 });
-      markPhase('binder-form-opened');
-      await nameInput.fill(binderName);
-      await descriptionInput.fill(binderDescription);
-      markPhase('draft-entered');
-      markPhase('sign-in-requested');
-      await binderDialog.getByRole('button', { name: 'Sign in to save this binder', exact: true }).click();
+      markTestPhase('binder-form-opened');
+      await nameInput.fill(binderName, { timeout: 15_000 });
+      await descriptionInput.fill(binderDescription, { timeout: 15_000 });
+      markTestPhase('draft-entered');
+      markTestPhase('sign-in-requested');
+      await binderDialog.getByRole('button', { name: 'Sign in to save this binder', exact: true }).click({ timeout: 15_000 });
 
       const authDialog = getAuthDialog(page);
-      markPhase('auth-dialog-wait-started');
+      markTestPhase('auth-dialog-wait-started');
       await authDialog.getByRole('textbox', { name: 'Email', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
-      markPhase('auth-form-visible');
+      markTestPhase('auth-form-visible');
       await authDialog.getByRole('heading', { name: SIGN_IN_DIALOG_TITLE, exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
-      markPhase('auth-dialog-opened');
+      markTestPhase('auth-dialog-opened');
       cleanup.accountMayExist = true;
-      markPhase('signup-attempt-started');
+      markTestPhase('signup-attempt-started');
       await signUpInOpenDialog(page, credentials, 'signin');
-      markPhase('signup-ui-completed');
-      markPhase('account-session-check-started');
-      await ensureSignedIn(page, credentials, markPhase);
-      markPhase('account-session-ready');
+      markTestPhase('signup-ui-completed');
+      markTestPhase('account-session-check-started');
+      await ensureSignedIn(page, credentials, markTestPhase);
+      markTestPhase('account-session-ready');
 
-      markPhase('draft-resume-check-started');
+      markTestPhase('draft-resume-check-started');
       await expect(nameInput).toHaveValue(binderName);
       await expect(descriptionInput).toHaveValue(binderDescription);
       await expect(nameInput).toHaveAttribute('aria-invalid', 'false');
       await expect(binderDialog.getByRole('button', { name: 'Save', exact: true })).toBeEnabled({ timeout: 30_000 });
-      markPhase('draft-resumed');
+      markTestPhase('draft-resumed');
 
       await context.route('**/api/user-state', async (route) => {
         const request = route.request();
@@ -297,63 +316,63 @@ test.describe('authenticated custom binder lifecycle', () => {
             return;
           }
           retryPutRequests.add(request);
-          markPhase('retry-user-state-put-started');
+          markTestPhase('retry-user-state-put-started');
         }
         await route.continue();
       });
-      markPhase('failure-injection-installed');
+      markTestPhase('failure-injection-installed');
 
-      markPhase('first-save-started');
-      await binderDialog.getByRole('button', { name: 'Save', exact: true }).click();
+      markTestPhase('first-save-started');
+      await binderDialog.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 15_000 });
       await expect.poll(() => injectedSyncFailure, { timeout: 30_000 }).toBe(true);
-      markPhase('transient-sync-failure-observed');
+      markTestPhase('transient-sync-failure-observed');
       await expect(binderDialog.getByRole('alert')).toContainText(/change was not saved|could not be saved/i, { timeout: 35_000 });
-      markPhase('sync-error-visible');
+      markTestPhase('sync-error-visible');
       await expect(nameInput).toHaveValue(binderName);
       await expect(descriptionInput).toHaveValue(binderDescription);
       await expect(nameInput).toHaveAttribute('aria-invalid', 'false');
 
-      markPhase('retry-save-started');
-      markPhase('retry-save-button-wait-started');
+      markTestPhase('retry-save-started');
+      markTestPhase('retry-save-button-wait-started');
       await expect(binderDialog.getByRole('button', { name: 'Save', exact: true })).toBeEnabled({ timeout: 30_000 });
-      markPhase('retry-save-button-enabled');
+      markTestPhase('retry-save-button-enabled');
       const retryUiDeadline = Date.now() + 45_000;
       const retryPutResponsePromise = page.waitForResponse(
         (response) => retryPutRequests.has(response.request()),
         { timeout: Math.max(1, retryUiDeadline - Date.now()) },
       );
-      markPhase('retry-save-click-started');
-      await binderDialog.getByRole('button', { name: 'Save', exact: true }).click();
-      markPhase('retry-save-click-completed');
+      markTestPhase('retry-save-click-started');
+      await binderDialog.getByRole('button', { name: 'Save', exact: true }).click({ timeout: 15_000 });
+      markTestPhase('retry-save-click-completed');
 
       const retryPutResponse = await retryPutResponsePromise;
-      if (retryPutResponse.status() === 409) markPhase('retry-user-state-put-conflict');
-      else if (retryPutResponse.ok()) markPhase('retry-user-state-put-succeeded');
-      else if (retryPutResponse.status() >= 500) markPhase('retry-user-state-put-server-error');
-      else markPhase('retry-user-state-put-rejected');
+      if (retryPutResponse.status() === 409) markTestPhase('retry-user-state-put-conflict');
+      else if (retryPutResponse.ok()) markTestPhase('retry-user-state-put-succeeded');
+      else if (retryPutResponse.status() >= 500) markTestPhase('retry-user-state-put-server-error');
+      else markTestPhase('retry-user-state-put-rejected');
       expect(retryPutResponse.ok()).toBe(true);
 
-      markPhase('retry-remote-state-confirmation-started');
+      markTestPhase('retry-remote-state-confirmation-started');
       const remoteAfterSave = await readRemoteUserState(page);
       const accountId = await readAuthSessionUserId(page);
       const bindersAfterSave = remoteAfterSave.data.tcgCustomCollections;
       expect(Array.isArray(bindersAfterSave)).toBe(true);
       expect((bindersAfterSave as Array<{ name?: string }>).filter((entry) => entry.name === binderName)).toHaveLength(1);
-      markPhase('retry-remote-state-confirmed');
-      markPhase('remote-state-after-save-confirmed');
+      markTestPhase('retry-remote-state-confirmed');
+      markTestPhase('remote-state-after-save-confirmed');
 
-      markPhase('retry-save-dialog-close-started');
+      markTestPhase('retry-save-dialog-close-started');
       await expect(binderDialog).toBeHidden({ timeout: Math.max(1, retryUiDeadline - Date.now()) });
-      markPhase('retry-save-dialog-closed');
+      markTestPhase('retry-save-dialog-closed');
       const binderList = page.getByRole('list', { name: 'Custom collections' });
-      markPhase('retry-binder-visibility-started');
+      markTestPhase('retry-binder-visibility-started');
       await expect(binderList.getByRole('heading', { name: binderName, exact: true }))
         .toBeVisible({ timeout: Math.max(1, retryUiDeadline - Date.now()) });
-      markPhase('retry-binder-visible');
-      markPhase('retry-save-confirmed');
+      markTestPhase('retry-binder-visible');
+      markTestPhase('retry-save-confirmed');
 
-      markPhase('reload-started');
-      await page.reload({ waitUntil: 'domcontentloaded' });
+      markTestPhase('reload-started');
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
       await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible({ timeout: 30_000 });
       expect((await readAuthSessionUserId(page)) === accountId, 'Session remained on the expected synthetic account').toBe(true);
       await expect(page.getByRole('list', { name: 'Custom collections' }).getByRole('heading', { name: binderName, exact: true })).toBeVisible({ timeout: 30_000 });
@@ -361,31 +380,34 @@ test.describe('authenticated custom binder lifecycle', () => {
       expect(remoteAfterReload.data.tcgCustomCollections).toEqual(remoteAfterSave.data.tcgCustomCollections);
       const bindersAfterReload = remoteAfterReload.data.tcgCustomCollections as Array<{ name?: string }>;
       expect(bindersAfterReload.filter((entry) => entry.name === binderName)).toHaveLength(1);
-      markPhase('reload-persistence-confirmed');
+      markTestPhase('reload-persistence-confirmed');
 
-      markPhase('sign-out-started');
-      await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded' });
-      await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-      await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor({ state: 'visible' });
-      markPhase('signed-out');
-      markPhase('sign-in-again-started');
-      await signInFromHeader(page, credentials, markPhase);
+      markTestPhase('sign-out-started');
+      await page.goto('/en/dashboard', { waitUntil: 'domcontentloaded', timeout: 20_000 });
+      const accountSection = await openDashboardAccountSection(page, 20_000);
+      const signOutButton = accountSection.getByRole('button', { name: 'Sign out', exact: true });
+      await signOutButton.waitFor({ state: 'visible', timeout: 20_000 });
+      await signOutButton.click({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor({ state: 'visible', timeout: 30_000 });
+      markTestPhase('signed-out');
+      markTestPhase('sign-in-again-started');
+      await signInFromHeader(page, credentials, markTestPhase);
       await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible({ timeout: 30_000 });
       expect((await readAuthSessionUserId(page)) === accountId, 'Session returned to the expected synthetic account').toBe(true);
-      markPhase('session-restored');
-      markPhase('reconnect-verification-started');
-      await page.goto('/en/tcg/collection?view=custom', { waitUntil: 'domcontentloaded' });
+      markTestPhase('session-restored');
+      markTestPhase('reconnect-verification-started');
+      await page.goto('/en/tcg/collection?view=custom', { waitUntil: 'domcontentloaded', timeout: 30_000 });
       await expect(page.getByRole('list', { name: 'Custom collections' }).getByRole('heading', { name: binderName, exact: true })).toBeVisible({ timeout: 30_000 });
       const remoteAfterSignIn = await readRemoteUserState(page);
       expect(remoteAfterSignIn.data.tcgCustomCollections).toEqual(remoteAfterReload.data.tcgCustomCollections);
       expect((remoteAfterSignIn.data.tcgCustomCollections as Array<{ name?: string }>).filter((entry) => entry.name === binderName)).toHaveLength(1);
-      markPhase('reconnect-persistence-confirmed');
+      markTestPhase('reconnect-persistence-confirmed');
       expect(injectedSyncFailure).toBe(true);
       expect(telemetryHosts).toEqual([]);
-      markPhase('telemetry-isolation-confirmed');
-      markPhase('test-flow-completed');
+      markTestPhase('telemetry-isolation-confirmed');
+      markTestPhase('test-flow-completed');
     } catch (error) {
-      failedPhase = phaseHistory.at(-1) ?? null;
+      failedPhase = lastTestBodyPhase;
       failureCategory = classifySanitizedAuthFailure(failedPhase);
       markPhase('test-body-failed');
       throw error;

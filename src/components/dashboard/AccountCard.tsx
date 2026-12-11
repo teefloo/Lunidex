@@ -28,7 +28,7 @@ import ApiKeysCard from '@/components/dashboard/ApiKeysCard';
  * - A share link button
  */
 export default function AccountCard() {
-  const { enabled, user, signOut } = useAuth();
+  const { enabled, user, signOut, retrySession } = useAuth();
   const { t } = useTranslation();
   const localeHref = useLocaleHref();
   const router = useRouter();
@@ -248,6 +248,7 @@ export default function AccountCard() {
     } catch {
       // The auth account may already be deleted; navigation still leaves the session area.
     }
+    retrySession();
     toast.success(tt('account.delete_success', 'Your account and synced data were deleted.'));
     router.push(localeHref('/'));
   };
