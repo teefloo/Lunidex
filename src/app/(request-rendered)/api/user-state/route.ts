@@ -76,7 +76,7 @@ async function getUserState(request: NextRequest): Promise<NextResponse> {
   const data = isJsonObject(row?.data)
     ? normalizeUserStateData(row.data) ?? row.data
     : {};
-  return NextResponse.json({ data, updatedAt: row?.updated_at ?? null }, { headers: { 'Cache-Control': 'private, no-store' } });
+  return NextResponse.json({ accountId: user.id, data, updatedAt: row?.updated_at ?? null }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 async function putUserState(request: NextRequest): Promise<NextResponse> {
