@@ -13,6 +13,8 @@ import zlib
 from collections.abc import Mapping
 
 from audit_ovh_container_diagnostics import (
+    CADDY_ANONYMIZED_ROUTE_FAMILIES,
+    CADDY_STATUS_CLASSES,
     CGROUP_STAT_BYTE_KEYS,
     CGROUP_STAT_COUNTER_KEYS,
     ROUTE_DIAGNOSTIC_FAMILIES,
@@ -33,14 +35,18 @@ MAX_LOG_MEMBER_COUNT = 256
 MAX_SNAPSHOT_LINE_BYTES = 32 * 1024
 MAX_SAFE_INTEGER = (1 << 53) - 1
 
-_ROUTE_FAMILIES = ROUTE_DIAGNOSTIC_FAMILIES | {
-    "api_auth",
-    "api_cron",
-    "api_health",
-    "api_other",
-    "static_metadata",
-    "unclassified",
-}
+_ROUTE_FAMILIES = (
+    ROUTE_DIAGNOSTIC_FAMILIES
+    | CADDY_ANONYMIZED_ROUTE_FAMILIES
+    | {
+        "api_auth",
+        "api_cron",
+        "api_health",
+        "api_other",
+        "static_metadata",
+        "unclassified",
+    }
+)
 _DOCKER_DF_CATEGORIES = ("images", "containers", "local_volumes", "build_cache")
 _IDENTITY_KEYS = {
     "app_container_id",
@@ -139,6 +145,7 @@ _METRIC_KEYS.update(
     f"app_route_family_{family}_count" for family in ROUTE_DIAGNOSTIC_FAMILIES
 )
 _METRIC_KEYS.update(f"caddy_route_family_{family}_count" for family in _ROUTE_FAMILIES)
+_METRIC_KEYS.update(f"caddy_status_{status_class}_count" for status_class in CADDY_STATUS_CLASSES)
 _METRIC_KEYS.update(
     f"docker_system_df_{category}_{metric}"
     for category in _DOCKER_DF_CATEGORIES

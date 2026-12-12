@@ -9,6 +9,7 @@ paths, request IDs, IP addresses, command arguments, or environment values.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -23,6 +24,38 @@ APP_CONTAINER = "lunidex-production-app"
 CADDY_CONTAINER = "lunidex-caddy"
 LOCALES = {"en", "fr", "es", "de", "it", "ja", "ko", "zh"}
 ACCESS_LOG_PREFIX = "http.log.access"
+CADDY_ANONYMIZED_ROUTE_FAMILIES = frozenset(
+    {
+        "home_page",
+        "public_profile_page",
+        "sitemap_index",
+        "sitemap_file",
+        "account_api",
+        "profile_api",
+        "friends_api",
+        "battle_room_api",
+        "quiz_api",
+        "user_state_api",
+        "price_alerts_api",
+        "collection_share_api",
+        "showcase_api",
+        "push_api",
+        "analytics_api",
+        "cron_tcg_sync_api",
+        "cron_metrics_retention_api",
+        "v1_sealed_api",
+        "sealed_catalogue_api",
+        "sealed_product_api",
+        "sealed_private_api",
+        "price_history_api",
+        "neon_auth_api",
+        "health_api",
+        "sealed_market_page",
+        "other_api",
+        "page",
+    }
+)
+CADDY_STATUS_CLASSES = ("2xx", "3xx", "4xx", "5xx", "other")
 DOCKER_DF_CATEGORIES = {
     "Images": "images",
     "Containers": "containers",
@@ -601,9 +634,26 @@ def route_family(uri: object) -> str:
     return LOCALIZED_ROUTE_FAMILIES.get(segments[1], "localized_other")
 
 
-def summarize_caddy_access_logs(text: str) -> tuple[bool, Counter[str]]:
-    """Return access-log presence and route-family counts only."""
+def _caddy_status_class(status: object) -> str | None:
+    if type(status) is not int or not (100 <= status <= 599):
+        return None
+    if 200 <= status < 300:
+        return "2xx"
+    if 300 <= status < 400:
+        return "3xx"
+    if 400 <= status < 500:
+        return "4xx"
+    if 500 <= status < 600:
+        return "5xx"
+    return "other"
+
+
+def summarize_caddy_access_details(
+    text: str, *, min_ts: float | None = None
+) -> tuple[bool, Counter[str], Counter[str]]:
+    """Return access-log presence, allowlisted route-family counts, and status-class counts."""
     counts: Counter[str] = Counter()
+    status_counts: Counter[str] = Counter()
     found_access_log = False
     for line in text.splitlines():
         try:
@@ -613,16 +663,41 @@ def summarize_caddy_access_logs(text: str) -> tuple[bool, Counter[str]]:
         if not isinstance(event, dict):
             continue
         logger = event.get("logger")
+        msg = event.get("msg")
         request = event.get("request")
-        is_access = (
-            isinstance(logger, str)
-            and logger.startswith(ACCESS_LOG_PREFIX)
-            and isinstance(request, dict)
-        ) or (event.get("msg") == "handled request" and isinstance(request, dict))
+        has_access_logger = isinstance(logger, str) and logger.startswith(ACCESS_LOG_PREFIX)
+        if isinstance(request, dict):
+            is_access = has_access_logger or msg == "handled request"
+        else:
+            is_access = has_access_logger or (
+                msg == "handled request" and isinstance(event.get("route_family"), str)
+            )
         if not is_access:
             continue
+        if min_ts is not None:
+            ts = event.get("ts")
+            if type(ts) not in (int, float) or not math.isfinite(ts) or ts < min_ts:
+                continue
         found_access_log = True
-        counts[route_family(request.get("uri"))] += 1
+        raw_family = event.get("route_family")
+        if isinstance(raw_family, str) and raw_family in CADDY_ANONYMIZED_ROUTE_FAMILIES:
+            family = raw_family
+        elif isinstance(request, dict):
+            family = route_family(request.get("uri"))
+        else:
+            family = "unclassified"
+        counts[family] += 1
+        status_class = _caddy_status_class(event.get("status"))
+        if status_class is not None:
+            status_counts[status_class] += 1
+    return found_access_log, counts, status_counts
+
+
+def summarize_caddy_access_logs(
+    text: str, *, min_ts: float | None = None
+) -> tuple[bool, Counter[str]]:
+    """Return access-log presence and route-family counts only."""
+    found_access_log, counts, _ = summarize_caddy_access_details(text, min_ts=min_ts)
     return found_access_log, counts
 
 
@@ -1012,12 +1087,31 @@ def report_heap_sampler(expected_run_id: str) -> None:
 
 def report_caddy_access_logs() -> None:
     print("--- Caddy access logs (route-family counts only) ---")
-    log_text = run_command(["docker", "logs", "--since", "6h", "--tail", "5000", CADDY_CONTAINER])
-    if log_text is None:
+    file_text = run_command(
+        ["docker", "exec", CADDY_CONTAINER, "tail", "-n", "5000", "/data/lunidex-access.json"]
+    )
+    available = False
+    counts: Counter[str] = Counter()
+    status_counts: Counter[str] = Counter()
+    if file_text is not None:
+        available, counts, status_counts = summarize_caddy_access_details(
+            file_text, min_ts=time.time() - 6 * 3600
+        )
+
+    docker_log_text: str | None = None
+    if not available:
+        docker_log_text = run_command(
+            ["docker", "logs", "--since", "6h", "--tail", "5000", CADDY_CONTAINER]
+        )
+        if docker_log_text is not None:
+            available, counts, status_counts = summarize_caddy_access_details(
+                docker_log_text, min_ts=None
+            )
+
+    if file_text is None and docker_log_text is None:
         emit("caddy_access_logs_available", "false")
         emit("caddy_access_logs_reason", "container_unavailable_or_unreadable")
         return
-    available, counts = summarize_caddy_access_logs(log_text)
     emit("caddy_access_logs_available", str(available).lower())
     if not available:
         emit("caddy_access_logs_reason", "no_access_events_in_recent_6h")
@@ -1026,6 +1120,11 @@ def report_caddy_access_logs() -> None:
     emit("caddy_access_log_request_count", sum(counts.values()))
     for family in sorted(counts):
         emit(f"caddy_route_family_{family}_count", counts[family])
+    if status_counts:
+        for status_class in CADDY_STATUS_CLASSES:
+            count = status_counts.get(status_class, 0)
+            if count > 0 or status_class == "5xx":
+                emit(f"caddy_status_{status_class}_count", count)
 
 
 def main() -> None:
