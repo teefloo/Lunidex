@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import { getNeonClient } from '@/lib/neon/server';
 import { ipKey, rateLimit } from '@/lib/rate-limit';
-import { searchPublicSealedCatalogue } from '@/lib/tcg-sealed-server';
+import { searchPublicSealedCatalogueCached } from '@/lib/tcg-sealed-public-cache';
 import { sealedErrorResponse, unavailableResponse } from '@/lib/tcg-sealed-route';
 import { parsePublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 
@@ -19,7 +19,7 @@ async function getMarketCatalogue(request: NextRequest): Promise<NextResponse> {
   const filters = parsePublicMarketFilters(request.nextUrl.searchParams);
   try {
     return NextResponse.json(
-      await searchPublicSealedCatalogue(sql, filters.q, filters.page, 24, filters),
+      await searchPublicSealedCatalogueCached(sql, filters.q, filters.page, 24, filters),
       { headers: { 'Cache-Control': PUBLIC_MARKET_CACHE } },
     );
   } catch (error) {

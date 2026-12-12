@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ExternalLink } from 'lucide-react';
 import { getNeonClient } from '@/lib/neon/server';
-import { getPublicSealedProduct, SealedNotFoundError } from '@/lib/tcg-sealed-server';
+import { SealedNotFoundError } from '@/lib/tcg-sealed-server';
+import { getPublicSealedProductCached } from '@/lib/tcg-sealed-public-cache';
 import { buildPublicPriceChartPoints, publicExpansionName, publicMarketContactHref, summarizePublicPrice } from '@/lib/tcg-sealed-public-market';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const path = `/tcg/sealed/market/${id}`;
   const idValue = productId(id);
   const sql = idValue === null ? null : getNeonClient();
-  const detail = sql && idValue !== null ? await getPublicSealedProduct(sql, idValue).catch(() => null) : null;
+  const detail = sql && idValue !== null ? await getPublicSealedProductCached(sql, idValue).catch(() => null) : null;
   const title = detail ? `${detail.product.name} — ${t('tcg.sealed.public_market.title')}` : t('tcg.sealed.public_market.title');
   const description = t('tcg.sealed.public_market.subtitle');
   return {
@@ -41,7 +42,7 @@ export default async function PublicSealedProductPage({ params }: ProductPagePro
   const id = productId(rawId);
   if (id === null) notFound();
   const sql = getNeonClient();
-  const detail = sql ? await getPublicSealedProduct(sql, id).catch((error: unknown) => {
+  const detail = sql ? await getPublicSealedProductCached(sql, id).catch((error: unknown) => {
     if (error instanceof SealedNotFoundError) notFound();
     return null;
   }) : null;

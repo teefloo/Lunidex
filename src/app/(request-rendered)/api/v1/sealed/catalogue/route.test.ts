@@ -4,7 +4,7 @@ import type { NeonSql } from '@/lib/neon/server';
 
 const mocks = vi.hoisted(() => ({
   sql: vi.fn(),
-  searchPublicSealedCatalogue: vi.fn(),
+  searchPublicSealedCatalogueCached: vi.fn(),
 }));
 
 vi.mock('@/lib/public-api', async (importOriginal) => {
@@ -23,8 +23,8 @@ vi.mock('@/lib/public-api', async (importOriginal) => {
   };
 });
 
-vi.mock('@/lib/tcg-sealed-server', () => ({
-  searchPublicSealedCatalogue: mocks.searchPublicSealedCatalogue,
+vi.mock('@/lib/tcg-sealed-public-cache', () => ({
+  searchPublicSealedCatalogueCached: mocks.searchPublicSealedCatalogueCached,
 }));
 
 import { GET } from './route';
@@ -33,7 +33,7 @@ describe('public sealed catalogue route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.sql.mockResolvedValue([{ revision: 'catalogue-revision' }]);
-    mocks.searchPublicSealedCatalogue.mockResolvedValue({
+    mocks.searchPublicSealedCatalogueCached.mockResolvedValue({
       products: [],
       prices: [],
       total: 0,
@@ -50,7 +50,7 @@ describe('public sealed catalogue route', () => {
     expect(response.status).toBe(422);
     await expect(response.json()).resolves.toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
     expect(mocks.sql).not.toHaveBeenCalled();
-    expect(mocks.searchPublicSealedCatalogue).not.toHaveBeenCalled();
+    expect(mocks.searchPublicSealedCatalogueCached).not.toHaveBeenCalled();
   });
 
   it('preserves all 150 Unicode characters at the query limit', async () => {
@@ -60,6 +60,6 @@ describe('public sealed catalogue route', () => {
     const response = await GET(request);
 
     expect(response.status).toBe(200);
-    expect(mocks.searchPublicSealedCatalogue).toHaveBeenCalledWith(expect.anything(), query, 0, 24);
+    expect(mocks.searchPublicSealedCatalogueCached).toHaveBeenCalledWith(expect.anything(), query, 0, 24);
   });
 });
