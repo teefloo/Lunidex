@@ -496,13 +496,61 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
             memory_incomplete.append("Node fatal log classification is missing or unavailable")
         elif values.get("node_fatal", "").lower() == "true":
             memory_reasons.append("a Node fatal error signature was found in recent logs")
-    for key in ("cgroup_event_max", "cgroup_oom", "cgroup_oom_kill", "cgroup_oom_group_kill"):
+    historical_memory_notes: list[str] = []
+    for key in ("cgroup_oom", "cgroup_oom_kill", "cgroup_oom_group_kill"):
         value = _numeric(values, key, integer=True)
         if value is not None and value != 0:
-            if key == "cgroup_event_max":
-                memory_reasons.append(f"cgroup memory.events max pressure count is {int(value)}")
+            memory_reasons.append(f"{key} is {int(value)}")
+
+    # memory.events:max is cumulative since the container started. Only an increase
+    # (or current saturation) is a risk; an unchanged historical count is a note.
+    event_max = _numeric(values, "cgroup_event_max", integer=True)
+    if event_max is not None and event_max != 0:
+        event_max = int(event_max)
+        previous_snapshot = None
+        if comparability == "COMPARABLE":
+            previous_snapshot = t24_snapshot if comparison_phase == "t48" and t24_snapshot is not None else t0_snapshot
+        previous_max = (
+            _snapshot_metric(previous_snapshot, "app_cgroup_memory_event_max")
+            if previous_snapshot is not None
+            else None
+        )
+        if previous_max is not None:
+            if event_max > previous_max:
+                memory_reasons.append(
+                    f"cgroup memory.events max pressure count increased from {previous_max} to {event_max} (+{event_max - previous_max})"
+                )
             else:
-                memory_reasons.append(f"{key} is {int(value)}")
+                historical_memory_notes.append(
+                    f"Historical cumulative cgroup memory.events:max remained unchanged at {event_max} (+0 since prior baseline; no new limit pressure events)."
+                )
+        else:
+            metrics_for_gate = _diagnostic_metrics(values)
+            memory_max = _numeric(metrics_for_gate, "app_cgroup_memory_max_bytes", integer=True)
+            psi_full = _numeric(metrics_for_gate, "app_cgroup_psi_memory_full_avg60")
+            current = _numeric(values, "cgroup_current_bytes", integer=True)
+            peak = _numeric(values, "cgroup_peak_bytes", integer=True)
+            active = cgroup_without_inactive_file(values)
+            healthy_margin = (
+                memory_max is not None
+                and memory_max > 0
+                and psi_full is not None
+                and psi_full < 1.0
+                and current is not None
+                and peak is not None
+                and active is not None
+                and current < memory_max * 90 // 100
+                and peak < memory_max * 95 // 100
+                and active < memory_max * 85 // 100
+            )
+            if healthy_margin:
+                historical_memory_notes.append(
+                    f"Historical note: cumulative cgroup memory.events:max is {event_max} while current memory ({int(current)} B), "
+                    f"peak ({int(peak)} B), active outside inactive_file ({active} B), PSI ({psi_full}), and OOM counters "
+                    f"remain safely below memory.max ({int(memory_max)} B)."
+                )
+            else:
+                memory_reasons.append(f"cgroup memory.events max pressure count is {event_max}")
     for key, expected in PUBLIC_HTTPS_EXPECTED.items():
         if _missing(values, key):
             https_incomplete.append(f"HTTPS probe {key} is missing")
@@ -861,18 +909,40 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
             "",
         ]
     )
-    caddy_access_reason = _diagnostic_metrics(values).get("caddy_access_logs_reason", "")
-    if values.get("caddy_access_logs_available", "").lower() != "true":
+    all_diagnostic_metrics = _diagnostic_metrics(values)
+    caddy_access_reason = all_diagnostic_metrics.get("caddy_access_logs_reason", "")
+    caddy_access_available = (
+        all_diagnostic_metrics.get("caddy_access_logs_available")
+        or values.get("caddy_access_logs_available", "")
+    ).strip().lower()
+    if caddy_access_available != "true":
         if caddy_access_reason == "container_unavailable_or_unreadable":
             caddy_log_status = "The bounded six-hour Caddy log read was unavailable"
         else:
             caddy_log_status = "No Caddy access events were found in the bounded six-hour log read"
         lines.extend(
             [
-                f"**Observability note:** {caddy_log_status}, so this audit cannot calculate an HTTP 5xx rate. The checked-in `Caddyfile` has no `log` directive and Compose only configures Docker stdout/stderr rotation; live production configuration was not inspected by this code-only audit.",
+                f"**Observability note:** {caddy_log_status}, so this audit cannot calculate an HTTP 5xx rate. `deploy/production/Caddyfile.production` defines anonymized JSON access logging to `/data/lunidex-access.json`, but the expected stream yielded no events in this six-hour window (for example, the live container has not switched over yet or no matching traffic occurred).",
                 "",
             ]
         )
+    else:
+        request_count = all_diagnostic_metrics.get("caddy_access_log_request_count", "unavailable")
+        status_5xx_count = all_diagnostic_metrics.get("caddy_status_5xx_count")
+        if status_5xx_count is not None and status_5xx_count != "unavailable":
+            caddy_note = (
+                f"**Observability note:** Bounded six-hour Caddy access logs recorded "
+                f"`caddy_access_log_request_count={request_count}` and "
+                f"`caddy_status_5xx_count={status_5xx_count}`."
+            )
+        else:
+            caddy_note = (
+                f"**Observability note:** Bounded six-hour Caddy access logs recorded "
+                f"`caddy_access_log_request_count={request_count}`."
+            )
+        lines.extend([caddy_note, ""])
+    for note in historical_memory_notes:
+        lines.extend([f"**Historical memory note:** {note}", ""])
     if memory_incomplete:
         lines.append("**OVH memory incomplete:** " + "; ".join(memory_incomplete) + ".")
     if memory_reasons:

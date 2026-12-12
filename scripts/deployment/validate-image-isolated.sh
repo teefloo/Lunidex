@@ -54,7 +54,7 @@ docker run --detach --name "$container_name" \
   --cap-drop ALL \
   --security-opt no-new-privileges:true \
   --pids-limit 256 \
-  --memory 2176m \
+  --memory 2560m \
   --cpus 1.0 \
   --env NODE_ENV=production \
   --env HOSTNAME=0.0.0.0 \

@@ -7,7 +7,12 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from audit_ovh_container_diagnostics import CGROUP_STAT_BYTE_KEYS, CGROUP_STAT_COUNTER_KEYS
+from audit_ovh_container_diagnostics import (
+    CADDY_ANONYMIZED_ROUTE_FAMILIES,
+    CADDY_STATUS_CLASSES,
+    CGROUP_STAT_BYTE_KEYS,
+    CGROUP_STAT_COUNTER_KEYS,
+)
 
 from ovh_audit_snapshots import (
     SNAPSHOT_PREFIX,
@@ -144,6 +149,11 @@ class OvhAuditSnapshotTests(unittest.TestCase):
                 "docker_container_1_name=container-inventory-private-marker",
                 "host_service_1_name=service-inventory-private-marker.service",
                 "caddy_route_family_private-route-marker_count=18",
+                "caddy_route_family_public_profile_page_count=12",
+                "caddy_status_2xx_count=11",
+                "caddy_status_5xx_count=1",
+                "caddy_status_9xx_count=99",
+                "caddy_status_5xx_count_extra=secret",
                 "host_mem_available_bytes=/srv/private-marker",
                 "app_unknown_private_marker=raw-log-marker private@example.com",
             ]
@@ -156,6 +166,11 @@ class OvhAuditSnapshotTests(unittest.TestCase):
         self.assertIn("app_cgroup_memory_current_bytes=754720768", emitted)
         self.assertIn("docker_container_resource_1_cpu_pct=0.25", emitted)
         self.assertIn("host_service_resource_1_cpu_ns=9400000", emitted)
+        self.assertIn("caddy_route_family_public_profile_page_count=12", emitted)
+        self.assertIn("caddy_status_2xx_count=11", emitted)
+        self.assertIn("caddy_status_5xx_count=1", emitted)
+        self.assertNotIn("caddy_status_9xx_count", emitted)
+        self.assertNotIn("caddy_status_5xx_count_extra", emitted)
         self.assertNotIn("docker_container_resource_33_", emitted)
         self.assertNotIn("host_service_resource_99_", emitted)
         for marker in (
@@ -183,6 +198,34 @@ class OvhAuditSnapshotTests(unittest.TestCase):
         self.assertNotIn("raw-log-marker", snapshot_text)
         self.assertIn("docker_container_resource_1_memory_used_bytes", snapshot_text)
         self.assertIn("host_service_resource_1_cpu_ns", snapshot_text)
+
+    def test_sanitize_keeps_all_caddy_anonymized_route_families_and_status_classes(self):
+        lines = [
+            f"caddy_route_family_{family}_count=3"
+            for family in sorted(CADDY_ANONYMIZED_ROUTE_FAMILIES)
+        ] + [
+            f"caddy_status_{status_class}_count=2"
+            for status_class in CADDY_STATUS_CLASSES
+        ] + [
+            "caddy_route_family_arbitrary_unlisted_count=99",
+            "caddy_route_family_home_page_count=not-a-number",
+            "caddy_status_5xx_count=secret-value",
+        ]
+        sanitized = sanitize_diagnostic_output("\n".join(lines))
+        for family in CADDY_ANONYMIZED_ROUTE_FAMILIES:
+            key = f"caddy_route_family_{family}_count"
+            if family == "home_page":
+                self.assertNotIn(key, sanitized)
+            else:
+                self.assertEqual(sanitized[key], "3")
+        for status_class in CADDY_STATUS_CLASSES:
+            key = f"caddy_status_{status_class}_count"
+            if status_class == "5xx":
+                self.assertNotIn(key, sanitized)
+            else:
+                self.assertEqual(sanitized[key], "2")
+        self.assertNotIn("caddy_route_family_arbitrary_unlisted_count", sanitized)
+        self.assertNotIn("secret-value", json.dumps(sanitized))
 
     def test_invalid_or_conflicting_cgroup_paths_are_never_emitted(self):
         invalid_path_metrics = sanitize_diagnostic_output(

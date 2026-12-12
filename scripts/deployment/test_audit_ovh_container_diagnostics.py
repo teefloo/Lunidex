@@ -7,6 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from audit_ovh_container_diagnostics import (
+    CADDY_ANONYMIZED_ROUTE_FAMILIES,
+    CADDY_STATUS_CLASSES,
     CGROUP_STAT_BYTE_KEYS,
     CGROUP_STAT_COUNTER_KEYS,
     parse_cgroup_memory_limit,
@@ -26,11 +28,13 @@ from audit_ovh_container_diagnostics import (
     parse_host_node_processes,
     parse_numeric_pairs,
     parse_proc_status,
+    report_caddy_access_logs,
     report_disk_resources,
     report_cgroup_memory,
     report_heap_sampler,
     report_running_host_services,
     route_family,
+    summarize_caddy_access_details,
     summarize_caddy_access_logs,
     summarize_route_family_diagnostics,
 )
@@ -652,10 +656,212 @@ class AuditOvhContainerDiagnosticsTests(unittest.TestCase):
     def test_non_access_caddy_logs_are_reported_as_absent(self):
         available, counts = summarize_caddy_access_logs(
             '{"level":"info","msg":"server running","logger":"admin.api"}\n'
+            '{"level":"info","msg":"handled request"}\n'
             "plain text error line\n"
         )
         self.assertFalse(available)
         self.assertEqual(counts, Counter())
+
+    def test_caddy_anonymized_json_logs_validate_allowlist_status_and_min_ts(self):
+        self.assertEqual(len(CADDY_ANONYMIZED_ROUTE_FAMILIES), 27)
+        self.assertEqual(CADDY_STATUS_CLASSES, ("2xx", "3xx", "4xx", "5xx", "other"))
+        now = 1_797_086_520.0
+        min_ts = now - 6 * 3600
+        events = [
+            {
+                "level": "info",
+                "ts": now - 10,
+                "logger": "http.log.access.log0",
+                "msg": "handled request",
+                "duration": 0.000104584,
+                "status": 200,
+                "traffic_class": "unclassified",
+                "http_method": "GET",
+                "route_family": "public_profile_page",
+            },
+            {
+                "level": "info",
+                "ts": now - 5,
+                "logger": "http.log.access.log0",
+                "msg": "handled request",
+                "status": 404,
+                "route_family": "/secret/path?token=leaked-secret",
+            },
+            {
+                "level": "info",
+                "ts": now - 1,
+                "msg": "handled request",
+                "status": 503,
+                "route_family": "home_page",
+            },
+            {
+                "level": "info",
+                "ts": now - 1,
+                "logger": "http.log.access.log0",
+                "msg": "handled request",
+                "status": True,
+                "route_family": "health_api",
+            },
+            {
+                "level": "info",
+                "ts": min_ts - 1,
+                "logger": "http.log.access.log0",
+                "msg": "handled request",
+                "status": 500,
+                "route_family": "neon_auth_api",
+            },
+            {
+                "level": "info",
+                "ts": True,
+                "logger": "http.log.access.log0",
+                "msg": "handled request",
+                "status": 200,
+                "route_family": "page",
+            },
+            {
+                "level": "info",
+                "ts": now - 1,
+                "logger": "admin.api",
+                "msg": "server running",
+            },
+        ]
+        raw = "\n".join(json.dumps(event) for event in events)
+        available, route_counts, status_counts = summarize_caddy_access_details(
+            raw, min_ts=min_ts
+        )
+        self.assertTrue(available)
+        self.assertEqual(
+            route_counts,
+            Counter(
+                {
+                    "public_profile_page": 1,
+                    "unclassified": 1,
+                    "home_page": 1,
+                    "health_api": 1,
+                }
+            ),
+        )
+        self.assertEqual(status_counts, Counter({"2xx": 1, "4xx": 1, "5xx": 1}))
+        self.assertNotIn("leaked-secret", " ".join(route_counts))
+        self.assertNotIn("/secret/path", " ".join(route_counts))
+
+    def test_report_caddy_access_logs_prefers_anonymized_file_and_falls_back_to_docker_logs(self):
+        now = 1_797_086_520.0
+        file_line = json.dumps(
+            {
+                "level": "info",
+                "ts": now - 30,
+                "logger": "http.log.access.log0",
+                "msg": "handled request",
+                "status": 200,
+                "route_family": "public_profile_page",
+            }
+        )
+        invoked_commands = []
+
+        def fake_run_file(arguments, timeout=15):
+            invoked_commands.append(tuple(arguments))
+            if arguments[:3] == ["docker", "exec", "lunidex-caddy"]:
+                return file_line + "\n"
+            return None
+
+        output = StringIO()
+        with (
+            patch("audit_ovh_container_diagnostics.time.time", return_value=now),
+            patch("audit_ovh_container_diagnostics.run_command", side_effect=fake_run_file),
+            redirect_stdout(output),
+        ):
+            report_caddy_access_logs()
+
+        report = output.getvalue()
+        self.assertEqual(
+            invoked_commands,
+            [("docker", "exec", "lunidex-caddy", "tail", "-n", "5000", "/data/lunidex-access.json")],
+        )
+        self.assertIn("caddy_access_logs_available=true", report)
+        self.assertIn("caddy_access_logs_reason=available", report)
+        self.assertIn("caddy_access_log_request_count=1", report)
+        self.assertIn("caddy_route_family_public_profile_page_count=1", report)
+        self.assertIn("caddy_status_2xx_count=1", report)
+        self.assertIn("caddy_status_5xx_count=0", report)
+
+        # Fallback to docker logs when file is absent or empty over 6h
+        fallback_commands = []
+        legacy_line = json.dumps(
+            {
+                "logger": "http.log.access.log0",
+                "msg": "handled request",
+                "status": 502,
+                "request": {"uri": "/en/pokemon/private-name"},
+            }
+        )
+
+        def fake_run_fallback(arguments, timeout=15):
+            fallback_commands.append(tuple(arguments))
+            if arguments[:2] == ["docker", "logs"]:
+                return legacy_line + "\n"
+            return None
+
+        fallback_output = StringIO()
+        with (
+            patch("audit_ovh_container_diagnostics.time.time", return_value=now),
+            patch("audit_ovh_container_diagnostics.run_command", side_effect=fake_run_fallback),
+            redirect_stdout(fallback_output),
+        ):
+            report_caddy_access_logs()
+
+        fallback_report = fallback_output.getvalue()
+        self.assertEqual(
+            fallback_commands,
+            [
+                ("docker", "exec", "lunidex-caddy", "tail", "-n", "5000", "/data/lunidex-access.json"),
+                ("docker", "logs", "--since", "6h", "--tail", "5000", "lunidex-caddy"),
+            ],
+        )
+        self.assertIn("caddy_access_logs_available=true", fallback_report)
+        self.assertIn("caddy_route_family_localized_pokemon_count=1", fallback_report)
+        self.assertIn("caddy_status_5xx_count=1", fallback_report)
+        self.assertNotIn("private-name", fallback_report)
+
+        # Both unavailable -> container_unavailable_or_unreadable
+        unavailable_output = StringIO()
+        with (
+            patch("audit_ovh_container_diagnostics.run_command", return_value=None),
+            redirect_stdout(unavailable_output),
+        ):
+            report_caddy_access_logs()
+        self.assertIn("caddy_access_logs_available=false", unavailable_output.getvalue())
+        self.assertIn(
+            "caddy_access_logs_reason=container_unavailable_or_unreadable",
+            unavailable_output.getvalue(),
+        )
+
+        # File readable with stale events and docker logs empty -> no_access_events_in_recent_6h
+        stale_line = json.dumps(
+            {
+                "level": "info",
+                "ts": now - 7 * 3600,
+                "logger": "http.log.access.log0",
+                "msg": "handled request",
+                "status": 200,
+                "route_family": "home_page",
+            }
+        )
+        stale_output = StringIO()
+        with (
+            patch("audit_ovh_container_diagnostics.time.time", return_value=now),
+            patch(
+                "audit_ovh_container_diagnostics.run_command",
+                side_effect=lambda args, timeout=15: stale_line if args[1] == "exec" else "",
+            ),
+            redirect_stdout(stale_output),
+        ):
+            report_caddy_access_logs()
+        self.assertIn("caddy_access_logs_available=false", stale_output.getvalue())
+        self.assertIn(
+            "caddy_access_logs_reason=no_access_events_in_recent_6h",
+            stale_output.getvalue(),
+        )
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
-export const EXPECTED_MEMORY_LIMIT_BYTES = 2176n * 1024n * 1024n;
+export const EXPECTED_MEMORY_LIMIT_BYTES = 2560n * 1024n * 1024n;
 const EXPECTED_CPUS = 1;
 
 function memoryLimitBytes(value) {
