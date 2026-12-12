@@ -984,8 +984,65 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         report, status = build_report(t48_audit(cgroup_event_max="1"))
 
         self.assertEqual(status, 1)
-        self.assertIn("cgroup memory.events max pressure count is 1", report)
+        self.assertIn("cgroup memory.events max pressure count increased from 0 to 1 (+1)", report)
         self.assertIn("| Cgroup memory.events max / oom / oom-kill / group-kill | 0 / 0 / 0 / 0 | 1 / 0 / 0 / 0 |", report)
+
+    def _historical_audit(self, **overrides):
+        values = {
+            "cgroup_event_max": "73629",
+            "cgroup_current_bytes": "2271846400",
+            "cgroup_peak_bytes": "2291945472",
+            "cgroup_inactive_file_bytes": "333983744",
+        }
+        diagnostic = {
+            "app_cgroup_memory_max_bytes": overrides.pop("memory_max", "2684354560"),
+            "app_cgroup_psi_memory_full_avg60": overrides.pop("psi", "0.00"),
+        }
+        values.update(overrides)
+        return healthy_audit(diagnostic_metrics=json.dumps(diagnostic), **values)
+
+    def test_historical_max_counter_with_healthy_margin_is_a_note_not_no_go(self):
+        report, status = build_report(self._historical_audit())
+
+        self.assertEqual(status, 0)
+        self.assertIn("**OVH memory verdict: GO**", report)
+        self.assertIn("Historical note: cumulative cgroup memory.events:max is 73629", report)
+
+    def test_historical_max_counter_with_active_saturation_stays_no_go(self):
+        saturated_peak, _ = build_report(self._historical_audit(cgroup_peak_bytes="2600000000"))
+        psi, _ = build_report(self._historical_audit(psi="2.50"))
+        no_margin_data, no_margin_status = build_report(healthy_audit(cgroup_event_max="73629"))
+
+        self.assertIn("**OVH memory verdict: NO-GO**", saturated_peak)
+        self.assertIn("**OVH memory verdict: NO-GO**", psi)
+        self.assertEqual(no_margin_status, 1)
+        self.assertIn("cgroup memory.events max pressure count is 73629", no_margin_data)
+
+    def test_historical_max_counter_in_comparable_interval_only_fails_on_increase(self):
+        container_id = "a" * 64
+        cgroup_path = f"/system.slice/docker-{container_id}.scope"
+        for current_max, expected_status in (("73629", 0), ("73630", 1)):
+            with self.subTest(current_max=current_max):
+                t0_snapshot = saved_snapshot(
+                    "100", "t0", container_id, cgroup_path, "987654", "2026-11-20T13:12:00Z",
+                    app_cgroup_memory_event_max="73629",
+                )
+                report, status = build_report(
+                    healthy_audit(
+                        comparison_phase="t24",
+                        baseline_t0_run_id="100",
+                        container_id=container_id,
+                        cgroup_identity_path=cgroup_path,
+                        cgroup_identity_inode="987654",
+                        current_run_id="101",
+                        cgroup_event_max=current_max,
+                        comparison_snapshots=json.dumps({"t0": t0_snapshot, "t24": None}),
+                        comparison_snapshot_error="none",
+                    )
+                )
+                self.assertEqual(status, expected_status)
+                if expected_status == 0:
+                    self.assertIn("remained unchanged at 73629", report)
 
     def test_t48_unexplained_cgroup_growth_is_no_go(self):
         report, status = build_report(
@@ -1292,6 +1349,46 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         self.assertNotIn("github.run_started_at", workflow)
         self.assertIn("date -u +%F", workflow)
         self.assertIn("audit_utc_date", workflow)
+
+    def test_caddy_observability_note_handles_available_and_absent_logs_without_changing_verdict(self):
+        absent_report, absent_status = build_report(
+            healthy_audit(
+                caddy_access_logs_available="false",
+                diagnostic_metrics=json.dumps(
+                    {
+                        "caddy_access_logs_available": "false",
+                        "caddy_access_logs_reason": "no_access_events_in_recent_6h",
+                    }
+                ),
+            )
+        )
+        self.assertEqual(absent_status, 0)
+        self.assertIn("**Verdict: GO**", absent_report)
+        self.assertIn("cannot calculate an HTTP 5xx rate", absent_report)
+        self.assertIn("deploy/production/Caddyfile.production", absent_report)
+        self.assertIn("/data/lunidex-access.json", absent_report)
+        self.assertNotIn("has no `log` directive", absent_report)
+
+        available_report, available_status = build_report(
+            healthy_audit(
+                caddy_access_logs_available="true",
+                diagnostic_metrics=json.dumps(
+                    {
+                        "caddy_access_logs_available": "true",
+                        "caddy_access_logs_reason": "available",
+                        "caddy_access_log_request_count": "42",
+                        "caddy_route_family_public_profile_page_count": "30",
+                        "caddy_status_2xx_count": "40",
+                        "caddy_status_5xx_count": "2",
+                    }
+                ),
+            )
+        )
+        self.assertEqual(available_status, 0)
+        self.assertIn("**Verdict: GO**", available_report)
+        self.assertIn("`caddy_access_log_request_count=42`", available_report)
+        self.assertIn("`caddy_status_5xx_count=2`", available_report)
+        self.assertNotIn("cannot calculate an HTTP 5xx rate", available_report)
 
 if __name__ == "__main__":
     unittest.main()
