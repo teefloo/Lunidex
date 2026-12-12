@@ -380,4 +380,66 @@ describe('web TCG collection store', () => {
     ]);
     setSyncAccessStatus('checking');
   });
+
+  it('merges demo ownership idempotently and preserves existing variant quantities', () => {
+    setSyncAccessStatus('ready');
+    const collection = encodeTCGCollectionKey('en', 'base1')!;
+    resetCollectionState(['base1-001']);
+    usePrimeDexStore.getState().setTCGCollectionVariantQuantity(collection, 'base1-002', 'holo', 3);
+
+    const store = usePrimeDexStore.getState();
+    expect(store.mergeTCGDemoCollectionCards(collection, [
+      'base1-001',
+      'base1-002',
+      'base1-003',
+      'base1-003',
+    ])).toEqual(['base1-001', 'base1-003']);
+
+    const state = usePrimeDexStore.getState();
+    expect(state.tcgLegacyOwnedCards).toEqual([]);
+    expect(getTCGCollectionCardQuantity(collection, 'base1-001', 'unspecified', state.tcgCollectionCards)).toBe(1);
+    expect(getTCGCollectionCardQuantity(collection, 'base1-002', 'holo', state.tcgCollectionCards)).toBe(3);
+    expect(getTCGCollectionCardQuantity(collection, 'base1-003', 'unspecified', state.tcgCollectionCards)).toBe(1);
+    expect(state.getTCGPhysicalCardCount()).toBe(5);
+
+    expect(usePrimeDexStore.getState().mergeTCGDemoCollectionCards(collection, [
+      'base1-001', 'base1-002', 'base1-003',
+    ])).toEqual([]);
+    expect(usePrimeDexStore.getState().getTCGPhysicalCardCount()).toBe(5);
+    setSyncAccessStatus('checking');
+  });
+
+  it('rejects invalid demo input atomically', () => {
+    setSyncAccessStatus('ready');
+    const collection = encodeTCGCollectionKey('en', 'base1')!;
+    resetCollectionState(['base1-004']);
+    const before = usePrimeDexStore.getState();
+
+    expect(usePrimeDexStore.getState().mergeTCGDemoCollectionCards(collection, [
+      'base1-001', 'sv1-001',
+    ])).toBeNull();
+    expect(usePrimeDexStore.getState().mergeTCGDemoCollectionCards('invalid', ['base1-001'])).toBeNull();
+    expect(usePrimeDexStore.getState().tcgCollections).toEqual(before.tcgCollections);
+    expect(usePrimeDexStore.getState().tcgCollectionCards).toEqual(before.tcgCollectionCards);
+    expect(usePrimeDexStore.getState().tcgActiveCollections).toEqual(before.tcgActiveCollections);
+    expect(usePrimeDexStore.getState().tcgLegacyOwnedCards).toEqual(before.tcgLegacyOwnedCards);
+    setSyncAccessStatus('checking');
+  });
+
+  it('rejects demo additions beyond the physical-card cap without partial writes', () => {
+    setSyncAccessStatus('ready');
+    const collection = encodeTCGCollectionKey('en', 'base1')!;
+    resetCollectionState(Array.from({ length: 9_999 }, (_, index) => `legacy-${index}`));
+    const before = [...usePrimeDexStore.getState().tcgLegacyOwnedCards];
+
+    expect(usePrimeDexStore.getState().mergeTCGDemoCollectionCards(collection, [
+      'base1-001', 'base1-002',
+    ])).toBeNull();
+    const state = usePrimeDexStore.getState();
+    expect(state.tcgCollections).toEqual([]);
+    expect(state.tcgCollectionCards).toEqual([]);
+    expect(state.tcgLegacyOwnedCards).toEqual(before);
+    expect(state.getTCGPhysicalCardCount()).toBe(9_999);
+    setSyncAccessStatus('checking');
+  });
 });

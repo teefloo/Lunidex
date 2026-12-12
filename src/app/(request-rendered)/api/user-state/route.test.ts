@@ -39,7 +39,10 @@ describe('simulated Neon snapshot reads', () => {
     const response = await pending;
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(mocks.sql.mock.calls[0].slice(1)).toEqual(['00000000-0000-4000-8000-000000000001']);
-    await expect(response.json()).resolves.toMatchObject({ data: { team: [25] } });
+    await expect(response.json()).resolves.toMatchObject({
+      accountId: '00000000-0000-4000-8000-000000000001',
+      data: { team: [25] },
+    });
   });
   it('returns unavailable for a database connection failure', async () => {
     mocks.sql.mockRejectedValue(Object.assign(new Error('Simulated outage'), { name: 'NeonDbError', code: '08006' }));
@@ -96,7 +99,13 @@ describe('simulated Neon snapshot reads', () => {
     const first = await GET(request('/api/user-state?userId=00000000-0000-4000-8000-000000000002'));
     mocks.getUser.mockResolvedValueOnce({ id: '00000000-0000-4000-8000-000000000002' });
     const second = await GET(request('/api/user-state?userId=00000000-0000-4000-8000-000000000001'));
-    await expect(first.json()).resolves.toMatchObject({ data: { team: [25] } });
-    await expect(second.json()).resolves.toMatchObject({ data: { team: [6] } });
+    await expect(first.json()).resolves.toMatchObject({
+      accountId: '00000000-0000-4000-8000-000000000001',
+      data: { team: [25] },
+    });
+    await expect(second.json()).resolves.toMatchObject({
+      accountId: '00000000-0000-4000-8000-000000000002',
+      data: { team: [6] },
+    });
   });
 });
