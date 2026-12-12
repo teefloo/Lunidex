@@ -521,9 +521,15 @@ def build_report(values: Mapping[str, str]) -> tuple[str, int]:
                     f"cgroup memory.events max pressure count increased from {previous_max} to {event_max} (+{event_max - previous_max})"
                 )
             else:
-                historical_memory_notes.append(
-                    f"Historical cumulative cgroup memory.events:max remained unchanged at {event_max} (+0 since prior baseline; no new limit pressure events)."
-                )
+                psi_full = _numeric(_diagnostic_metrics(values), "app_cgroup_psi_memory_full_avg60")
+                if psi_full is not None and psi_full >= 1.0:
+                    memory_reasons.append(
+                        f"cgroup memory full PSI avg60 is {psi_full} despite unchanged memory.events:max ({event_max})"
+                    )
+                else:
+                    historical_memory_notes.append(
+                        f"Historical cumulative cgroup memory.events:max remained unchanged at {event_max} (+0 since prior baseline; no new limit pressure events)."
+                    )
         else:
             metrics_for_gate = _diagnostic_metrics(values)
             memory_max = _numeric(metrics_for_gate, "app_cgroup_memory_max_bytes", integer=True)
