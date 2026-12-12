@@ -1,5 +1,6 @@
 import type { NeonSql } from '@/lib/neon/server';
 import type { QualifiedCardmarketObservation } from '@/lib/tcg-qualified-price-history';
+import { invalidatePublicPriceHistoryForCard } from '@/lib/tcg-price-history-cache';
 
 /** Idempotently stores only observations with exact source, product, set, and finish identity. */
 export async function upsertQualifiedCardmarketObservations(
@@ -26,7 +27,10 @@ export async function upsertQualifiedCardmarketObservations(
       where excluded.source_observed_at > public.tcg_price_history_qualified.source_observed_at
       returning id
     ` as Array<{ id: number }>;
-    if (inserted.length > 0) captured += 1;
+    if (inserted.length > 0) {
+      captured += 1;
+      invalidatePublicPriceHistoryForCard(point.cardId, point.cardLanguage);
+    }
   }
   return captured;
 }

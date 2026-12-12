@@ -241,17 +241,16 @@ for event in events:
     print(event)
 ' >&2 || true
     if [[ -f "$backup" ]]; then
-      if install -m 0644 "$backup" "$active_caddyfile"; then
-        if docker cp "$backup" "$caddy_container:/data/Caddyfile.previous" \
+      if tee "$active_caddyfile" >/dev/null < "$backup"; then
+        if docker exec -i "$caddy_container" sh -c 'umask 022 && cat > /data/Caddyfile.production.active' < "$active_caddyfile" \
           && docker exec "$caddy_container" caddy validate \
-            --config /data/Caddyfile.previous --adapter caddyfile \
+            --config /data/Caddyfile.production.active --adapter caddyfile \
           && docker exec "$caddy_container" caddy reload \
-            --config /data/Caddyfile.previous --adapter caddyfile; then
+            --config /data/Caddyfile.production.active --adapter caddyfile; then
           echo "The previous Caddyfile was restored after production route activation failed." >&2
         else
           echo "The previous Caddyfile was restored, but Caddy reload failed; the original activation error remains." >&2
         fi
-        docker exec "$caddy_container" rm -f /data/Caddyfile.previous >/dev/null 2>&1 || true
       else
         echo "Could not restore the previous Caddyfile after production route activation failed." >&2
       fi
@@ -266,14 +265,16 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-docker cp "$production_caddyfile" \
-  "$caddy_container:/data/Caddyfile.production"
-docker exec "$caddy_container" caddy validate --config /data/Caddyfile.production --adapter caddyfile
+docker exec -i "$caddy_container" sh -c \
+  'trap "rm -f /tmp/Caddyfile.candidate" EXIT; cat > /tmp/Caddyfile.candidate && caddy validate --config /tmp/Caddyfile.candidate --adapter caddyfile' \
+  < "$production_caddyfile"
 cp -p "$active_caddyfile" "$backup"
 route_switch_attempted=true
-install -m 0644 "$production_caddyfile" "$active_caddyfile"
+tee "$active_caddyfile" >/dev/null < "$production_caddyfile"
+docker exec -i "$caddy_container" sh -c 'umask 022 && cat > /data/Caddyfile.production.active' < "$active_caddyfile"
+docker exec "$caddy_container" caddy validate --config /data/Caddyfile.production.active --adapter caddyfile
 docker exec "$caddy_container" caddy reload \
-  --config /data/Caddyfile.production --adapter caddyfile
+  --config /data/Caddyfile.production.active --adapter caddyfile
 echo "Production Caddy configuration loaded."
 
 for hostname in lunidex.app www.lunidex.app; do

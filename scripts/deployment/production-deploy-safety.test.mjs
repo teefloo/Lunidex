@@ -23,6 +23,7 @@ const composeContractValidatorPath = path.join(repositoryRoot, 'scripts/deployme
 const currentMasterCheckPath = path.join(repositoryRoot, 'scripts/deployment/check-current-master-sha.sh');
 const rollbackCandidatesPath = path.join(repositoryRoot, 'scripts/deployment/rollback-candidates.sh');
 const cronActivationValidationPath = path.join(repositoryRoot, 'scripts/deployment/validate-production-cron-activation.sh');
+const caddyfilePath = path.join(repositoryRoot, 'deploy/production/Caddyfile.production');
 const rollbackCommit = 'd0f5e1af2cf95dd43eb046069c0d37f0a2add93e';
 const rollbackImageRef = 'ghcr.io/teefloo/lunidex@sha256:9ca8f66d0b5f79a984358d12fe1c382319df7364388ec2d5df78fe3c5afc318a';
 
@@ -98,7 +99,7 @@ test('candidate and rollback images are verified in isolated no-network containe
   assert.match(validator, /org\.opencontainers\.image\.revision/);
   assert.match(validator, /docker compose[\s\S]*config --format json/);
   assert.match(validator, /validate-compose-runtime-contract\.mjs/);
-  assert.match(validator, /docker run --detach[\s\S]*--network none[\s\S]*--read-only[\s\S]*--memory 2176m/);
+  assert.match(validator, /docker run --detach[\s\S]*--network none[\s\S]*--read-only[\s\S]*--memory 2560m/);
   assert.match(workflow, /Verify the pinned d0f5 rollback image in isolation/);
   assert.match(workflow, /Validate the candidate Compose contract and app health in isolation/);
   assert.match(workflow, /containerimage\.digest/);
@@ -162,28 +163,28 @@ test('reused digest skips only image build and preserves SHA, platform, and heal
 test('Compose runtime contract accepts equivalent normalized and source resource forms', () => {
   const expectedImage = 'ghcr.io/teefloo/lunidex@sha256:' + 'a'.repeat(64);
   const unnormalized = validateRenderedCompose({
-    services: { app: { image: expectedImage, mem_limit: '2176m', cpus: '1.0' } },
+    services: { app: { image: expectedImage, mem_limit: '2560m', cpus: '1.0' } },
   }, expectedImage);
   const normalized = validateRenderedCompose({
-    services: { app: { image: expectedImage, mem_limit: '2281701376', cpus: 1 } },
+    services: { app: { image: expectedImage, mem_limit: '2684354560', cpus: 1 } },
   }, expectedImage);
 
   assert.equal(unnormalized.ok, true);
-  assert.equal(unnormalized.actual.mem_limit_bytes, '2281701376');
+  assert.equal(unnormalized.actual.mem_limit_bytes, '2684354560');
   assert.equal(normalized.ok, true);
-  assert.equal(normalized.actual.mem_limit_bytes, '2281701376');
+  assert.equal(normalized.actual.mem_limit_bytes, '2684354560');
 });
 
 test('Compose runtime contract rejects effective resource changes and image mismatches', () => {
   const expectedImage = 'ghcr.io/teefloo/lunidex@sha256:' + 'a'.repeat(64);
   const changedMemory = validateRenderedCompose({
-    services: { app: { image: expectedImage, mem_limit: '2281701377', cpus: 1 } },
+    services: { app: { image: expectedImage, mem_limit: '2684354561', cpus: 1 } },
   }, expectedImage);
   const changedCpus = validateRenderedCompose({
-    services: { app: { image: expectedImage, mem_limit: 2281701376, cpus: 1.01 } },
+    services: { app: { image: expectedImage, mem_limit: 2684354560, cpus: 1.01 } },
   }, expectedImage);
   const changedImage = validateRenderedCompose({
-    services: { app: { image: 'ghcr.io/teefloo/lunidex:latest', mem_limit: '2176m', cpus: 1 } },
+    services: { app: { image: 'ghcr.io/teefloo/lunidex:latest', mem_limit: '2560m', cpus: 1 } },
   }, expectedImage);
 
   assert.equal(changedMemory.ok, false);
@@ -197,7 +198,7 @@ test('Compose contract failure reports the rendered image and resource values', 
   const renderedPath = path.join(tempDir, 'rendered.json');
   try {
     writeFileSync(renderedPath, JSON.stringify({
-      services: { app: { image: expectedImage, mem_limit: '2281701377', cpus: 1.5 } },
+      services: { app: { image: expectedImage, mem_limit: '2684354561', cpus: 1.5 } },
     }));
     const result = spawnSync('node', [composeContractValidatorPath, renderedPath, expectedImage], {
       cwd: repositoryRoot,
@@ -206,7 +207,7 @@ test('Compose contract failure reports the rendered image and resource values', 
 
     assert.equal(result.status, 78);
     assert.match(result.stderr, /image="ghcr\.io\/teefloo\/lunidex@sha256:/);
-    assert.match(result.stderr, /mem_limit="2281701377" mem_limit_bytes=2281701377/);
+    assert.match(result.stderr, /mem_limit="2684354561" mem_limit_bytes=2684354561/);
     assert.match(result.stderr, /cpus=1\.5/);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
@@ -609,4 +610,35 @@ test('post-deploy Neon Auth probe accepts only the production app session route'
 
   const wrongAppRoute = runAuthProbe({ mode: 'app', value: 'https://example.com/api/auth/get-session' });
   assert.equal(wrongAppRoute.status, 64);
+});
+
+test('production Caddyfile enforces rotated anonymized access logging without telemetry gates', () => {
+  const caddyfile = read(caddyfilePath);
+
+  assert.match(caddyfile, /output file \/data\/lunidex-access\.json \{/);
+  assert.match(caddyfile, /\bmode 0600\b/);
+  assert.match(caddyfile, /\broll_size 10MiB\b/);
+  assert.match(caddyfile, /\broll_keep 3\b/);
+  assert.match(caddyfile, /\broll_keep_for 168h\b/);
+  assert.match(caddyfile, /\brequest delete\b/);
+  assert.match(caddyfile, /\bbytes_read delete\b/);
+  assert.match(caddyfile, /\buser_id delete\b/);
+  assert.match(caddyfile, /\bsize delete\b/);
+  assert.match(caddyfile, /\bresp_headers delete\b/);
+  assert.match(caddyfile, /\bwrap json\b/);
+  assert.match(caddyfile, /^mcp\.lunidex\.app \{\s*reverse_proxy lunidex-mcp:3001\s*\}/m);
+  assert.match(caddyfile, /\blog_append route_family \{lunidex_route_family\}/);
+  assert.match(caddyfile, /\blog_append http_method \{lunidex_method\}/);
+  assert.match(caddyfile, /\blog_append traffic_class \{lunidex_traffic_class\}/);
+  assert.match(caddyfile, /mcp\.lunidex\.app\s*\{\s*reverse_proxy\s+lunidex-mcp:3001\s*\}/);
+  assert.doesNotMatch(caddyfile, /\blog_skip\b|LUNIDEX_CU_TELEMETRY_|cuTelemetryInactive/);
+
+  const logAppendLines = caddyfile
+    .split('\n')
+    .filter((line) => /\blog_append\b/.test(line));
+  assert.equal(logAppendLines.length, 3);
+  for (const line of logAppendLines) {
+    assert.match(line, /\{lunidex_(?:route_family|method|traffic_class)\}/);
+    assert.doesNotMatch(line, /\{http\.request\.uri\b|\{http\.request\.client_ip\b|\{http\.request\.header\.Cookie\b/);
+  }
 });
