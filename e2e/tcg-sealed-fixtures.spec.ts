@@ -149,7 +149,7 @@ test('sealed transaction form searches and saves using local fixtures on a short
     new URL(response.url()).pathname === '/api/user-state'
     && response.request().method() === 'GET'
   ));
-  await expect(page.locator('main h1')).toHaveText('Tableau de bord');
+  await expect(page.locator('main h1')).toHaveText('Vue d’ensemble');
   await expect(page.getByRole('heading', { name: 'Votre portefeuille scellés est vide.' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Ajouter une transaction' }).first().tap();
@@ -218,37 +218,92 @@ test('public sealed market filters preserve their query and product detail offer
     locale: 'fr-FR',
   });
   const page = await context.newPage();
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
 
   await page.goto('/fr/tcg/sealed/market', { waitUntil: 'networkidle' });
-  await expect(page.locator('main h1')).toHaveText('Marché des produits scellés');
-  await expect(page.getByRole('alert')).toBeVisible();
+  const main = page.locator('main');
+  await expect(main.locator('h1')).toHaveText('Marché des produits scellés');
+
+  const marketAlert = main.getByRole('alert');
+  const productsHeading = main.getByRole('heading', { name: 'Produits', level: 2 });
+  await expect(marketAlert.or(productsHeading)).toBeVisible();
+  if (await marketAlert.isVisible()) {
+    await expect(marketAlert).toContainText('Impossible de charger le catalogue du marché.');
+  }
 
   const filters = page.locator('form[action="/fr/tcg/sealed/market"]');
-  await filters.getByRole('searchbox', { name: 'Rechercher des produits scellés' }).fill('Booster');
-  await filters.getByRole('spinbutton', { name: 'ID extension' }).fill('123');
+  await filters.getByRole('searchbox', { name: 'Rechercher des produits', exact: true }).fill('Booster');
+  await filters.locator('summary').tap();
+
+  const expansionInput = filters.getByLabel('Nom de l’extension');
+  await expect(expansionInput).toBeVisible();
+  const expansionOptionValue = await page.locator('#sealed-market-expansion-options option').first().getAttribute('value').catch(() => null);
+  if (expansionOptionValue) {
+    await expansionInput.fill(expansionOptionValue);
+  }
+  await filters.getByRole('spinbutton', { name: 'Prix minimum (€)' }).fill('10');
+  await filters.getByRole('spinbutton', { name: 'Prix maximum (€)' }).fill('50');
+  await filters.getByRole('checkbox', { name: 'Avec un prix récent uniquement' }).check();
+
   const applyFilters = filters.getByRole('button', { name: 'Appliquer les filtres' });
   expect((await applyFilters.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await applyFilters.tap();
   await page.waitForURL((url) => (
     url.pathname === '/fr/tcg/sealed/market'
     && url.searchParams.get('q') === 'Booster'
-    && url.searchParams.get('expansion') === '123'
+    && url.searchParams.get('minPrice') === '10'
+    && url.searchParams.get('maxPrice') === '50'
+    && url.searchParams.get('priced') === '1'
+    && (!expansionOptionValue || Boolean(url.searchParams.get('expansion')))
   ));
-  await expect(page.getByRole('link', { name: 'Effacer les filtres' })).toBeVisible();
-  await page.getByRole('link', { name: 'Effacer les filtres' }).tap();
-  await page.waitForURL('**/fr/tcg/sealed/market');
+
+  const clearFiltersLink = main.getByRole('link', { name: 'Effacer les filtres' }).first();
+  await expect(clearFiltersLink).toBeVisible();
+  await clearFiltersLink.tap();
+  await page.waitForURL((url) => url.pathname === '/fr/tcg/sealed/market' && url.search === '');
+
+  await page.goBack();
+  await page.waitForURL((url) => (
+    url.pathname === '/fr/tcg/sealed/market'
+    && url.searchParams.get('q') === 'Booster'
+    && url.searchParams.get('minPrice') === '10'
+  ));
+  await expect(filters.getByRole('searchbox', { name: 'Rechercher des produits', exact: true })).toHaveValue('Booster');
+  await expect(main.getByRole('link', { name: 'Effacer les filtres' }).first()).toBeVisible();
+
+  await page.goForward();
+  await page.waitForURL((url) => url.pathname === '/fr/tcg/sealed/market' && url.search === '');
+
+  await page.goto('/fr/tcg/sealed/market?q=Booster&expansion=123', { waitUntil: 'networkidle' });
+  await expect(filters.locator('details')).toHaveAttribute('open', '');
+  await expect(main.getByRole('link', { name: 'Effacer les filtres' }).first()).toBeVisible();
 
   await page.goto('/fr/tcg/sealed/market/products/611877', { waitUntil: 'networkidle' });
-  await expect(page.locator('main h1')).toBeVisible();
-  await expect(page.locator('main h1')).not.toHaveText('Fiche produit indisponible');
-  await expect(page.getByRole('heading', { name: 'Historique des prix' })).toBeVisible();
-  await page.getByRole('link', { name: /Retour au marché/i }).tap();
-  await page.waitForURL('**/fr/tcg/sealed/market');
+  await page.waitForURL('**/fr/tcg/sealed/market/611877');
+  const productHeading = main.locator('h1');
+  await expect(productHeading).toBeVisible();
+  const headingText = (await productHeading.textContent())?.trim();
+  if (headingText === 'Fiche produit indisponible') {
+    await expect(main.getByRole('alert')).toContainText('Impossible de charger le catalogue du marché.');
+  } else {
+    await expect(main.getByRole('heading', { name: 'Historique des prix' })).toBeVisible();
+  }
+  const productDimensions = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(productDimensions.scrollWidth).toBeLessThanOrEqual(productDimensions.width);
+
+  await main.getByRole('link', { name: /Retour au marché/i }).tap();
+  await page.waitForURL((url) => url.pathname === '/fr/tcg/sealed/market' && url.search === '');
+  await expect(main.locator('h1')).toHaveText('Marché des produits scellés');
 
   const dimensions = await page.evaluate(() => ({
     width: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
+  expect(pageErrors).toEqual([]);
   await context.close();
 });

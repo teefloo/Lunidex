@@ -5,7 +5,7 @@ const updatedAt = '2026-10-19T10:00:00.000Z';
 const collectionId = '126e8648-39da-4fc9-88b2-fd194d28cc5a';
 const e2eBaseUrl = process.env.E2E_BASE_URL;
 const localMockBaseUrl = !e2eBaseUrl || /^http:\/\/(localhost|127\.0\.0\.1):3000$/.test(e2eBaseUrl);
-const customE2EEnabled = process.env.E2E_CUSTOM_COLLECTIONS === '1' && localMockBaseUrl;
+const customE2EEnabled = (process.env.E2E_CUSTOM_COLLECTIONS === '1' || process.env.NEXT_PUBLIC_BETTER_AUTH_ENABLED === 'true') && localMockBaseUrl;
 
 type E2EState = Record<string, unknown>;
 type CatalogOutcome = 'success' | 'empty' | 'network-error' | 'server-error';
@@ -80,6 +80,7 @@ function getLayoutOrder(state: E2EState) {
 async function mockAuthenticatedApp(context: BrowserContext, initialState: E2EState) {
   let state = initialState;
   let stateVersion = updatedAt;
+  let signedIn = true;
   let activeCardRequests = 0;
   let maximumActiveCardRequests = 0;
   let catalogOutcome: CatalogOutcome = 'success';
@@ -88,12 +89,23 @@ async function mockAuthenticatedApp(context: BrowserContext, initialState: E2ESt
   let catalogRequestCount = 0;
   let rejectStateWrites = false;
   let pendingConflictResponses = 0;
+  let pendingFailedStateReads = 0;
+  let pendingFailedStateWrites = 0;
   let stateWriteCount = 0;
   const cardRequestDelayMs = 30;
 
   await context.route('**/api/auth/**', async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/sign-out')) {
+      signedIn = false;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) });
+      return;
+    }
     if (path.endsWith('/get-session')) {
+      if (!signedIn) {
+        await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Unauthenticated' }) });
+        return;
+      }
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -108,11 +120,25 @@ async function mockAuthenticatedApp(context: BrowserContext, initialState: E2ESt
   });
 
   await context.route('**/api/user-state', async (route: Route) => {
+    if (!signedIn) {
+      await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Unauthenticated' }) });
+      return;
+    }
     if (route.request().method() === 'GET') {
+      if (pendingFailedStateReads > 0) {
+        pendingFailedStateReads -= 1;
+        await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'User state temporarily unavailable' }) });
+        return;
+      }
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: state, updatedAt: stateVersion }) });
       return;
     }
     stateWriteCount += 1;
+    if (pendingFailedStateWrites > 0) {
+      pendingFailedStateWrites -= 1;
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'User state write failed' }) });
+      return;
+    }
     if (pendingConflictResponses > 0) {
       pendingConflictResponses -= 1;
       await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ data: state, updatedAt: stateVersion }) });
@@ -126,6 +152,18 @@ async function mockAuthenticatedApp(context: BrowserContext, initialState: E2ESt
     state = body.data ?? state;
     stateVersion = new Date(Date.parse(stateVersion) + 1_000).toISOString();
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: state, updatedAt: stateVersion }) });
+  });
+
+  await context.route('**/api/profile', async (route: Route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ profile: null }) });
+  });
+
+  await context.route('**/api/account/api-keys', async (route: Route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) });
+  });
+
+  await context.route('https://graphql.pokeapi.co/**', async (route: Route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { pokemon_v2_pokemon: [] } }) });
   });
 
   await context.route('**/api/tcg/custom-collections/*/share', async (route: Route) => {
@@ -211,6 +249,10 @@ async function mockAuthenticatedApp(context: BrowserContext, initialState: E2ESt
     },
     setRejectStateWrites: (rejected: boolean) => { rejectStateWrites = rejected; },
     conflictNextStateWrites: (count = 1) => { pendingConflictResponses = count; },
+    failNextStateReads: (count = 1) => { pendingFailedStateReads = count; },
+    failNextStateWrites: (count = 1) => { pendingFailedStateWrites = count; },
+    isSignedIn: () => signedIn,
+    setSignedIn: (value: boolean) => { signedIn = value; },
   };
 }
 
@@ -243,7 +285,7 @@ function cardActionsPanel(page: Page, name: string) {
 }
 
 test('shows the estimated value of positive custom binder quantities across languages', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const binder = { id: collectionId, name: 'Valuation binder', createdAt: updatedAt, updatedAt };
   const references = [
     { collectionId, cardId: 'base1-4', language: 'en', cardName: 'Charizard', addedAt: updatedAt, quantity: 2 },
@@ -270,7 +312,7 @@ for (const viewport of [
   { name: 'mobile', width: 390, height: 844, mobile: true },
 ]) {
   test(`custom binder creation, adding, reload, and focus work on ${viewport.name}`, async ({ browser }) => {
-    test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+    test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
     const context = await browser.newContext({
       viewport: { width: viewport.width, height: viewport.height },
       isMobile: viewport.mobile,
@@ -372,7 +414,7 @@ for (const viewport of [
 }
 
 test('custom binder combines rarity and set filters and sorts missing prices last', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const references = [
     { collectionId, cardId: 'base1-4', language: 'en', cardName: 'Charizard', addedAt: updatedAt, quantity: 1 },
     { collectionId, cardId: 'base1-001', language: 'en', cardName: 'Alakazam', addedAt: updatedAt, quantity: 1 },
@@ -422,7 +464,7 @@ test('custom binder combines rarity and set filters and sorts missing prices las
 });
 
 test('desktop pointer reorder saves one complete binder order and grid format across reloads', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const app = await mockAuthenticatedApp(context, makeBinderState('Pointer binder', 4, '2x2'));
   const page = await context.newPage();
@@ -456,7 +498,7 @@ test('desktop pointer reorder saves one complete binder order and grid format ac
 });
 
 test('quantity expands physical pockets and one duplicate copy moves independently', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const initial = makeBinderState('Repeated card binder', 2, '2x2');
   const members = initial.tcgCustomCollectionCards as { cardId: string; language: string; quantity?: number }[];
   members[0].quantity = 5;
@@ -525,7 +567,7 @@ test('quantity expands physical pockets and one duplicate copy moves independent
 });
 
 test('binder inspector stays beside the grid on desktop and uses modal fallbacks below the breakpoint', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 1450, height: 800 } });
   await mockAuthenticatedApp(context, makeBinderState('Whole page binder', 12, '4x3'));
   const page = await context.newPage();
@@ -600,7 +642,7 @@ test('binder inspector stays beside the grid on desktop and uses modal fallbacks
 });
 
 test('binder grids from 2×2 to 4×4 fit a narrow screen with long localized card names', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const binder = { id: collectionId, name: 'Responsive binder', createdAt: updatedAt, updatedAt };
   const card = { collectionId, cardId: 'base1-long', language: 'ja', cardName: '長いカード名', addedAt: updatedAt, quantity: 1 };
   const initial = makeState([binder], [card]);
@@ -632,7 +674,7 @@ test('binder grids from 2×2 to 4×4 fit a narrow screen with long localized car
 });
 
 test('touch long press starts binder card reordering after the hold threshold', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -668,7 +710,7 @@ test('touch long press starts binder card reordering after the hold threshold', 
 });
 
 test('keyboard sorting and pocket controls reorder the complete binder without dragging', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const app = await mockAuthenticatedApp(context, makeBinderState('Accessible binder', 4, '2x2'));
   const page = await context.newPage();
@@ -697,7 +739,7 @@ test('keyboard sorting and pocket controls reorder the complete binder without d
 });
 
 test('keyboard pocket move across pages restores focus to the moved card', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const app = await mockAuthenticatedApp(context, makeBinderState('Focus binder', 6, '2x2'));
   const page = await context.newPage();
@@ -722,7 +764,7 @@ test('keyboard pocket move across pages restores focus to the moved card', async
 });
 
 test('dropping on a page target inserts at its first pocket and navigates there', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const app = await mockAuthenticatedApp(context, makeBinderState('Cross-page binder', 6, '2x2'));
   const page = await context.newPage();
@@ -744,7 +786,7 @@ test('dropping on a page target inserts at its first pocket and navigates there'
 });
 
 test('a missing binder card becomes owned without changing series after tapping it on mobile', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const binder = { id: collectionId, name: 'Ownership check', createdAt: updatedAt, updatedAt };
   const reference = {
     collectionId,
@@ -782,7 +824,7 @@ test('a missing binder card becomes owned without changing series after tapping 
 });
 
 test('backup import keeps its preview after a rejected write and export starts a download', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const fixture = await mockAuthenticatedApp(context, makeState());
   const page = await context.newPage();
@@ -819,7 +861,7 @@ test('backup import keeps its preview after a rejected write and export starts a
 });
 
 test('custom collection form retains its value after a rejected write and closes only after retry is saved', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const fixture = await mockAuthenticatedApp(context, makeState());
   const page = await context.newPage();
@@ -851,7 +893,7 @@ test('custom collection form retains its value after a rejected write and closes
 });
 
 test('custom collection save reconciles one version conflict before confirming the write', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const fixture = await mockAuthenticatedApp(context, makeState());
   const page = await context.newPage();
@@ -871,7 +913,7 @@ test('custom collection save reconciles one version conflict before confirming t
 });
 
 test('custom collection stays usable at 320px with keyboard focus and reduced motion', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const context = await browser.newContext({ viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const fixture = await mockAuthenticatedApp(context, makeState());
   const page = await context.newPage();
@@ -894,7 +936,7 @@ test('custom collection stays usable at 320px with keyboard focus and reduced mo
 });
 
 test('large binders render ordered 3×3 pages with at most six detail requests at once', async ({ browser }) => {
-  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Neon session.');
+  test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
   const references = Array.from({ length: 2_400 }, (_, index) => ({
     collectionId,
     cardId: `base1-${String(index + 1).padStart(4, '0')}`,
@@ -1289,3 +1331,219 @@ test('card detail shows price source evidence and explains unavailable history @
   ]);
   await context.close();
 });
+
+for (const viewport of [
+  { name: 'desktop', width: 1440, height: 900, mobile: false },
+  { name: 'mobile', width: 390, height: 844, mobile: true },
+]) {
+  test(`custom collection full lifecycle (create, edit, duplicate check, quantity, reload, delete) on ${viewport.name}`, async ({ browser }) => {
+    test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      isMobile: viewport.mobile,
+      hasTouch: viewport.mobile,
+    });
+    const app = await mockAuthenticatedApp(context, makeState());
+    const page = await context.newPage();
+
+    await page.goto('/en/tcg/collection?view=custom');
+    await expect(page.getByRole('heading', { name: 'Custom collections', exact: true })).toBeVisible({ timeout: 15_000 });
+    const rejectCookies = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await rejectCookies.isVisible()) await rejectCookies.click();
+    const collapseIssues = page.getByRole('button', { name: 'Collapse issues badge', exact: true });
+    if (await collapseIssues.isVisible()) await collapseIssues.click();
+
+    await page.getByRole('button', { name: 'Create collection' }).first().click();
+    const createForm = page.getByRole('dialog', { name: 'New collection' });
+    await createForm.getByLabel('Name').fill('Binder Alpha');
+    await createForm.getByLabel('Description').fill('First edition targets');
+    await createForm.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(createForm).toBeHidden();
+
+    const listItem = page.getByRole('list', { name: 'Custom collections' }).getByRole('listitem').filter({
+      has: page.getByRole('heading', { name: 'Binder Alpha', exact: true }),
+    });
+    await expect(listItem).toBeVisible();
+    await expect(listItem.getByText('First edition targets', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(listItem).toBeVisible({ timeout: 15_000 });
+    await listItem.getByRole('link', { name: 'Open collection', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Binder Alpha', level: 1 })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('First edition targets', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add cards' }).first().click();
+    const panel = page.getByRole('dialog');
+    const search = panel.getByRole('searchbox', { name: 'Search cards', exact: true });
+    await search.fill('Alakazam');
+    await expect(panel.getByRole('list', { name: 'Search cards' }).getByText('Alakazam', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Select', exact: true }).click();
+    await panel.getByRole('button', { name: 'Add (1 cards)', exact: true }).click();
+    await expect(panel.getByText('1 cards added. You can keep searching.', { exact: true })).toBeVisible();
+
+    // Re-searching the same card in the same language reports it is already in the binder.
+    await search.fill('Alakazam');
+    await expect(panel.getByRole('list', { name: 'Search cards' }).getByRole('listitem').first().getByRole('button', { name: 'In this binder', exact: true })).toBeDisabled();
+
+    // Adding the same card concept in another language remains allowed.
+    await panel.getByRole('combobox', { name: 'Card language' }).selectOption('fr');
+    await search.fill('Dracaufeu');
+    await expect(panel.getByText('Dracaufeu', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Select', exact: true }).click();
+    await panel.getByRole('button', { name: 'Add (1 cards)', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+
+    const binderList = page.getByRole('list', { name: 'Binder Alpha', exact: true });
+    const alakazamCard = binderList.locator('[data-sortable-id="binder-card:base1-001:en:0"]');
+    await openCardActions(alakazamCard, 'Alakazam');
+    const quantityInput = cardActionsPanel(page, 'Alakazam').getByRole('spinbutton', { name: 'Binder quantity: Alakazam (en)', exact: true });
+    await quantityInput.fill('3');
+    await quantityInput.press('Enter');
+    await expect(binderList.locator('[data-sortable-id^="binder-card:base1-001:en:"]')).toHaveCount(3);
+    await expect(page.locator('main')).toContainText('4 cards');
+    await expect.poll(() => (app.getState().tcgCustomCollectionCards as { cardId: string; quantity: number }[])
+      .find((entry) => entry.cardId === 'base1-001')?.quantity).toBe(3);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Binder Alpha', level: 1 })).toBeVisible({ timeout: 20_000 });
+    await expect(binderList.locator('[data-sortable-id^="binder-card:base1-001:en:"]')).toHaveCount(3);
+    await expect(binderList.locator('[data-sortable-id^="binder-card:base1-4:fr:"]')).toHaveCount(1);
+
+    // Edit binder name and description, then verify persistence across reload.
+    await page.getByRole('button', { name: 'Edit collection: Binder Alpha', exact: true }).click();
+    const editForm = page.getByRole('dialog', { name: 'Edit collection' });
+    await editForm.getByLabel('Name').fill('Binder Beta');
+    await editForm.getByLabel('Description').fill('Updated binder notes');
+    await editForm.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editForm).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Binder Beta', level: 1 })).toBeVisible();
+    await expect(page.getByText('Updated binder notes', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Binder Beta', level: 1 })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Updated binder notes', { exact: true })).toBeVisible();
+
+    // Confirm deletion removes the binder and persists across reload.
+    await page.getByRole('button', { name: 'Delete: Binder Beta', exact: true }).click();
+    const deleteDialog = page.getByRole('dialog');
+    await expect(deleteDialog.getByText('Cards in your global inventory will be kept.')).toBeVisible();
+    await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.waitForURL('**/en/tcg/collection?view=custom');
+    await expect(page.getByRole('heading', { name: 'No custom collections yet', exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => (app.getState().tcgCustomCollections as unknown[]).length).toBe(0);
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'No custom collections yet', exact: true })).toBeVisible({ timeout: 15_000 });
+    await context.close();
+  });
+
+  test(`custom collection handles 409 conflicts, 413 refusals, 503 retries, and offline recovery on ${viewport.name}`, async ({ browser }) => {
+    test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      isMobile: viewport.mobile,
+      hasTouch: viewport.mobile,
+    });
+    const app = await mockAuthenticatedApp(context, makeBinderState('Resilient binder', 1, '2x2'));
+    const page = await context.newPage();
+
+    await page.goto(`/en/tcg/collection/custom/${collectionId}`);
+    await expect(page.getByRole('heading', { name: 'Resilient binder', level: 1 })).toBeVisible({ timeout: 15_000 });
+    const rejectCookies = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await rejectCookies.isVisible()) await rejectCookies.click();
+    const collapseIssues = page.getByRole('button', { name: 'Collapse issues badge', exact: true });
+    if (await collapseIssues.isVisible()) await collapseIssues.click();
+
+    // 1. HTTP 413 save refusal retains draft and succeeds on retry.
+    await page.getByRole('button', { name: 'Edit collection: Resilient binder', exact: true }).click();
+    const editForm = page.getByRole('dialog', { name: 'Edit collection' });
+    const nameInput = editForm.getByLabel('Name');
+    await nameInput.fill('Too big edit');
+    app.setRejectStateWrites(true);
+    await editForm.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editForm.getByRole('alert')).toContainText('too large');
+    await expect(nameInput).toHaveValue('Too big edit');
+    await expect(editForm).toBeVisible();
+    app.setRejectStateWrites(false);
+    await editForm.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(editForm).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Too big edit', level: 1 })).toBeVisible();
+
+    // 2. Persistent HTTP 409 conflict surfaces conflict alert and succeeds on retry.
+    await page.getByRole('button', { name: 'Edit collection: Too big edit', exact: true }).click();
+    const conflictForm = page.getByRole('dialog', { name: 'Edit collection' });
+    await conflictForm.getByLabel('Name').fill('Conflicted edit');
+    app.conflictNextStateWrites(3);
+    await conflictForm.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(conflictForm.getByRole('alert')).toContainText('A newer saved version replaced this change.');
+    await expect(conflictForm.getByLabel('Name')).toHaveValue('Conflicted edit');
+    await conflictForm.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(conflictForm).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Conflicted edit', level: 1 })).toBeVisible();
+
+    // 3. HTTP 503 failure on /api/user-state surfaces header sync alert and recovers on retry.
+    const binderList = page.getByRole('list', { name: 'Conflicted edit', exact: true });
+    const card = binderList.locator('[data-sortable-id="binder-card:base1-0001:en:0"]');
+    await openCardActions(card, 'Card 1');
+    const quantityInput = cardActionsPanel(page, 'Card 1').getByRole('spinbutton', { name: 'Binder quantity: Card 1 (en)', exact: true });
+    app.failNextStateWrites(1);
+    await quantityInput.fill('2');
+    await quantityInput.press('Enter');
+    await cardActionsPanel(page, 'Card 1, copy 1').getByRole('button', { name: 'Close', exact: true }).click();
+    const headerAlert = page.locator('header').getByRole('alert');
+    await expect(headerAlert).toContainText('Your last change was not saved.');
+    await headerAlert.getByRole('button', { name: 'Retry sync', exact: true }).click();
+    await expect.poll(() => (app.getState().tcgCustomCollectionCards as { quantity: number }[])[0]?.quantity).toBe(2);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Conflicted edit', level: 1 })).toBeVisible({ timeout: 20_000 });
+    await expect(binderList.locator('[data-sortable-id^="binder-card:base1-0001:en:"]')).toHaveCount(2);
+
+    // 4. Connection loss (offline) and recovery (online) restores binder visibility.
+    await context.setOffline(true);
+    await expect(page.getByRole('heading', { name: 'Collection synchronization', level: 1 })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Retry synchronization', exact: true })).toBeVisible();
+    await context.setOffline(false);
+    await expect(page.getByRole('heading', { name: 'Conflicted edit', level: 1 })).toBeVisible({ timeout: 15_000 });
+    await expect(binderList.locator('[data-sortable-id^="binder-card:base1-0001:en:"]')).toHaveCount(2);
+    await context.close();
+  });
+
+  test(`sign-out clears private custom binder state and shows signed-out prompts on ${viewport.name}`, async ({ browser }) => {
+    test.skip(!customE2EEnabled, 'Run with npm run test:e2e:tcg-custom to enable the locally mocked Better Auth session.');
+    const context = await browser.newContext({
+      viewport: { width: viewport.width, height: viewport.height },
+      isMobile: viewport.mobile,
+      hasTouch: viewport.mobile,
+    });
+    const app = await mockAuthenticatedApp(context, makeBinderState('Private binder', 1, '2x2'));
+    const page = await context.newPage();
+
+    await page.goto(`/en/tcg/collection/custom/${collectionId}`);
+    await expect(page.getByRole('heading', { name: 'Private binder', level: 1 })).toBeVisible({ timeout: 15_000 });
+    const rejectCookies = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await rejectCookies.isVisible()) await rejectCookies.click();
+    const collapseIssues = page.getByRole('button', { name: 'Collapse issues badge', exact: true });
+    if (await collapseIssues.isVisible()) await collapseIssues.click();
+
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).first().click();
+    await page.waitForURL('**/en/dashboard');
+    await page.locator('details').filter({ hasText: 'Account and data' }).locator('summary').click();
+    const signOutButton = page.getByRole('button', { name: 'Sign out', exact: true });
+    await expect(signOutButton).toBeVisible();
+    await signOutButton.click();
+    await page.waitForURL('**/en');
+    await expect.poll(() => app.isSignedIn()).toBe(false);
+    await expect(page.getByRole('button', { name: 'Sign in' }).first()).toBeVisible();
+
+    await page.goto(`/en/tcg/collection/custom/${collectionId}`);
+    await expect(page.getByRole('heading', { name: 'Sign in or create an account', level: 1 })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('main').getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Private binder' })).toHaveCount(0);
+
+    await page.goto('/en/tcg/collection?view=custom');
+    await expect(page.getByTestId('tcg-custom-collection-guest-entry')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Private binder' })).toHaveCount(0);
+    await context.close();
+  });
+}

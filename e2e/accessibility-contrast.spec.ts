@@ -1,4 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { DEFAULT_RARITY_TONE, RARITY_TONES } from '../src/components/tcg/rarity-tones';
+
+const AXE_SOURCE = fs.readFileSync(path.join(process.cwd(), 'node_modules/axe-core/axe.min.js'), 'utf8');
 
 async function blockExternalRequests(page: Page) {
   await page.route('**/*', (route) => {
@@ -13,12 +18,11 @@ async function blockExternalRequests(page: Page) {
 async function getContrastRatio(locator: Locator): Promise<number> {
   return locator.evaluate((element) => {
     const isTransparent = (color: string) => color === 'transparent' || color === 'rgba(0, 0, 0, 0)';
-    let backdrop = 'rgb(255, 255, 255)';
-    for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-      const color = getComputedStyle(ancestor).backgroundColor;
+    const layers: string[] = [];
+    for (let current: HTMLElement | null = element as HTMLElement; current; current = current.parentElement) {
+      const color = getComputedStyle(current).backgroundColor;
       if (!isTransparent(color)) {
-        backdrop = color;
-        break;
+        layers.unshift(color);
       }
     }
 
@@ -29,10 +33,12 @@ async function getContrastRatio(locator: Locator): Promise<number> {
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) throw new Error('Canvas 2D context is unavailable');
 
-    context.fillStyle = backdrop;
+    context.fillStyle = document.documentElement.classList.contains('dark')
+      ? 'rgb(21, 24, 32)'
+      : 'rgb(255, 255, 255)';
     context.fillRect(0, 0, 1, 1);
-    if (!isTransparent(style.backgroundColor)) {
-      context.fillStyle = style.backgroundColor;
+    for (const layer of layers) {
+      context.fillStyle = layer;
       context.fillRect(0, 0, 1, 1);
     }
     const background = context.getImageData(0, 0, 1, 1).data;
@@ -130,14 +136,59 @@ test('small home and sealed navigation text meets WCAG AA in both themes', async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/fr');
 
-  const homeKicker = page.locator('.home-catalog-preview .home-section-kicker').first();
-  await expect(homeKicker).toBeVisible();
-  await page.evaluate(() => document.documentElement.classList.remove('dark'));
-  const lightHomeRatio = await getContrastRatio(homeKicker);
-  expect(lightHomeRatio, `light home kicker ratio: ${lightHomeRatio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
-  await page.evaluate(() => document.documentElement.classList.add('dark'));
-  const darkHomeRatio = await getContrastRatio(homeKicker);
-  expect(darkHomeRatio, `dark home kicker ratio: ${darkHomeRatio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  const rejectCookies = page.getByRole('button', { name: 'Tout refuser' });
+  if (await rejectCookies.isVisible().catch(() => false)) {
+    await rejectCookies.click();
+  }
+
+  const homeCatalogSelectors = [
+    '.home-catalog-preview:not(.home-collection-preview) .home-section-kicker',
+    '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-heading h2',
+    '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-link',
+    '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-card-name',
+    '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-card-number',
+    '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-card-rarity',
+    '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-card-set',
+  ];
+
+  await expect(page.locator(homeCatalogSelectors[0]).first()).toBeVisible();
+  await page.addScriptTag({ content: AXE_SOURCE });
+
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((activeTheme) => {
+      document.documentElement.classList.toggle('dark', activeTheme === 'dark');
+    }, theme);
+
+    for (const selector of homeCatalogSelectors) {
+      const target = page.locator(selector).first();
+      await expect(target).toBeVisible();
+      const ratio = await getContrastRatio(target);
+      expect(ratio, `${theme} home selector « ${selector} »: ${ratio.toFixed(2)}:1`)
+        .toBeGreaterThanOrEqual(4.5);
+    }
+
+    const typeChips = page.locator('.lunidex-home .home-type-chip');
+    const chipCount = await typeChips.count();
+    expect(chipCount).toBeGreaterThan(0);
+    for (let index = 0; index < chipCount; index += 1) {
+      const chip = typeChips.nth(index);
+      const ratio = await getContrastRatio(chip);
+      expect(ratio, `${theme} home type chip #${index}: ${ratio.toFixed(2)}:1`)
+        .toBeGreaterThanOrEqual(4.5);
+    }
+
+    const axeResults = await page.evaluate(async () => {
+      const axe = (window as typeof window & {
+        axe: {
+          run: (context: Document, options: unknown) => Promise<{
+            violations: Array<{ id: string; nodes: Array<{ target: string[]; failureSummary?: string }> }>;
+          }>;
+        };
+      }).axe;
+      return axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
+    });
+    expect(axeResults.violations, `${theme} home axe color-contrast violations`).toEqual([]);
+  }
 
   await page.goto('/fr/tcg/sealed');
   const navigationItems = page.locator('.sealed-subnav-link:visible, .sealed-subnav-menu-trigger:visible');
@@ -186,4 +237,47 @@ test('global search is a labelled modal and keeps keyboard focus with and withou
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test('all TCGRarityBadge tones and fallback meet WCAG AA contrast in both themes', async ({ page }) => {
+  await blockExternalRequests(page);
+  await page.goto('/fr/tcg', { waitUntil: 'domcontentloaded' });
+
+  const tones: Array<[string, { bg: string; text: string; border: string }]> = [
+    ...Object.entries(RARITY_TONES),
+    ['fallback', DEFAULT_RARITY_TONE],
+  ];
+
+  await page.evaluate((entries) => {
+    const existing = document.getElementById('e2e-rarity-contrast-harness');
+    existing?.remove();
+
+    const host = document.createElement('div');
+    host.id = 'e2e-rarity-contrast-harness';
+    host.className = 'bg-card p-4 flex flex-wrap gap-2';
+
+    for (const [key, tone] of entries) {
+      const badge = document.createElement('span');
+      badge.dataset.rarityTone = key;
+      badge.className = `inline-flex items-center rounded-sm border px-2 py-0.5 text-[11px] font-black uppercase tracking-[0.1em] ${tone.bg} ${tone.text} ${tone.border}`;
+      badge.textContent = key;
+      host.appendChild(badge);
+    }
+
+    (document.querySelector('main') ?? document.body).appendChild(host);
+  }, tones);
+
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((activeTheme) => {
+      document.documentElement.classList.toggle('dark', activeTheme === 'dark');
+    }, theme);
+
+    for (const [key] of tones) {
+      const badge = page.locator(`#e2e-rarity-contrast-harness [data-rarity-tone="${key}"]`);
+      await expect(badge).toBeVisible();
+      const ratio = await getContrastRatio(badge);
+      expect(ratio, `${theme} TCGRarityBadge « ${key} »: ${ratio.toFixed(2)}:1`)
+        .toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });
