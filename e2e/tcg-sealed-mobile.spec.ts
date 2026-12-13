@@ -1,4 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  PRODUCT_CONSENT_POLICY_VERSION,
+  PRODUCT_CONSENT_VERSION,
+  PRODUCT_MEASUREMENT_CONSENT_STORAGE_KEY,
+} from '../src/lib/posthog-consent';
 
 const SEALED_HOME = '/fr/tcg/sealed';
 const MOBILE_320 = {
@@ -35,13 +40,24 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
   ).toBeLessThanOrEqual(viewport.width);
 }
 
-async function gotoAndRejectConsentIfVisible(page: Page, path: string) {
+async function gotoWithRejectedConsent(page: Page, path: string) {
+  await page.addInitScript(
+    ({ storageKey, version, policyVersion }) => {
+      window.localStorage.setItem(storageKey, JSON.stringify({
+        version,
+        policyVersion,
+        chosenAt: new Date().toISOString(),
+        audiencePerformance: 'denied',
+        productMeasurement: 'denied',
+      }));
+    },
+    {
+      storageKey: PRODUCT_MEASUREMENT_CONSENT_STORAGE_KEY,
+      version: PRODUCT_CONSENT_VERSION,
+      policyVersion: PRODUCT_CONSENT_POLICY_VERSION,
+    },
+  );
   await page.goto(path, { waitUntil: 'networkidle' });
-  const consentBanner = page.getByRole('region', { name: 'Cookie consent' });
-  if (await consentBanner.isVisible()) {
-    await consentBanner.getByRole('button', { name: 'Tout refuser', exact: true }).click();
-    await expect(consentBanner).toBeHidden();
-  }
 }
 
 const SEALED_PORTFOLIO_VIEWS: ReadonlyArray<{
@@ -66,7 +82,7 @@ for (const view of SEALED_PORTFOLIO_VIEWS) {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
-    await gotoAndRejectConsentIfVisible(page, SEALED_HOME);
+    await gotoWithRejectedConsent(page, SEALED_HOME);
     await expect(page.locator('main h1')).toHaveText('Vue d’ensemble');
 
     const navigation = page.getByRole('navigation', { name: 'Portefeuille scellés' });
@@ -110,7 +126,7 @@ test('sealed market view "Marché des scellés" preserves 320px layout and brows
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await gotoAndRejectConsentIfVisible(page, '/fr/tcg');
+  await gotoWithRejectedConsent(page, '/fr/tcg');
   const localNav = page.locator('nav.tcg-local-navigation');
   const marketLink = localNav.getByRole('link', { name: 'Marché des scellés', exact: true });
   const bounds = await marketLink.boundingBox();
@@ -139,7 +155,7 @@ test('sealed subview returns to "Vue d’ensemble" at 320px and preserves histor
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await gotoAndRejectConsentIfVisible(page, `${SEALED_HOME}/journal`);
+  await gotoWithRejectedConsent(page, `${SEALED_HOME}/journal`);
   await expect(page.locator('main h1')).toHaveText('Journal');
 
   const dashboardLink = page.getByRole('navigation', { name: 'Portefeuille scellés' })
@@ -168,7 +184,7 @@ test('collection and catalogue links preserve the locale and TCG language', asyn
   });
   const page = await context.newPage();
 
-  await gotoAndRejectConsentIfVisible(page, '/fr/tcg/collection?tcgLang=ja');
+  await gotoWithRejectedConsent(page, '/fr/tcg/collection?tcgLang=ja');
   const collectionNav = page.locator('nav.tcg-local-navigation');
   const portfolioLink = collectionNav.getByRole('link', { name: 'Portefeuille scellés', exact: true });
   expect((await portfolioLink.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -212,7 +228,7 @@ for (const viewport of [
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
-    await gotoAndRejectConsentIfVisible(page, '/fr/tcg');
+    await gotoWithRejectedConsent(page, '/fr/tcg');
     await page.getByRole('button', { name: 'Plus', exact: true }).tap();
     const menu = page.getByRole('dialog', { name: 'Navigation principale' });
     await expect(menu).toBeVisible();
@@ -249,7 +265,7 @@ for (const width of [768, 1024, 1440]) {
       locale: 'fr-FR',
     });
     const page = await context.newPage();
-    await gotoAndRejectConsentIfVisible(page, '/fr/pokedex');
+    await gotoWithRejectedConsent(page, '/fr/pokedex');
 
     if (mobile) {
       const trigger = page.getByRole('button', { name: 'Plus', exact: true });
