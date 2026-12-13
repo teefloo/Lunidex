@@ -72,6 +72,11 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
     };
   }, []);
 
+  useEffect(() => {
+    if (reportMenuRef.current) reportMenuRef.current.open = false;
+    if (toolsMenuRef.current) toolsMenuRef.current.open = false;
+  }, [pathname]);
+
   const renderLinks = (items: (typeof SEALED_SUBVIEWS)[number][]) => items.map((item) => (
     <Link
       key={item.key}

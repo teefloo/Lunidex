@@ -1643,6 +1643,24 @@ h1 { letter-spacing: 0; }
   }
 }
 
+@media (max-width: 40rem), (max-width: 63.999rem) and (max-height: 32rem) {
+  body:has(.cookie-consent-banner) .page-shell--header-offset {
+    padding-block-start: calc(
+      var(--app-site-header-height, 4rem) +
+      env(safe-area-inset-top, 0px) +
+      var(--cookie-consent-banner-height, 0px) +
+      1.5rem
+    );
+  }
+}
+
+@media (max-width: 63.999rem) and (max-height: 32rem) {
+  .cookie-consent-banner {
+    top: calc(var(--app-site-header-height, 4rem) + env(safe-area-inset-top, 0px) + 0.5rem);
+    bottom: auto;
+  }
+}
+
 @media (max-width: 24rem) {
   .primary-bottom-nav {
     gap: 0.05rem;
