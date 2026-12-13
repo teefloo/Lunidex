@@ -60,6 +60,111 @@ async function getContrastRatio(locator: Locator): Promise<number> {
   });
 }
 
+async function getContrastFailureContext(locator: Locator): Promise<string> {
+  const context = await locator.evaluate((element) => {
+    const canvasColor = (value: string) => {
+      const canvas = document.createElement('canvas');
+      const probe = canvas.getContext('2d');
+      if (!probe) return { accepted: false, value, reason: 'Canvas 2D context unavailable' };
+
+      probe.fillStyle = 'rgb(1, 2, 3)';
+      const firstSentinel = probe.fillStyle;
+      probe.fillStyle = value;
+      const firstResult = probe.fillStyle;
+      probe.fillStyle = 'rgb(4, 5, 6)';
+      const secondSentinel = probe.fillStyle;
+      probe.fillStyle = value;
+      const secondResult = probe.fillStyle;
+      const accepted = firstResult === secondResult;
+      return {
+        accepted,
+        value,
+        parsed: accepted ? firstResult : null,
+        unchangedSentinels: accepted ? null : [firstSentinel, secondSentinel],
+      };
+    };
+    const attributes = (current: Element) => Object.fromEntries(
+      [...current.attributes]
+        .filter((attribute) => attribute.name.startsWith('aria-')
+          || attribute.name === 'data-active'
+          || attribute.name === 'data-rarity-tone')
+        .map((attribute) => [attribute.name, attribute.value]),
+    );
+    const describe = (current: HTMLElement) => {
+      const style = getComputedStyle(current);
+      return {
+        tag: current.tagName.toLowerCase(),
+        id: current.id || null,
+        classes: current.className,
+        attributes: attributes(current),
+        color: style.color,
+        colorCanvas: canvasColor(style.color),
+        backgroundColor: style.backgroundColor,
+        backgroundCanvas: canvasColor(style.backgroundColor),
+        backgroundImage: style.backgroundImage,
+        opacity: style.opacity,
+      };
+    };
+
+    const layers: HTMLElement[] = [];
+    for (let current: HTMLElement | null = element as HTMLElement; current; current = current.parentElement) {
+      layers.unshift(current);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const drawingContext = canvas.getContext('2d', { willReadFrequently: true });
+    if (!drawingContext) return JSON.stringify({ error: 'Canvas 2D context unavailable' });
+
+    const themeBackground = document.documentElement.classList.contains('dark')
+      ? 'rgb(21, 24, 32)'
+      : 'rgb(255, 255, 255)';
+    drawingContext.fillStyle = themeBackground;
+    drawingContext.fillRect(0, 0, 1, 1);
+    const layerFills: Array<{ layer: string; requested: string; acceptedFillStyle: string }> = [];
+    for (const layer of layers) {
+      const backgroundColor = getComputedStyle(layer).backgroundColor;
+      if (backgroundColor === 'transparent' || backgroundColor === 'rgba(0, 0, 0, 0)') continue;
+      drawingContext.fillStyle = backgroundColor;
+      layerFills.push({
+        layer: `${layer.tagName.toLowerCase()}${layer.id ? `#${layer.id}` : ''}`,
+        requested: backgroundColor,
+        acceptedFillStyle: drawingContext.fillStyle,
+      });
+      drawingContext.fillRect(0, 0, 1, 1);
+    }
+    const backgroundPixel = [...drawingContext.getImageData(0, 0, 1, 1).data];
+    const style = getComputedStyle(element);
+    const fillStyleBeforeText = drawingContext.fillStyle;
+    drawingContext.fillStyle = style.color;
+    const fillStyleAfterText = drawingContext.fillStyle;
+    drawingContext.fillRect(0, 0, 1, 1);
+    const foregroundPixel = [...drawingContext.getImageData(0, 0, 1, 1).data];
+
+    return JSON.stringify({
+      theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+      target: describe(element as HTMLElement),
+      ancestors: layers.map(describe),
+      canvasComposition: {
+        themeBackground,
+        layerFills,
+        fillStyleBeforeText,
+        requestedForeground: style.color,
+        fillStyleAfterText,
+        backgroundPixel,
+        foregroundPixel,
+      },
+    }, null, 2);
+  });
+  return `\nContrast calculation diagnostics:\n${context}`;
+}
+
+async function expectWcagAaContrast(locator: Locator, label: string, ratio: number) {
+  const diagnostic = ratio < 4.5 ? await getContrastFailureContext(locator) : '';
+  expect(ratio, `${label}: ${ratio.toFixed(2)}:1${diagnostic}`).toBeGreaterThanOrEqual(4.5);
+}
+
 async function expectVisibleFocusInsideDialog(page: Page, dialog: Locator, input: Locator) {
   // Base UI briefly uses its clipped focus guard on Shift+Tab; wait for the focus cycle to settle on the only visible stop.
   await expect(input).toBeFocused();
@@ -163,8 +268,7 @@ test('small home and sealed navigation text meets WCAG AA in both themes', async
       const target = page.locator(selector).first();
       await expect(target).toBeVisible();
       const ratio = await getContrastRatio(target);
-      expect(ratio, `${theme} home selector « ${selector} »: ${ratio.toFixed(2)}:1`)
-        .toBeGreaterThanOrEqual(4.5);
+      await expectWcagAaContrast(target, `${theme} home selector « ${selector} »`, ratio);
     }
 
     const typeChips = page.locator('.lunidex-home .home-type-chip');
@@ -173,8 +277,7 @@ test('small home and sealed navigation text meets WCAG AA in both themes', async
     for (let index = 0; index < chipCount; index += 1) {
       const chip = typeChips.nth(index);
       const ratio = await getContrastRatio(chip);
-      expect(ratio, `${theme} home type chip #${index}: ${ratio.toFixed(2)}:1`)
-        .toBeGreaterThanOrEqual(4.5);
+      await expectWcagAaContrast(chip, `${theme} home type chip #${index}`, ratio);
     }
 
     const axeResults = await page.evaluate(async () => {
@@ -203,8 +306,7 @@ test('small home and sealed navigation text meets WCAG AA in both themes', async
       const item = navigationItems.nth(index);
       const label = (await item.innerText()).trim();
       const ratio = await getContrastRatio(item);
-      expect(ratio, `${theme} sealed navigation « ${label} »: ${ratio.toFixed(2)}:1`)
-        .toBeGreaterThanOrEqual(4.5);
+      await expectWcagAaContrast(item, `${theme} sealed navigation « ${label} »`, ratio);
     }
   }
 });
@@ -276,8 +378,7 @@ test('all TCGRarityBadge tones and fallback meet WCAG AA contrast in both themes
       const badge = page.locator(`#e2e-rarity-contrast-harness [data-rarity-tone="${key}"]`);
       await expect(badge).toBeVisible();
       const ratio = await getContrastRatio(badge);
-      expect(ratio, `${theme} TCGRarityBadge « ${key} »: ${ratio.toFixed(2)}:1`)
-        .toBeGreaterThanOrEqual(4.5);
+      await expectWcagAaContrast(badge, `${theme} TCGRarityBadge « ${key} »`, ratio);
     }
   }
 });
