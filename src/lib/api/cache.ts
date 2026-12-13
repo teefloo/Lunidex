@@ -6,6 +6,7 @@ const CACHE_EXPIRATION = 1000 * 60 * 60 * 24 * 7; // 7 days
 const MAX_CACHE_ITEMS = 500;
 const CACHE_OPERATION_TIMEOUT_MS = 1_500;
 let indexedDbUnavailable = false;
+let localCachePrunedThisPage = false;
 const isIndexedDbAvailable = () =>
   typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined';
 
@@ -33,6 +34,43 @@ function getLocalStorage(): Storage | null {
     return window.localStorage;
   } catch {
     return null;
+  }
+}
+
+function pruneLocalCache(): void {
+  const storage = getLocalStorage();
+  if (!storage) return;
+
+  const cacheEntries: Array<{ key: string; timestamp: number }> = [];
+  try {
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (!key?.startsWith(CACHE_PREFIX)) continue;
+
+      let timestamp = 0;
+      try {
+        const value: unknown = JSON.parse(storage.getItem(key) ?? 'null');
+        if (isCacheItem(value)) timestamp = value.timestamp;
+      } catch {
+        // Treat malformed cache entries as oldest so the fallback can recover.
+      }
+      cacheEntries.push({ key, timestamp });
+    }
+  } catch {
+    return;
+  }
+
+  const overflow = cacheEntries.length - MAX_CACHE_ITEMS;
+  if (overflow <= 0) return;
+
+  const evictionCount = Math.max(overflow, Math.ceil(MAX_CACHE_ITEMS * 0.2));
+  cacheEntries.sort((left, right) => left.timestamp - right.timestamp);
+  for (const { key } of cacheEntries.slice(0, evictionCount)) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // localStorage is a best-effort fallback and must not break API caching.
+    }
   }
 }
 
@@ -113,8 +151,19 @@ async function writeCacheBatch(batch: PendingCacheWrite[]): Promise<void> {
       .map((key, index) => ({ key, timestamp: items[index]?.timestamp ?? 0 }))
       .filter(({ key }) => !incomingKeys.has(key))
       .sort((left, right) => left.timestamp - right.timestamp);
-    const evictionCount = Math.max(overflow, Math.ceil(MAX_CACHE_ITEMS * 0.2));
-    await runIndexedDbOperation(() => delMany(oldest.slice(0, evictionCount).map(({ key }) => key)));
+    const evictedKeys = oldest.slice(0, Math.max(overflow, Math.ceil(MAX_CACHE_ITEMS * 0.2)));
+    await runIndexedDbOperation(() => delMany(evictedKeys.map(({ key }) => key)));
+
+    // localStorage is only a fallback mirror of IndexedDB. Keep the mirror
+    // bounded by the same cache policy so it cannot grow without limit.
+    const localStorage = getLocalStorage();
+    for (const { key } of evictedKeys) {
+      try {
+        localStorage?.removeItem(key);
+      } catch {
+        // A broken fallback store must not affect the IndexedDB cache.
+      }
+    }
   }
 
   await runIndexedDbOperation(() => setMany(batch.map(({ key, item }) => [key, item])));
@@ -173,5 +222,10 @@ export async function setCachedData<T>(key: string, data: T): Promise<void> {
   } catch {
     // LocalStorage can be unavailable or over quota; the in-memory response
     // remains usable and the IndexedDB copy, when available, is still valid.
+  }
+
+  if (indexedDbUnavailable || !isIndexedDbAvailable() || !localCachePrunedThisPage) {
+    pruneLocalCache();
+    localCachePrunedThisPage = true;
   }
 }
