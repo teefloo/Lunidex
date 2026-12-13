@@ -5,7 +5,7 @@ import { TYPE_COLORS } from '@/types/pokemon';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useTranslation } from '@/lib/i18n';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 import { getReadableTextColor } from '@/lib/color-contrast';
 import type { CSSProperties } from 'react';

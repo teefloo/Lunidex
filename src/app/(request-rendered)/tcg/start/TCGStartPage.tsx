@@ -16,7 +16,7 @@ import { getTCGSetImageCandidates } from '@/lib/tcg-images';
 import { usePrimeDexStore } from '@/store/primedex';
 import type { TCGCollectionSetSummary, TCGSet } from '@/types/tcg';
 import { getProductConsent, getServerProductConsent, subscribeProductConsent, setProductTrackingIdentity, trackTcgStartOpened, trackProductEvent } from '@/lib/product-measurement';
-import { useAuth } from '@/lib/neon/AuthProvider';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { SyncRequiredPanel } from '@/components/auth/SyncRequiredPanel';
 import { SyncStatusPanel } from '@/components/auth/SyncStatusPanel';
 import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';
@@ -134,7 +134,7 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
         { label: startTitle },
       ]}
       homeLabel={t('common.home')}
-      className="!px-0 !pt-0 mb-6"
+      className="!px-0 !pt-0 mb-2 sm:mb-6"
     />
   );
   const startContext = (
@@ -224,26 +224,29 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
   return (
     <div className="app-page">
       <Header />
-      <main className="page-shell page-shell--header-offset pb-24" aria-labelledby="tcg-start-title">
+      <main
+        className="page-shell page-shell--header-offset pt-[calc(var(--app-site-header-height,4rem)+env(safe-area-inset-top,0px)+0.75rem)] pb-[calc(6rem+var(--cookie-consent-banner-height,0px))] sm:pt-[calc(var(--app-site-header-height,4.5rem)+env(safe-area-inset-top,0px)+1.5rem)]"
+        aria-labelledby="tcg-start-title"
+      >
         {startBreadcrumbs}
         <Link
           href={isDemo ? attributedCatalogHref : attributedCollectionHref}
-          className="mb-4 inline-flex min-h-11 items-center text-sm font-bold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          className="mb-2 inline-flex min-h-11 items-center text-sm font-bold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:mb-4"
         >
           ← {t(isDemo ? 'tcg.back_to_catalog' : 'tcg.collection_title')}
         </Link>
         <section className="mx-auto max-w-3xl">
-          <div className="page-surface px-5 py-7 sm:px-8 sm:py-9">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
-                <h1 id="tcg-start-title" className="mt-4 text-3xl font-black tracking-tight sm:text-4xl">
+          <div className="page-surface px-4 py-4 sm:px-8 sm:py-9">
+            <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
+              <div className="flex items-center gap-2 sm:block">
+                <Sparkles className="h-4 w-4 shrink-0 text-primary sm:h-5 sm:w-5" aria-hidden="true" />
+                <h1 id="tcg-start-title" className="text-2xl font-black tracking-tight sm:mt-4 sm:text-4xl">
                   {startTitle}
                 </h1>
               </div>
               <TCGLanguageSelector ariaDescribedBy="tcg-card-language-help" />
             </div>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mt-2 flex flex-col gap-2 sm:mt-3 sm:flex-row sm:items-center sm:justify-between">
               <p id="tcg-card-language-help" className="max-w-xl text-xs leading-5 text-foreground/65">
                 {t('tcg.activation.card_language_help')}
               </p>
@@ -260,16 +263,16 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
                 </button>
               ) : null}
             </div>
-            <p className="mt-3 max-w-2xl text-base leading-7 text-foreground/60">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-foreground/60 sm:mt-3 sm:text-base sm:leading-7">
               {startDescription}
             </p>
-            <div className="mt-5">
+            <div className="[&:not(:empty)]:mt-3 sm:[&:not(:empty)]:mt-5">
               <TCGDataLangBanner resolvedLang={resolvedLanguage} onTryEnglish={tryEnglish} />
             </div>
 
             <Link
               href={attributedCatalogHref}
-              className="mt-5 flex min-h-12 w-full items-center justify-between gap-3 rounded-sm border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              className="mt-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-sm border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:mt-5"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -278,7 +281,7 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </Link>
 
-            <label htmlFor="set-search" className="mt-5 block text-sm font-bold text-foreground/80">
+            <label htmlFor="set-search" className="mt-3.5 block text-sm font-bold text-foreground/80 sm:mt-5">
               {t('tcg.activation.search_sets')}
             </label>
             <div className="relative mt-2">

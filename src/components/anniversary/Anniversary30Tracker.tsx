@@ -18,7 +18,7 @@ import {
   type Anniversary30MigrationPlan,
 } from '@/lib/anniversary-30-migration';
 import { getTCGCollectionCardIds } from '@/lib/tcg-collections';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 import { hasSyncAccess, requestSyncAccess } from '@/store/sync-access';
 import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';

@@ -1426,6 +1426,10 @@ h1 { letter-spacing: 0; }
     padding-bottom: calc(var(--app-bottom-nav-height) + 0.15rem);
   }
 
+  body:has(.primary-bottom-nav):has(.cookie-consent-banner) {
+    padding-bottom: calc(var(--app-bottom-nav-height) + var(--cookie-consent-banner-height, 0px) + 1rem);
+  }
+
   .cookie-consent-banner {
     bottom: calc(var(--app-bottom-nav-height, 0px) + 0.5rem);
   }
@@ -2653,6 +2657,16 @@ body:has(.lunidex-home) .site-footer a:hover {
 .home-type-fighting { color: #e3a58d; }
 .home-type-steel { color: #b4c6ca; }
 .home-type-fairy { color: #efc1c4; }
+
+html:not(.dark) .lunidex-home .home-type-electric { color: #785700; }
+html:not(.dark) .lunidex-home .home-type-fire { color: #9f3915; }
+html:not(.dark) .lunidex-home .home-type-flying { color: #27578a; }
+html:not(.dark) .lunidex-home .home-type-water { color: #1a5b94; }
+html:not(.dark) .lunidex-home .home-type-ghost { color: #48516f; }
+html:not(.dark) .lunidex-home .home-type-poison { color: #753d70; }
+html:not(.dark) .lunidex-home .home-type-fighting { color: #8c3b20; }
+html:not(.dark) .lunidex-home .home-type-steel { color: #3f585e; }
+html:not(.dark) .lunidex-home .home-type-fairy { color: #913844; }
 
 .home-pokedex-data {
   min-width: 0;
@@ -9703,6 +9717,11 @@ html:not(.dark) .lunidex-home {
 }
 
 .home-catalog-preview {
+  --home-ink: #f2f1ed;
+  --home-muted: #b7b7c0;
+  --home-faint: #b7b7c0;
+  --home-accent: #c9b8ff;
+  --home-accent-on-dark: #c9b8ff;
   width: 100%;
   padding: clamp(1.15rem, 2.4vw, 1.9rem);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -9723,8 +9742,16 @@ html:not(.dark) .lunidex-home {
   letter-spacing: -0.025em;
 }
 
+.home-catalog-preview-link,
+.home-catalog-preview .home-inline-link {
+  color: #d3cbf7;
+}
+
 .home-collection-preview-example,
-.home-collection-preview-progress p {
+.home-collection-preview-progress p,
+.home-catalog-preview-card-number,
+.home-catalog-preview-card-set,
+.home-catalog-preview-empty {
   color: #b7b7c0;
 }
 
@@ -9741,6 +9768,10 @@ html:not(.dark) .lunidex-home {
 .home-catalog-preview-card-name {
   color: #f2f1ed;
   font-size: clamp(0.7rem, 0.9vw, 0.82rem);
+}
+
+.home-catalog-preview-card-rarity {
+  color: #c9b8ff;
 }
 
 .home-collection-preview-status {
@@ -9763,10 +9794,6 @@ html:not(.dark) .lunidex-home {
 .home-collection-preview-progress progress::-webkit-progress-value,
 .home-collection-preview-progress progress::-moz-progress-bar {
   background: #b8aae8;
-}
-
-.home-catalog-preview .home-inline-link {
-  color: #d3cbf7;
 }
 
 .home-catalog-preview-card:hover .home-catalog-preview-image {

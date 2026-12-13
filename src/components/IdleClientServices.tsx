@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState, type ComponentType } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ComponentType } from 'react';
 
 import { scheduleIdleTask } from '@/lib/idle-scheduler';
+import { AuthContext } from '@/lib/auth/AuthProvider';
+import { onSyncAccessRetry, setSyncAccessStatus } from '@/store/sync-access';
 
 type DeferredComponents = {
-  NeonSyncBridge: ComponentType | null;
   RegisterPWA: ComponentType | null;
   SentryConsentBridge: ComponentType | null;
   PostHogConsentBridge: ComponentType | null;
@@ -21,26 +22,122 @@ const OPTIONAL_SERVICES_MIN_DELAY_MS = 6_000;
 /**
  * Loads service-worker, sync and measurement bridges only after the first
  * render has had a chance to settle. The bridges remain mounted for the rest
- * of the session once their chunks are available.
+ * of the session once their chunks are available, while authenticated sessions
+ * load the sync bridge immediately without waiting on the idle window.
  */
 export function IdleClientServices() {
+  const auth = useContext(AuthContext);
+  const authRef = useRef(auth);
+
   const [components, setComponents] = useState<DeferredComponents | null>(null);
+  const [AccountSyncBridgeComponent, setAccountSyncBridgeComponent] = useState<ComponentType | null>(null);
+  const syncLoadStatusRef = useRef<'idle' | 'loading' | 'loaded' | 'failed'>('idle');
+  const activeRef = useRef(true);
+
+  useEffect(() => {
+    authRef.current = auth;
+  }, [auth]);
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
+
+  const loadAccountSyncBridge = useCallback((allowRetry = false) => {
+    if (process.env.NEXT_PUBLIC_BETTER_AUTH_ENABLED !== 'true') {
+      setSyncAccessStatus('unauthenticated');
+      return;
+    }
+    const status = syncLoadStatusRef.current;
+    if (status === 'loading' || status === 'loaded') return;
+    if (status === 'failed' && !allowRetry) return;
+
+    syncLoadStatusRef.current = 'loading';
+    void import('@/components/AccountSyncBridge')
+      .then((mod) => {
+        if (!activeRef.current) return;
+        const Bridge = mod?.AccountSyncBridge ?? null;
+        if (!Bridge) {
+          syncLoadStatusRef.current = 'failed';
+          const currentAuth = authRef.current;
+          const definitivelySignedOut = Boolean(
+            currentAuth?.enabled && !currentAuth.loading && !currentAuth.user && currentAuth.sessionStatus === 'resolved',
+          );
+          if (!definitivelySignedOut) {
+            setSyncAccessStatus('unavailable');
+          }
+          return;
+        }
+        syncLoadStatusRef.current = 'loaded';
+        setAccountSyncBridgeComponent(() => Bridge);
+      })
+      .catch(() => {
+        if (!activeRef.current) return;
+        syncLoadStatusRef.current = 'failed';
+        const currentAuth = authRef.current;
+        const definitivelySignedOut = Boolean(
+          currentAuth?.enabled && !currentAuth.loading && !currentAuth.user && currentAuth.sessionStatus === 'resolved',
+        );
+        if (!definitivelySignedOut) {
+          setSyncAccessStatus('unavailable');
+        }
+      });
+  }, []);
+
+  useEffect(() => onSyncAccessRetry(() => {
+    if (process.env.NEXT_PUBLIC_BETTER_AUTH_ENABLED !== 'true') {
+      setSyncAccessStatus('unauthenticated');
+      return;
+    }
+    if (syncLoadStatusRef.current === 'loaded') return;
+    setSyncAccessStatus('checking');
+    loadAccountSyncBridge(true);
+  }), [loadAccountSyncBridge]);
+
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_BETTER_AUTH_ENABLED !== 'true') {
+      setSyncAccessStatus('unauthenticated');
+      return;
+    }
+    if (!auth) return;
+    if (!auth.enabled) {
+      setSyncAccessStatus('unauthenticated');
+      return;
+    }
+    if (auth.user) {
+      loadAccountSyncBridge();
+      return;
+    }
+    if (!auth.loading) {
+      if (auth.sessionStatus === 'unavailable') {
+        setSyncAccessStatus('unavailable');
+      } else if (auth.sessionStatus === 'resolved') {
+        setSyncAccessStatus('unauthenticated');
+      }
+    }
+  }, [auth, loadAccountSyncBridge]);
 
   useEffect(() => {
     let active = true;
     const cancel = scheduleIdleTask(() => {
+      const currentAuth = authRef.current;
+      if (process.env.NEXT_PUBLIC_BETTER_AUTH_ENABLED !== 'true') {
+        setSyncAccessStatus('unauthenticated');
+      } else if (!currentAuth || currentAuth.user) {
+        loadAccountSyncBridge();
+      }
       const hasPostHog = process.env.NEXT_PUBLIC_POSTHOG_ENABLED === 'true'
         && Boolean(process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN);
       void Promise.allSettled([
-        process.env.NEXT_PUBLIC_NEON_AUTH_URL ? import('@/components/NeonSyncBridge') : Promise.resolve(null),
         import('@/components/pwa/RegisterPWA'),
         process.env.NEXT_PUBLIC_SENTRY_DSN ? import('@/components/analytics/SentryConsentBridge') : Promise.resolve(null),
         hasPostHog ? import('@/components/analytics/PostHogConsentBridge') : Promise.resolve(null),
         hasPostHog ? import('@/components/analytics/PostHogIdentityBridge') : Promise.resolve(null),
-      ]).then(([sync, pwa, sentry, posthogConsent, posthogIdentity]) => {
+      ]).then(([pwa, sentry, posthogConsent, posthogIdentity]) => {
         if (!active) return;
         setComponents({
-          NeonSyncBridge: fulfilled(sync)?.NeonSyncBridge ?? null,
           RegisterPWA: fulfilled(pwa)?.RegisterPWA ?? null,
           SentryConsentBridge: fulfilled(sentry)?.SentryConsentBridge ?? null,
           PostHogConsentBridge: fulfilled(posthogConsent)?.PostHogConsentBridge ?? null,
@@ -55,21 +152,20 @@ export function IdleClientServices() {
       active = false;
       cancel();
     };
-  }, []);
+  }, [loadAccountSyncBridge]);
 
-  if (!components) return null;
+  if (!components && !AccountSyncBridgeComponent) return null;
 
   const {
-    NeonSyncBridge,
     RegisterPWA,
     SentryConsentBridge,
     PostHogConsentBridge,
     PostHogIdentityBridge,
-  } = components;
+  } = components ?? {};
 
   return (
     <>
-      {NeonSyncBridge && <NeonSyncBridge />}
+      {AccountSyncBridgeComponent && <AccountSyncBridgeComponent />}
       {RegisterPWA && <RegisterPWA />}
       {SentryConsentBridge && <SentryConsentBridge />}
       {PostHogConsentBridge && <PostHogConsentBridge />}
