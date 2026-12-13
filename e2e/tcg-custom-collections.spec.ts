@@ -1400,10 +1400,10 @@ for (const viewport of [
     const quantityInput = cardActionsPanel(page, 'Alakazam').getByRole('spinbutton', { name: 'Binder quantity: Alakazam (en)', exact: true });
     await quantityInput.fill('3');
     await quantityInput.press('Enter');
-    await expect(binderList.locator('[data-sortable-id^="binder-card:base1-001:en:"]')).toHaveCount(3);
-    await expect(page.locator('main')).toContainText('4 cards');
     await expect.poll(() => (app.getState().tcgCustomCollectionCards as { cardId: string; quantity: number }[])
       .find((entry) => entry.cardId === 'base1-001')?.quantity).toBe(3);
+    await expect(binderList.locator('[data-sortable-id^="binder-card:base1-001:en:"]')).toHaveCount(3);
+    await expect(page.locator('main')).toContainText('4 cards');
 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Binder Alpha', level: 1 })).toBeVisible({ timeout: 20_000 });
