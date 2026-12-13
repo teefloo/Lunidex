@@ -61,102 +61,188 @@ async function getContrastRatio(locator: Locator): Promise<number> {
 }
 
 async function getContrastFailureContext(locator: Locator): Promise<string> {
-  const context = await locator.evaluate((element) => {
-    const canvasColor = (value: string) => {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const context = await Promise.race([
+    locator.evaluate((element) => {
+      const target = element as HTMLElement;
+      const style = getComputedStyle(target);
+      const attributes = Object.fromEntries(
+        [...target.attributes]
+          .filter((attribute) => attribute.name.startsWith('aria-')
+            || attribute.name.startsWith('data-'))
+          .map((attribute) => [attribute.name, attribute.value]),
+      );
       const canvas = document.createElement('canvas');
-      const probe = canvas.getContext('2d');
-      if (!probe) return { accepted: false, value, reason: 'Canvas 2D context unavailable' };
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) return JSON.stringify({ error: 'Canvas 2D context unavailable' });
 
-      probe.fillStyle = 'rgb(1, 2, 3)';
-      const firstSentinel = probe.fillStyle;
-      probe.fillStyle = value;
-      const firstResult = probe.fillStyle;
-      probe.fillStyle = 'rgb(4, 5, 6)';
-      const secondSentinel = probe.fillStyle;
-      probe.fillStyle = value;
-      const secondResult = probe.fillStyle;
-      const accepted = firstResult === secondResult;
-      return {
-        accepted,
-        value,
-        parsed: accepted ? firstResult : null,
-        unchangedSentinels: accepted ? null : [firstSentinel, secondSentinel],
+      const probeColor = (value: string) => {
+        context.fillStyle = 'rgb(1, 2, 3)';
+        context.fillStyle = value;
+        const firstResult = context.fillStyle;
+        context.fillStyle = 'rgb(4, 5, 6)';
+        context.fillStyle = value;
+        const secondResult = context.fillStyle;
+        return { value, accepted: firstResult === secondResult, parsed: firstResult };
       };
-    };
-    const attributes = (current: Element) => Object.fromEntries(
-      [...current.attributes]
-        .filter((attribute) => attribute.name.startsWith('aria-')
-          || attribute.name === 'data-active'
-          || attribute.name === 'data-rarity-tone')
-        .map((attribute) => [attribute.name, attribute.value]),
-    );
-    const describe = (current: HTMLElement) => {
-      const style = getComputedStyle(current);
-      return {
-        tag: current.tagName.toLowerCase(),
-        id: current.id || null,
-        classes: current.className,
-        attributes: attributes(current),
-        color: style.color,
-        colorCanvas: canvasColor(style.color),
-        backgroundColor: style.backgroundColor,
-        backgroundCanvas: canvasColor(style.backgroundColor),
-        backgroundImage: style.backgroundImage,
-        opacity: style.opacity,
+
+      const layers: Array<{
+        tag: string;
+        id: string | null;
+        classes: string;
+        color: string;
+        backgroundColor: string;
+        opacity: string;
+        foregroundToken: string;
+        mutedForegroundToken: string;
+        primaryToken: string;
+      }> = [];
+      for (let current: HTMLElement | null = target; current; current = current.parentElement) {
+        const currentStyle = getComputedStyle(current);
+        layers.unshift({
+          tag: current.tagName.toLowerCase(),
+          id: current.id || null,
+          classes: typeof current.className === 'string' ? current.className : '',
+          color: currentStyle.color,
+          backgroundColor: currentStyle.backgroundColor,
+          opacity: currentStyle.opacity,
+          foregroundToken: currentStyle.getPropertyValue('--foreground').trim(),
+          mutedForegroundToken: currentStyle.getPropertyValue('--muted-foreground').trim(),
+          primaryToken: currentStyle.getPropertyValue('--primary').trim(),
+        });
+      }
+
+      const matchedColorRules: Array<{
+        selector: string;
+        pseudo: string | null;
+        color: string;
+        important: boolean;
+        sheet: string | null;
+      }> = [];
+      let visitedRules = 0;
+      let rulesTruncated = false;
+      const visitRules = (rules: CSSRuleList, sheet: string | null) => {
+        for (const rule of rules) {
+          visitedRules += 1;
+          if (visitedRules > 8_000) {
+            rulesTruncated = true;
+            return;
+          }
+          if (rule.type === CSSRule.STYLE_RULE) {
+            const styleRule = rule as CSSStyleRule;
+            const color = styleRule.style.getPropertyValue('color').trim();
+            if (!color) continue;
+            for (const selector of styleRule.selectorText.split(',')) {
+              const normalizedSelector = selector.trim();
+              const pseudoMatch = normalizedSelector.match(/::?(before|after|marker|first-letter|first-line)$/);
+              const subjectSelector = pseudoMatch
+                ? normalizedSelector.slice(0, -pseudoMatch[0].length)
+                : normalizedSelector;
+              try {
+                if (!target.matches(subjectSelector)) continue;
+              } catch {
+                continue;
+              }
+              if (matchedColorRules.length < 40) {
+                matchedColorRules.push({
+                  selector: normalizedSelector,
+                  pseudo: pseudoMatch?.[1] ?? null,
+                  color,
+                  important: styleRule.style.getPropertyPriority('color') === 'important',
+                  sheet,
+                });
+              }
+            }
+          } else if ('cssRules' in rule) {
+            try {
+              visitRules((rule as CSSGroupingRule).cssRules, sheet);
+            } catch {
+              // Some browser-provided grouping rules do not expose nested rules.
+            }
+          }
+          if (rulesTruncated) return;
+        }
       };
-    };
+      for (const sheet of document.styleSheets) {
+        try {
+          visitRules(sheet.cssRules, sheet.href);
+        } catch {
+          // Cross-origin stylesheets are not required to inspect local app rules.
+        }
+        if (rulesTruncated) break;
+      }
 
-    const layers: HTMLElement[] = [];
-    for (let current: HTMLElement | null = element as HTMLElement; current; current = current.parentElement) {
-      layers.unshift(current);
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 1;
-    canvas.height = 1;
-    const drawingContext = canvas.getContext('2d', { willReadFrequently: true });
-    if (!drawingContext) return JSON.stringify({ error: 'Canvas 2D context unavailable' });
-
-    const themeBackground = document.documentElement.classList.contains('dark')
-      ? 'rgb(21, 24, 32)'
-      : 'rgb(255, 255, 255)';
-    drawingContext.fillStyle = themeBackground;
-    drawingContext.fillRect(0, 0, 1, 1);
-    const layerFills: Array<{ layer: string; requested: string; acceptedFillStyle: string }> = [];
-    for (const layer of layers) {
-      const backgroundColor = getComputedStyle(layer).backgroundColor;
-      if (backgroundColor === 'transparent' || backgroundColor === 'rgba(0, 0, 0, 0)') continue;
-      drawingContext.fillStyle = backgroundColor;
-      layerFills.push({
-        layer: `${layer.tagName.toLowerCase()}${layer.id ? `#${layer.id}` : ''}`,
-        requested: backgroundColor,
-        acceptedFillStyle: drawingContext.fillStyle,
+      const pseudoStyles = ['::before', '::after'].map((pseudo) => {
+        const pseudoStyle = getComputedStyle(target, pseudo);
+        return {
+          pseudo,
+          content: pseudoStyle.content,
+          color: pseudoStyle.color,
+          backgroundColor: pseudoStyle.backgroundColor,
+          opacity: pseudoStyle.opacity,
+        };
       });
-      drawingContext.fillRect(0, 0, 1, 1);
-    }
-    const backgroundPixel = [...drawingContext.getImageData(0, 0, 1, 1).data];
-    const style = getComputedStyle(element);
-    const fillStyleBeforeText = drawingContext.fillStyle;
-    drawingContext.fillStyle = style.color;
-    const fillStyleAfterText = drawingContext.fillStyle;
-    drawingContext.fillRect(0, 0, 1, 1);
-    const foregroundPixel = [...drawingContext.getImageData(0, 0, 1, 1).data];
 
-    return JSON.stringify({
-      theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
-      target: describe(element as HTMLElement),
-      ancestors: layers.map(describe),
-      canvasComposition: {
-        themeBackground,
-        layerFills,
-        fillStyleBeforeText,
-        requestedForeground: style.color,
-        fillStyleAfterText,
-        backgroundPixel,
-        foregroundPixel,
-      },
-    }, null, 2);
-  });
+      const themeBackground = document.documentElement.classList.contains('dark')
+        ? 'rgb(21, 24, 32)'
+        : 'rgb(255, 255, 255)';
+      context.fillStyle = themeBackground;
+      context.fillRect(0, 0, 1, 1);
+      const backgroundLayers: Array<{ layer: string; parse: ReturnType<typeof probeColor> }> = [];
+      for (const layer of layers) {
+        if (layer.backgroundColor === 'transparent' || layer.backgroundColor === 'rgba(0, 0, 0, 0)') continue;
+        backgroundLayers.push({
+          layer: `${layer.tag}${layer.id ? `#${layer.id}` : ''}`,
+          parse: probeColor(layer.backgroundColor),
+        });
+        context.fillStyle = layer.backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const backgroundPixel = [...context.getImageData(0, 0, 1, 1).data];
+      const fillStyleBeforeText = context.fillStyle;
+      context.fillStyle = style.color;
+      const fillStyleAfterText = context.fillStyle;
+      context.fillRect(0, 0, 1, 1);
+      const foregroundPixel = [...context.getImageData(0, 0, 1, 1).data];
+
+      return JSON.stringify({
+        theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+        target: {
+          tag: target.tagName.toLowerCase(),
+          id: target.id || null,
+          classes: typeof target.className === 'string' ? target.className : '',
+          inlineStyle: target.getAttribute('style'),
+          attributes,
+          color: style.color,
+          backgroundColor: style.backgroundColor,
+        },
+        layers,
+        pseudoStyles,
+        matchedColorRules,
+        matchedColorRulesCount: matchedColorRules.length,
+        visitedRules,
+        rulesTruncated,
+        colorParsing: {
+          foreground: probeColor(style.color),
+          background: probeColor(style.backgroundColor),
+          backgroundLayers,
+        },
+        canvasComposition: {
+          themeBackground,
+          fillStyleBeforeText,
+          fillStyleAfterText,
+          backgroundPixel,
+          foregroundPixel,
+        },
+      }, null, 2);
+    }).catch((error: unknown) => `diagnostic evaluation failed: ${String(error)}`),
+    new Promise<string>((resolve) => {
+      timeout = setTimeout(() => resolve('diagnostic evaluation timed out after 2 seconds'), 2_000);
+    }),
+  ]);
+  if (timeout) clearTimeout(timeout);
   return `\nContrast calculation diagnostics:\n${context}`;
 }
 
