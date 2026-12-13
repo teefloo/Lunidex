@@ -7,6 +7,13 @@ export type ContactEmailInput = {
   message: string;
 };
 
+export type AuthenticationEmailInput = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+};
+
 const DEFAULT_SENDER = 'Lunidex <onboarding@resend.dev>';
 
 function escapeHtml(value: string): string {
@@ -28,6 +35,25 @@ function getEmailConfig(): { apiKey: string; recipient: string; sender: string }
     recipient,
     sender: process.env.CONTACT_FROM_EMAIL?.trim() || DEFAULT_SENDER,
   };
+}
+
+/** Sends an authentication message through the existing Resend integration. */
+export async function sendAuthenticationEmail(input: AuthenticationEmailInput): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const sender = process.env.AUTH_FROM_EMAIL?.trim()
+    || process.env.CONTACT_FROM_EMAIL?.trim()
+    || DEFAULT_SENDER;
+  if (!apiKey) throw new Error('Authentication email is not configured.');
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from: sender,
+    to: input.to,
+    subject: input.subject,
+    text: input.text,
+    html: input.html,
+  });
+  if (error) throw new Error('Authentication email delivery failed.');
 }
 
 /** Sends a single transactional contact message without logging its content. */

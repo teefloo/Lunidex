@@ -1,16 +1,10 @@
 'use client';
 
-import { getNeonAccessToken } from '@/lib/neon/client';
 import { isLikelyNetworkError, reportHttpFailure, type ObservabilityContext } from '@/lib/sentry-observability';
 
-/** Returns the current Neon Auth JWT for server-side application API calls. */
-export async function getAppAccessToken(): Promise<string | null> {
-  return getNeonAccessToken();
-}
-
 /**
- * Calls an application API route and forwards the Neon Auth JWT. Database
- * credentials never enter this browser-side helper or the client bundle.
+ * Calls an application API route with the same-origin Better Auth session
+ * cookie. Database credentials never enter this browser-side helper or bundle.
  */
 export async function fetchAppApi(
   input: RequestInfo | URL,
@@ -24,10 +18,7 @@ export async function fetchAppApi(
 
   try {
     const headers = new Headers(init.headers);
-    const token = await getAppAccessToken();
-    if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
-
-    const response = await fetch(input, { ...init, headers });
+    const response = await fetch(input, { ...init, headers, credentials: 'same-origin' });
     if (response.status >= 500) {
       reportHttpFailure(new Error('Application API request failed'), {
         feature,

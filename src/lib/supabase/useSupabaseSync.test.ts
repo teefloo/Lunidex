@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/app-api', () => ({ fetchAppApi: mocks.fetchAppApi }));
 vi.mock('@/lib/i18n', () => ({ useTranslation: () => ({ i18n: mocks.i18n }) }));
-vi.mock('@/lib/neon/AuthProvider', async () => {
+vi.mock('@/lib/auth/AuthProvider', async () => {
   const { createContext } = await import('react');
   return { AuthContext: createContext(null) };
 });
@@ -41,11 +41,11 @@ vi.mock('./tcg-custom-collection-layout-cache', () => ({
   pruneTCGCustomCollectionLayoutTombstones: mocks.pruneLayoutCache,
 }));
 
-import { AuthContext } from '@/lib/neon/AuthProvider';
+import { AuthContext } from '@/lib/auth/AuthProvider';
 import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';
 import { usePrimeDexStore } from '@/store/primedex';
 import { retrySyncAccess, setSyncAccessStatus } from '@/store/sync-access';
-import { useNeonSync } from './useSupabaseSync';
+import { useSupabaseSync } from './useSupabaseSync';
 import { saveTCGInvestmentConfirmed } from '@/lib/tcg-investment-save';
 import { getSyncWriteStatus, resetSyncWriteStatus } from '@/store/sync-write-status';
 import type { TCGInvestment } from '@primedex/core/lib/tcg-investments';
@@ -65,7 +65,7 @@ function response(status: number, payload: unknown): Response {
 }
 
 function SyncProbe() {
-  useNeonSync();
+  useSupabaseSync();
   return createElement('output', null, useSyncAccessStatus());
 }
 
@@ -665,5 +665,49 @@ describe('account sync initialization', () => {
     await expect(save).resolves.toEqual({ ok: false, reason: 'conflict' });
     expect(usePrimeDexStore.getState().tcgInvestments).toHaveLength(1);
     expect(usePrimeDexStore.getState().tcgInvestments[0].quantity).toBe(2);
+  });
+
+  it('resolves unauthenticated when cloud auth is disabled and unavailable when session check is unavailable', async () => {
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: false, loading: false, sessionStatus: 'resolved', user: null } as never },
+        createElement(SyncProbe),
+      ));
+      await Promise.resolve();
+    });
+    expect(container.querySelector('output')?.textContent).toBe('unauthenticated');
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'unavailable', user: null } as never },
+        createElement(SyncProbe),
+      ));
+      await Promise.resolve();
+    });
+    expect(container.querySelector('output')?.textContent).toBe('unavailable');
+  });
+
+  it('sets unavailable immediately when offline on mount and recovers on online retry', async () => {
+    const onLineDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+    try {
+      await renderSync();
+      expect(container.querySelector('output')?.textContent).toBe('unavailable');
+      expect(mocks.fetchAppApi).not.toHaveBeenCalled();
+
+      Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
+      mocks.fetchAppApi.mockResolvedValueOnce(response(200, { data: {}, updatedAt: null }));
+
+      await act(async () => {
+        retrySyncAccess();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(container.querySelector('output')?.textContent).toBe('ready');
+    } finally {
+      if (onLineDescriptor) Object.defineProperty(window.navigator, 'onLine', onLineDescriptor);
+      else delete (window.navigator as { onLine?: boolean }).onLine;
+    }
   });
 });

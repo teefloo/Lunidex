@@ -6,12 +6,12 @@ import { Loader2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useAuth } from '@/lib/neon/AuthProvider';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { useTranslation } from '@/lib/i18n';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useRouter } from 'next/navigation';
 import LunidexLogo from '@/components/ui/LunidexLogo';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 import { classifyRecoverableError } from '@/lib/error-feedback';
 
@@ -92,8 +92,8 @@ export default function ResetPasswordPage() {
     event.preventDefault();
     if (submitGuard.current) return;
 
-    if (password.length < 6) {
-      setErrorMessage(tt('auth.password_min_length', 'Your password must contain at least 6 characters.'));
+    if (password.length < 8) {
+      setErrorMessage(tt('auth.password_min_length', 'Your password must contain at least 8 characters.'));
       return;
     }
     if (password !== confirmation) {
@@ -185,7 +185,7 @@ export default function ResetPasswordPage() {
               <Input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => { setPassword(event.target.value); setErrorMessage(null); }}
@@ -200,7 +200,7 @@ export default function ResetPasswordPage() {
               <Input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete="new-password"
                 value={confirmation}
                 onChange={(event) => { setConfirmation(event.target.value); setErrorMessage(null); }}

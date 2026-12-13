@@ -15,7 +15,9 @@ RUN npm ci
 FROM base AS builder
 
 ARG NEXT_DEPLOYMENT_ID
-ARG NEXT_PUBLIC_NEON_AUTH_URL
+ARG NEXT_PUBLIC_BETTER_AUTH_ENABLED=false
+ARG NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED=false
+ARG NEXT_PUBLIC_GITHUB_OAUTH_ENABLED=false
 ARG NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN
 ARG NEXT_PUBLIC_POSTHOG_HOST
 ARG NEXT_PUBLIC_POSTHOG_ENABLED=false
@@ -29,7 +31,9 @@ ARG NEXT_PUBLIC_GOOGLE_VERIFICATION
 ARG NEXT_PUBLIC_VAPID_PUBLIC_KEY
 
 ENV NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID} \
-    NEXT_PUBLIC_NEON_AUTH_URL=${NEXT_PUBLIC_NEON_AUTH_URL} \
+    NEXT_PUBLIC_BETTER_AUTH_ENABLED=${NEXT_PUBLIC_BETTER_AUTH_ENABLED} \
+    NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED=${NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED} \
+    NEXT_PUBLIC_GITHUB_OAUTH_ENABLED=${NEXT_PUBLIC_GITHUB_OAUTH_ENABLED} \
     NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=${NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN} \
     NEXT_PUBLIC_POSTHOG_HOST=${NEXT_PUBLIC_POSTHOG_HOST} \
     NEXT_PUBLIC_POSTHOG_ENABLED=${NEXT_PUBLIC_POSTHOG_ENABLED} \
@@ -68,13 +72,6 @@ RUN addgroup --system --gid 1001 nodejs \
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-# Next bundles this driver into route chunks but omits it from the standalone
-# root module tree; the deployment's direct Node health check needs the ESM entry.
-COPY --from=builder --chown=nextjs:nodejs \
-    /app/node_modules/@neondatabase/serverless/package.json \
-    /app/node_modules/@neondatabase/serverless/index.mjs \
-    ./node_modules/@neondatabase/serverless/
-
 USER nextjs
 EXPOSE 3000
 

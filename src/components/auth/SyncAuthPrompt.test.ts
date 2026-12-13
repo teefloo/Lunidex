@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock('@/lib/neon/AuthProvider', () => ({
+vi.mock('@/lib/auth/AuthProvider', () => ({
   useAuth: () => ({ enabled: mocks.enabled, loading: mocks.loading, user: mocks.user }),
 }));
 vi.mock('@/lib/i18n', () => ({

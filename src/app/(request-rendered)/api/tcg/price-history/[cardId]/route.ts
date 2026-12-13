@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTCGCardLocalizedCached } from '@/lib/api/server-cache';
 import { LocalizedTcgCardNotFoundError } from '@/lib/api/tcg-errors';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
-import { getNeonClient } from '@/lib/neon/server';
+import { getPostgresClient } from '@/lib/database/postgres';
 import { reportFallback } from '@/lib/sentry-observability';
 import { isValidTcgCardId } from '@/lib/tcg-owned-cards';
 import { isTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
@@ -74,7 +74,7 @@ async function getPriceHistory(request: NextRequest, { params }: RouteParams) {
   const days = requestedDays(request);
   if (!language || !variant || days === null) return noStoreJson({ error: 'Invalid language, variant, or days' }, 400);
 
-  const sql = getNeonClient();
+  const sql = getPostgresClient();
   if (!sql) return noStoreJson({ history: [], status: 'unavailable' });
   try {
     const result = await getPublicPriceHistoryCached(
@@ -174,7 +174,7 @@ async function capturePriceHistory(request: NextRequest, { params }: RouteParams
   }
   if (!isTCGCardLanguage(language)) return noStoreJson({ error: 'Invalid language' }, 400);
 
-  const sql = getNeonClient();
+  const sql = getPostgresClient();
   if (!sql) return noStoreJson({ captured: 0, variants: [], status: 'unavailable' });
   try {
     const result = await deduplicatePriceHistoryCapture(JSON.stringify(['capture-price-history:v1', cardId, language]), async () => {
