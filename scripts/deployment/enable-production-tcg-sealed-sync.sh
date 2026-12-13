@@ -87,7 +87,7 @@ require_sudoers_policy() {
 require_auth_http_200() {
   local status="${1:-}"
   if [[ "$status" != '200' ]]; then
-    fail "Neon Auth did not return HTTP 200 (status ${status:-unavailable}); no timer was enabled."
+    fail "The standalone Better Auth session endpoint did not return HTTP 200 (status ${status:-unavailable}); no timer was enabled."
     return 78
   fi
 }
@@ -126,7 +126,7 @@ require_runtime_environment() {
       return 78
     fi
   done
-  for key in NEON_DATABASE_URL NEON_AUTH_BASE_URL NEON_AUTH_JWKS_URL NEON_AUTH_COOKIE_SECRET LUNIDEX_CRON_SECRET; do
+  for key in DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET; do
     if ! /usr/bin/grep -Eq "^${key}=.+$" "$runtime_file"; then
       fail "Production runtime environment is missing ${key}; no timer was enabled."
       return 78
@@ -284,19 +284,23 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   require_auth_http_200 "$auth_status" || exit $?
 
   if ! /usr/bin/docker exec lunidex-production-app node --input-type=module -e '
-    import { neon } from "@neondatabase/serverless";
-    if (!process.env.NEON_DATABASE_URL || !process.env.LUNIDEX_CRON_SECRET) process.exit(78);
+    import pg from "pg";
+    if (!process.env.DATABASE_URL || !process.env.LUNIDEX_CRON_SECRET) process.exit(78);
     try {
-      const sql = neon(process.env.NEON_DATABASE_URL);
-      const [row] = await sql`SELECT 1 AS connectivity_check`;
-      if (row?.connectivity_check !== 1) process.exit(1);
+      const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
+      try {
+        const result = await pool.query("SELECT 1 AS connectivity_check");
+        if (result.rows[0]?.connectivity_check !== 1) process.exitCode = 1;
+      } finally {
+        await pool.end();
+      }
     } catch {
       process.exit(1);
     }
   ' >/dev/null 2>&1; then
-    fail 'The single read-only Neon connection check failed; no timer was enabled.' || exit $?
+    fail 'The single read-only PostgreSQL connection check failed; no timer was enabled.' || exit $?
   fi
-  echo 'Application health, Neon Auth status, runtime configuration, and one read-only Neon connectivity check passed.'
+  echo 'Application health, Better Auth status, runtime configuration, and one read-only PostgreSQL connectivity check passed.'
 
   timer_was_enabled=false
   timer_was_active=false

@@ -1,4 +1,4 @@
-a57655754404f806e9890c7885de11bd6b8ac3fba786f0030d3f2cecb836f06f  scripts/deployment/enable-production-tcg-sealed-sync.sh
+7ab0b9c7aa913da5b3dfd41b12c883d2d1aafd5619a8add901c64a3a4cd8be75  scripts/deployment/enable-production-tcg-sealed-sync.sh
 d54082c1ef9967e6de539af96049b147ab8fb7dc74ccef397ecf36344b880070  scripts/deployment/run-production-cron.sh
 f5cfd7135cd81759ef0b0e710aa5d963c925ff6ec282e8b28d4c82bec5e41c8a  deploy/systemd-production/lunidex-production-cron@.service
 973968ba9f8c3a1b92c6cf66f636305e58cc85fe5acace3c87721cdf1a3c8c4c  deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.timer

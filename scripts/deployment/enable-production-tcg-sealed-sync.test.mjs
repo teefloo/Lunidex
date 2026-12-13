@@ -95,7 +95,7 @@ test('sudoers policy accepts only the exact root-owned TCG wrapper grant and val
   }
 });
 
-test('Auth guard accepts only HTTP 200 and keeps provider failures visible', () => {
+test('Auth guard accepts only HTTP 200 and keeps auth endpoint failures visible', () => {
   const healthy = sourceAndRun('require_auth_http_200 200');
   const quotaExceeded = sourceAndRun('require_auth_http_200 402');
   const providerError = sourceAndRun('require_auth_http_200 503');
@@ -125,10 +125,9 @@ test('runtime environment validation checks presence without printing values', (
     const runtimeEnv = path.join(directory, 'app.env');
     writeFileSync(publicEnv, 'APP_IMAGE_REF=ghcr.io/test/lunidex@sha256:abc\n');
     writeFileSync(runtimeEnv, [
-      'NEON_DATABASE_URL=postgres://private-value',
-      'NEON_AUTH_BASE_URL=https://auth.private-value',
-      'NEON_AUTH_JWKS_URL=https://auth.private-value/jwks',
-      'NEON_AUTH_COOKIE_SECRET=private-cookie-value',
+      'DATABASE_URL=postgres://private-value',
+      'BETTER_AUTH_SECRET=private-better-auth-value',
+      'BETTER_AUTH_URL=https://lunidex.example.invalid',
       'LUNIDEX_CRON_SECRET=secret-value',
       '',
     ].join('\n'));
@@ -138,7 +137,7 @@ test('runtime environment validation checks presence without printing values', (
     assert.equal(valid.stdout, '');
     assert.doesNotMatch(valid.stderr, /private-value|secret-value/);
 
-    writeFileSync(runtimeEnv, 'NEON_DATABASE_URL=postgres://private-value\nNEON_AUTH_BASE_URL=x\nNEON_AUTH_JWKS_URL=x\nNEON_AUTH_COOKIE_SECRET=x\n');
+    writeFileSync(runtimeEnv, 'DATABASE_URL=postgres://private-value\nBETTER_AUTH_SECRET=x\nBETTER_AUTH_URL=x\n');
     const missingCronSecret = sourceAndRun('require_runtime_environment "$2" "$3"', [publicEnv, runtimeEnv]);
     assert.equal(missingCronSecret.status, 78);
     assert.match(missingCronSecret.stderr, /LUNIDEX_CRON_SECRET/);
@@ -306,7 +305,7 @@ test('root enabler checks health and one read-only database query before enablin
   assert.match(script, /lunidex-production-cron@metrics-retention\.timer/);
   assert.match(script, /api\/auth\/get-session/);
   assert.match(script, /require_auth_http_200 "\$auth_status"/);
-  assert.match(script, /row\?\.connectivity_check !== 1/);
+  assert.match(script, /result\.rows\[0\]\?\.connectivity_check !== 1/);
   assert.match(script, /SELECT 1 AS connectivity_check/);
   assert.match(script, /\{\{\.Config\.Image\}\}/);
   assert.match(script, /require_running_image_matches "\$expected_image_ref" "\$running_image_ref"/);

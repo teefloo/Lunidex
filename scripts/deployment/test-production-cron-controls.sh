@@ -60,10 +60,9 @@ test_global_marker_never_grants_job_authorization() {
 test_host_preconditions_reject_missing_legacy_marker_or_preproduction_timer() {
   touch "$test_root/.env"
   cat > "$test_root/app.env" <<'ENV'
-NEON_DATABASE_URL=postgres://example.invalid
-NEON_AUTH_BASE_URL=https://auth.example.invalid
-NEON_AUTH_JWKS_URL=https://auth.example.invalid/.well-known/jwks.json
-NEON_AUTH_COOKIE_SECRET=test-cookie-secret
+DATABASE_URL=postgres://example.invalid
+BETTER_AUTH_SECRET=test-better-auth-secret
+BETTER_AUTH_URL=https://lunidex.example.invalid
 LUNIDEX_CRON_SECRET=test-cron-secret
 ENV
   assert_failure production_cron_check_host_preconditions "$test_root"
@@ -84,31 +83,29 @@ ENV
 
 test_runtime_configuration_refuses_each_missing_required_name_without_values() {
   local name
-  for name in NEON_DATABASE_URL NEON_AUTH_BASE_URL NEON_AUTH_JWKS_URL NEON_AUTH_COOKIE_SECRET LUNIDEX_CRON_SECRET; do
+  for name in DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET; do
     cat > "$test_root/app.env" <<'ENV'
-NEON_DATABASE_URL=postgres://example.invalid
-NEON_AUTH_BASE_URL=https://auth.example.invalid
-NEON_AUTH_JWKS_URL=https://auth.example.invalid/.well-known/jwks.json
-NEON_AUTH_COOKIE_SECRET=test-cookie-secret
+DATABASE_URL=postgres://example.invalid
+BETTER_AUTH_SECRET=test-better-auth-secret
+BETTER_AUTH_URL=https://lunidex.example.invalid
 LUNIDEX_CRON_SECRET=test-cron-secret
 ENV
     sed -i.bak "/^$name=/d" "$test_root/app.env"
     rm -f "$test_root/app.env.bak"
     if production_cron_check_runtime_environment "$test_root/app.env" \
-      NEON_DATABASE_URL NEON_AUTH_BASE_URL NEON_AUTH_JWKS_URL NEON_AUTH_COOKIE_SECRET LUNIDEX_CRON_SECRET \
+      DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET \
       >/dev/null 2>&1; then
       fail "missing $name was accepted"
     fi
   done
   cat > "$test_root/app.env" <<'ENV'
-NEON_DATABASE_URL=postgres://example.invalid
-NEON_AUTH_BASE_URL=https://auth.example.invalid
-NEON_AUTH_JWKS_URL=https://auth.example.invalid/.well-known/jwks.json
-NEON_AUTH_COOKIE_SECRET=test-cookie-secret
+DATABASE_URL=postgres://example.invalid
+BETTER_AUTH_SECRET=test-better-auth-secret
+BETTER_AUTH_URL=https://lunidex.example.invalid
 LUNIDEX_CRON_SECRET=test-cron-secret
 ENV
   assert_success production_cron_check_runtime_environment "$test_root/app.env" \
-    NEON_DATABASE_URL NEON_AUTH_BASE_URL NEON_AUTH_JWKS_URL NEON_AUTH_COOKIE_SECRET LUNIDEX_CRON_SECRET
+    DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET
 }
 
 test_selected_jobs_are_an_exact_allowlist() {

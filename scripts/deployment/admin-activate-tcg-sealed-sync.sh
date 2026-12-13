@@ -7,20 +7,20 @@ set -Eeuo pipefail
 # asks sudo interactively, verifies the copied SHA-256 as root, then installs
 # only root-owned dependencies outside /opt. It never starts the cron service.
 
-readonly REMOTE_TARGET="ubuntu@51.255.40.19"
+readonly REMOTE_HOST="51.255.40.19"
+readonly REMOTE_USER="lunidex-deploy"
+readonly REMOTE_TARGET="${REMOTE_USER}@${REMOTE_HOST}"
 readonly REPOSITORY="teefloo/lunidex"
 readonly PRODUCTION_ROOT="/opt/lunidex-production"
 readonly ADMIN_ROOT="/usr/local/lib/lunidex-production-crons"
 readonly SYSTEMD_ROOT="/etc/systemd/system"
 readonly APP_CONTAINER="lunidex-production-app"
-readonly EXPECTED_IMAGE_REF="ghcr.io/teefloo/lunidex@sha256:6bed4a085d5ffecfee01b173337b7b2579af52ee57433751a84fc7e07302ae85"
-readonly EXPECTED_SOURCE_SHA="da64538965092e4921e22d86fbbf5ae8d6001b53"
-readonly EXPECTED_NEON_HOST="ep-small-sky-a2sibw01.eu-central-1.aws.neon.tech"
-readonly EXPECTED_RUNNER_SHA256="4fc31381a4ecea076a69664a003b0a82ccc77c38c0b00f20ff142da9bf164f4d"
+readonly EXPECTED_RUNNER_SHA256="4e810f9721a49dd485d405f592ad37fde76920f8805921e359e72f6f32add965"
 readonly EXPECTED_SERVICE_SHA256="02b0a7e8fb7726e9dbb8c168c24e9fd384e9d470d6fa6947d203fe8212fb779d"
 readonly EXPECTED_TIMER_SHA256="4553fca12f8d4cb919c3b707cbab5952152516e6ce308efa7d7f395f156cdf11"
-readonly REMOTE_STAGE_DIR="/home/ubuntu/.cache/lunidex-cron-admin"
-readonly REMOTE_STAGE_FILE="/home/ubuntu/.cache/lunidex-cron-admin/admin-activate-tcg-sealed-sync.sh"
+readonly REMOTE_STAGE_DIR="/home/lunidex-deploy/.cache/lunidex-cron-admin"
+readonly REMOTE_STAGE_FILE="/home/lunidex-deploy/.cache/lunidex-cron-admin/admin-activate-tcg-sealed-sync.sh"
+REMOTE_SSH_OPTIONS=()
 REMOTE_STAGE_CREATED=0
 
 fail() {
@@ -36,9 +36,6 @@ set -Eeuo pipefail
 readonly ADMIN_ROOT=/usr/local/lib/lunidex-production-crons
 readonly PRODUCTION_ROOT=/opt/lunidex-production
 readonly APP_CONTAINER=lunidex-production-app
-readonly EXPECTED_IMAGE_REF='ghcr.io/teefloo/lunidex@sha256:6bed4a085d5ffecfee01b173337b7b2579af52ee57433751a84fc7e07302ae85'
-readonly EXPECTED_SOURCE_SHA='da64538965092e4921e22d86fbbf5ae8d6001b53'
-readonly EXPECTED_NEON_HOST='ep-small-sky-a2sibw01.eu-central-1.aws.neon.tech'
 readonly JOB=tcg-sealed-sync
 
 fail() { printf 'ERREUR cron Lunidex: %s\n' "$*" >&2; exit 1; }
@@ -98,36 +95,40 @@ secure_file "$marker" 640
 [[ "$(/usr/bin/stat -c '%g' "$marker")" == "$(/usr/bin/getent group lunidex-deploy | /usr/bin/awk -F: '{print $3}')" ]] || fail 'groupe du marqueur incorrect'
 [[ "$(<"$marker")" == enabled ]] || fail 'contenu du marqueur individuel incorrect'
 
+[[ -f "$PRODUCTION_ROOT/.env" && ! -L "$PRODUCTION_ROOT/.env" ]] || fail 'configuration de déploiement absente ou invalide'
+expected_image_ref="$(/usr/bin/awk -F= '$1 == "APP_IMAGE_REF" { count++; value = substr($0, index($0, "=") + 1) } END { if (count != 1) exit 1; print value }' "$PRODUCTION_ROOT/.env")" || fail 'APP_IMAGE_REF absent ou ambigu'
+[[ "$expected_image_ref" =~ ^ghcr\.io/teefloo/lunidex@sha256:[0-9a-f]{64}$ ]] || fail 'APP_IMAGE_REF doit être un digest GHCR immuable'
 image_ref="$(/usr/bin/docker inspect --format '{{.Config.Image}}' "$APP_CONTAINER")" || fail 'conteneur applicatif indisponible'
 revision="$(/usr/bin/docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$APP_CONTAINER")" || fail 'label de révision indisponible'
-[[ "$image_ref" == "$EXPECTED_IMAGE_REF" ]] || fail 'image de production différente de la révision auditée'
-[[ "$revision" == "$EXPECTED_SOURCE_SHA" ]] || fail 'SHA source de l’image différent de la révision auditée'
+[[ "$image_ref" == "$expected_image_ref" ]] || fail 'image de production différente du digest immuable configuré'
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail 'label de révision source invalide'
+unset expected_image_ref
 health="$(/usr/bin/docker inspect --format '{{.State.Health.Status}}' "$APP_CONTAINER")" || fail 'état de santé du conteneur indisponible'
 [[ "$health" == healthy ]] || fail "Lunidex n’est pas healthy: $health"
 
-# Health and runtime configuration check only. No database query or cron route
-# is issued here. The exact Neon endpoint pins the container to production main.
+# Check the standalone PostgreSQL-backed auth configuration and connectivity.
 /usr/bin/docker exec --user nextjs "$APP_CONTAINER" node --input-type=module -e '
-  const required = ["NEON_DATABASE_URL", "NEON_AUTH_BASE_URL", "NEON_AUTH_JWKS_URL", "NEON_AUTH_COOKIE_SECRET", "LUNIDEX_CRON_SECRET"];
+  import pg from "pg";
+  const required = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "LUNIDEX_CRON_SECRET"];
   for (const name of required) {
     if (!process.env[name]?.trim()) {
       console.error("Required production runtime configuration is missing: " + name);
       process.exit(1);
     }
   }
-  let host;
-  try { host = new URL(process.env.NEON_DATABASE_URL).hostname; }
-  catch { console.error("Neon production URL is invalid."); process.exit(1); }
-  if (host !== "ep-small-sky-a2sibw01.eu-central-1.aws.neon.tech") {
-    console.error("Neon URL is not the pinned production main endpoint.");
-    process.exit(1);
-  }
   const response = await fetch("http://127.0.0.1:3000/api/healthz", { signal: AbortSignal.timeout(5000) });
-  if (!response.ok) process.exit(1);
-  const payload = await response.json();
-  if (payload.status !== "ok") process.exit(1);
-  console.log("Lunidex healthy; production Neon endpoint and required runtime variables verified.");
-' || fail 'contrôles santé / Neon de production échoués'
+  if (!response.ok || (await response.json()).status !== "ok") process.exit(1);
+  const authResponse = await fetch("http://127.0.0.1:3000/api/auth/get-session", { signal: AbortSignal.timeout(5000) });
+  if (!authResponse.ok) process.exit(1);
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
+  try {
+    const result = await pool.query("SELECT 1 AS connectivity_check");
+    if (result.rows[0]?.connectivity_check !== 1) process.exit(1);
+  } finally {
+    await pool.end();
+  }
+  console.log("Lunidex, Better Auth, and PostgreSQL connectivity passed.");
+' || fail 'contrôles santé / Better Auth / PostgreSQL échoués'
 
 if /usr/bin/systemctl is-enabled --quiet lunidex-production-cron@metrics-retention.timer \
   || /usr/bin/systemctl is-active --quiet lunidex-production-cron@metrics-retention.timer; then
@@ -258,14 +259,24 @@ local_check_external_workflows() {
   printf 'Planificateurs externes vérifiés: aucun GitHub schedule ni cron Vercel dans %s.\n' "$REPOSITORY"
 }
 
+local_configure_ssh() {
+  REMOTE_SSH_OPTIONS=(-o StrictHostKeyChecking=yes -o ConnectTimeout=10)
+  local key_file="${LUNIDEX_OVH_SSH_KEY:-}"
+  if [[ -n "$key_file" ]]; then
+    [[ -f "$key_file" && ! -L "$key_file" ]] || fail 'le chemin de clé SSH configuré est absent ou invalide'
+    REMOTE_SSH_OPTIONS=(-i "$key_file" -o IdentitiesOnly=yes "${REMOTE_SSH_OPTIONS[@]}")
+  fi
+}
+
 local_main() {
-  [[ "$#" -le 1 ]] || fail "usage: $0 [ubuntu@51.255.40.19]"
+  [[ "$#" -le 1 ]] || fail "usage: $0 [lunidex-deploy@51.255.40.19]"
   local target="${1:-$REMOTE_TARGET}" script_dir script_path script_sha
   [[ "$target" == "$REMOTE_TARGET" ]] || fail "cible administrative limitée à $REMOTE_TARGET"
   command -v ssh >/dev/null 2>&1 || fail 'ssh indisponible'
   command -v scp >/dev/null 2>&1 || fail 'scp indisponible'
   command -v shasum >/dev/null 2>&1 || fail 'shasum indisponible sur le Mac'
-  /usr/bin/ssh-keygen -F 51.255.40.19 -f "$HOME/.ssh/known_hosts" >/dev/null 2>&1 \
+  local_configure_ssh
+  /usr/bin/ssh-keygen -F "$REMOTE_HOST" -f "$HOME/.ssh/known_hosts" >/dev/null 2>&1 \
     || fail 'clé host SSH absente de known_hosts; aucun trust-on-first-use ne sera effectué'
 
   local_check_external_workflows
@@ -277,21 +288,29 @@ local_main() {
 
   REMOTE_STAGE_CREATED=1
   trap 'local_cleanup_remote_stage' EXIT
-  ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$target" \
-    '/usr/bin/install -d -m 0700 /home/ubuntu/.cache/lunidex-cron-admin && /usr/bin/chmod 0700 /home/ubuntu/.cache/lunidex-cron-admin'
-  scp -q -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$script_path" "$target:$REMOTE_STAGE_FILE"
-  ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$target" \
+  ssh "${REMOTE_SSH_OPTIONS[@]}" "$target" \
+    'home=/home/lunidex-deploy
+cache="$home/.cache"
+stage="$cache/lunidex-cron-admin"
+uid="$(/usr/bin/id -u)"
+/usr/bin/install -d -m 0700 "$stage"
+for path in "$home" "$cache" "$stage"; do
+  [ -d "$path" ] && [ ! -L "$path" ] && [ "$(/usr/bin/stat -c "%u" "$path")" = "$uid" ] || exit 1
+done
+/usr/bin/chmod 0700 "$stage"'
+  scp -q "${REMOTE_SSH_OPTIONS[@]}" "$script_path" "$target:$REMOTE_STAGE_FILE"
+  ssh "${REMOTE_SSH_OPTIONS[@]}" "$target" \
     "/usr/bin/chmod 0600 '$REMOTE_STAGE_FILE'"
 
   local bootstrap quoted_bootstrap
   bootstrap='set -Eeuo pipefail
-stage=/home/ubuntu/.cache/lunidex-cron-admin/admin-activate-tcg-sealed-sync.sh
+stage=/home/lunidex-deploy/.cache/lunidex-cron-admin/admin-activate-tcg-sealed-sync.sh
 expected="${1:?expected SHA256 is required}"
 [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || exit 64
 [[ -f "$stage" && ! -L "$stage" ]] || { echo "Remote stage missing or unsafe." >&2; exit 1; }
 stage_owner="$(/usr/bin/stat -c "%u" "$stage")"
 stage_mode="$(/usr/bin/stat -c "%a" "$stage")"
-[[ "$stage_owner" == "$(/usr/bin/id -u ubuntu)" && "$stage_mode" == 600 ]] || { echo "Remote stage permissions invalid." >&2; exit 1; }
+[[ "$stage_owner" == "$(/usr/bin/id -u lunidex-deploy)" && "$stage_mode" == 600 ]] || { echo "Remote stage permissions invalid." >&2; exit 1; }
 private_dir="$(/usr/bin/mktemp -d /run/lunidex-admin-activation.XXXXXX)"
 trap "/usr/bin/rm -rf -- \"$private_dir\"" EXIT
 /usr/bin/install -o root -g root -m 0700 "$stage" "$private_dir/installer.sh"
@@ -304,14 +323,14 @@ export LUNIDEX_ADMIN_REMOTE=1 LUNIDEX_ADMIN_EXPECTED_SHA256="$expected" LUNIDEX_
   # sudo -v and the root bootstrap share a TTY, so sudo can prompt normally.
   # The installer itself is copied and hash-checked before Bash runs it as root.
   local status=0
-  ssh -tt -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$target" \
+  ssh -tt "${REMOTE_SSH_OPTIONS[@]}" "$target" \
     "sudo -v && sudo /usr/bin/bash -c $quoted_bootstrap -- '$script_sha'" || status="$?"
   return "$status"
 }
 
 local_cleanup_remote_stage() {
   [[ "$REMOTE_STAGE_CREATED" == 1 ]] || return 0
-  ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$REMOTE_TARGET" \
+  ssh "${REMOTE_SSH_OPTIONS[@]}" "$REMOTE_TARGET" \
     "/usr/bin/rm -f '$REMOTE_STAGE_FILE'; /usr/bin/rmdir '$REMOTE_STAGE_DIR' 2>/dev/null || true" \
     >/dev/null 2>&1 || true
   REMOTE_STAGE_CREATED=0
@@ -442,39 +461,44 @@ remote_check_environment() {
   /usr/bin/getent group lunidex-deploy >/dev/null || fail 'groupe lunidex-deploy absent'
   /usr/bin/getent group docker >/dev/null || fail 'groupe docker absent'
 
-  local image_ref revision health
+  local expected_image_ref image_ref revision health
+  [[ -f "$PRODUCTION_ROOT/.env" && ! -L "$PRODUCTION_ROOT/.env" ]] || fail 'configuration de déploiement absente ou invalide'
+  expected_image_ref="$(/usr/bin/awk -F= '$1 == "APP_IMAGE_REF" { count++; value = substr($0, index($0, "=") + 1) } END { if (count != 1) exit 1; print value }' "$PRODUCTION_ROOT/.env")" || fail 'APP_IMAGE_REF absent ou ambigu'
+  [[ "$expected_image_ref" =~ ^ghcr\.io/teefloo/lunidex@sha256:[0-9a-f]{64}$ ]] || fail 'APP_IMAGE_REF doit être un digest GHCR immuable'
   image_ref="$(/usr/bin/docker inspect --format '{{.Config.Image}}' "$APP_CONTAINER")" || fail 'conteneur app introuvable'
   revision="$(/usr/bin/docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$APP_CONTAINER")" || fail 'label source absent'
   health="$(/usr/bin/docker inspect --format '{{.State.Health.Status}}' "$APP_CONTAINER")" || fail 'healthcheck indisponible'
-  [[ "$image_ref" == "$EXPECTED_IMAGE_REF" ]] || fail 'digest de l’image déployée inattendu'
-  [[ "$revision" == "$EXPECTED_SOURCE_SHA" ]] || fail 'SHA source de l’image déployée inattendu'
+  [[ "$image_ref" == "$expected_image_ref" ]] || fail 'digest de l’image déployée différent de APP_IMAGE_REF'
+  [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail 'label SHA source de l’image déployée invalide'
+  unset expected_image_ref
   [[ "$health" == healthy ]] || fail "Lunidex n’est pas healthy: $health"
 
   /usr/bin/docker exec --user nextjs "$APP_CONTAINER" node --input-type=module -e '
-    const required = ["NEON_DATABASE_URL", "NEON_AUTH_BASE_URL", "NEON_AUTH_JWKS_URL", "NEON_AUTH_COOKIE_SECRET", "LUNIDEX_CRON_SECRET"];
+    import pg from "pg";
+    const required = ["DATABASE_URL", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "LUNIDEX_CRON_SECRET"];
     for (const name of required) {
       if (!process.env[name]?.trim()) {
         console.error("Required production runtime configuration is missing: " + name);
         process.exit(1);
       }
     }
-    let host;
-    try { host = new URL(process.env.NEON_DATABASE_URL).hostname; }
-    catch { console.error("Neon production URL is invalid."); process.exit(1); }
-    if (host !== process.argv[1]) {
-      console.error("Neon URL is not the pinned production main endpoint.");
-      process.exit(1);
-    }
     const response = await fetch("http://127.0.0.1:3000/api/healthz", { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) process.exit(1);
-    const payload = await response.json();
-    if (payload.status !== "ok") process.exit(1);
-    console.log("Lunidex health and production Neon configuration passed; no database query was sent.");
-  ' "$EXPECTED_NEON_HOST" || fail 'contrôles santé / Neon de production échoués'
+    if (!response.ok || (await response.json()).status !== "ok") process.exit(1);
+    const authResponse = await fetch("http://127.0.0.1:3000/api/auth/get-session", { signal: AbortSignal.timeout(5000) });
+    if (!authResponse.ok) process.exit(1);
+    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 5000 });
+    try {
+      const result = await pool.query("SELECT 1 AS connectivity_check");
+      if (result.rows[0]?.connectivity_check !== 1) process.exit(1);
+    } finally {
+      await pool.end();
+    }
+    console.log("Lunidex, Better Auth, and PostgreSQL connectivity passed.");
+  ' || fail 'contrôles santé / Better Auth / PostgreSQL échoués'
 }
 
 remote_main() {
-  [[ "$EUID" -eq 0 ]] || fail 'ce mode doit être lancé par sudo depuis le compte administrateur ubuntu'
+  [[ "$EUID" -eq 0 ]] || fail 'ce mode doit être lancé par sudo depuis le compte lunidex-deploy'
   [[ "$#" -eq 0 ]] || fail 'aucune option n’est acceptée en mode administratif'
   local self="${BASH_SOURCE[0]}" actual expected="${LUNIDEX_ADMIN_EXPECTED_SHA256:-}" private_dir="${LUNIDEX_ADMIN_PRIVATE_DIR:-}"
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || fail 'SHA256 externe absent ou invalide'

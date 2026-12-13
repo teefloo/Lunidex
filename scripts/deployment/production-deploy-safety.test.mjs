@@ -537,7 +537,29 @@ test('OVH deployment and cron contracts require PostgreSQL and standalone Better
   assert.match(deploy, /DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET/);
   assert.match(cron, /DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET/);
   assert.match(admin, /SELECT 1 AS connectivity_check/);
+  assert.match(admin, /APP_IMAGE_REF/);
+  assert.ok(admin.includes('ghcr\\.io/teefloo/lunidex@sha256:[0-9a-f]{64}'));
+  assert.match(admin, /image_ref" == "\$expected_image_ref"/);
+  assert.match(admin, /revision" =~ \^\[0-9a-f\]\{40\}\$/);
+  assert.doesNotMatch(admin, /EXPECTED_IMAGE_REF|EXPECTED_SOURCE_SHA|6bed4a085d5ffecfee01b173337b7b2579af52ee57433751a84fc7e07302ae85|da64538965092e4921e22d86fbbf5ae8d6001b53/);
   assert.doesNotMatch(`${workflow}\n${deploy}\n${cron}\n${admin}`, /NEON_DATABASE_URL|NEON_AUTH_/);
+});
+
+test('administrative cron activation stages under lunidex-deploy and keeps its SSH key optional', () => {
+  const admin = read(path.join(repositoryRoot, 'scripts/deployment/admin-activate-tcg-sealed-sync.sh'));
+  const documentation = read(path.join(repositoryRoot, 'docs/operations/enable-production-tcg-sealed-sync.md'));
+
+  assert.match(admin, /readonly REMOTE_USER="lunidex-deploy"/);
+  assert.match(admin, /REMOTE_TARGET="\$\{REMOTE_USER\}@\$\{REMOTE_HOST\}"/);
+  assert.match(admin, /\/home\/lunidex-deploy\/\.cache\/lunidex-cron-admin/);
+  assert.match(admin, /stat -c "%u" "\$path"/);
+  assert.match(admin, /id -u lunidex-deploy/);
+  assert.match(admin, /LUNIDEX_OVH_SSH_KEY/);
+  assert.match(admin, /scp -q "\$\{REMOTE_SSH_OPTIONS\[@\]\}"/);
+  assert.doesNotMatch(admin, /\bubuntu\b/);
+  assert.match(documentation, /SSH `lunidex-deploy@51\.255\.40\.19`/);
+  assert.match(documentation, /LUNIDEX_OVH_SSH_KEY/);
+  assert.doesNotMatch(documentation, /\bubuntu\b/);
 });
 
 test('production Caddyfile enforces rotated anonymized access logging without telemetry gates', () => {
