@@ -32,7 +32,7 @@ let lastIdentifiedUserId: string | null = null;
 let pendingConsent: ProductConsent | null = null;
 const recentEvents = new Map<string, number>();
 
-function isConfigured(): boolean {
+export function isPostHogEnabled(): boolean {
   return Boolean(POSTHOG_ENABLED && POSTHOG_PROJECT_TOKEN);
 }
 
@@ -133,7 +133,7 @@ function stopConsentFeatures(): void {
 }
 
 export function initializePostHog(): void {
-  if (typeof window === 'undefined' || initialized || !isConfigured()) return;
+  if (typeof window === 'undefined' || initialized || !isPostHogEnabled()) return;
 
   posthog.init(POSTHOG_PROJECT_TOKEN as string, {
     api_host: POSTHOG_HOST,

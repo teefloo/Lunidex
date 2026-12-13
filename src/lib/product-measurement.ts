@@ -5,17 +5,16 @@ import { getTcgStartAttribution, parseTcgJourney, resolveTcgJourney, normalizeTr
 import { isTCGCardLanguage } from '@/lib/tcg-language';
 import {
   createUnsetProductConsent,
-  PRODUCT_CONSENT_POLICY_VERSION,
-  PRODUCT_CONSENT_VERSION,
+  isProductConsent,
   PRODUCT_MEASUREMENT_CONSENT_COOKIE,
   PRODUCT_MEASUREMENT_CONSENT_COOKIE_MAX_AGE,
+  PRODUCT_MEASUREMENT_CONSENT_STORAGE_KEY,
   type ProductConsent,
-  type ProductMeasurementConsent,
 } from '@/lib/posthog-consent';
 
 export type { ProductConsent, ProductMeasurementConsent } from '@/lib/posthog-consent';
 
-const CONSENT_KEY = 'primedex-consent-v2';
+const CONSENT_KEY = PRODUCT_MEASUREMENT_CONSENT_STORAGE_KEY;
 const SESSION_KEY = 'primedex-product-measurement-session';
 const ACTIVATED_KEY = 'primedex-product-measurement-activated-at';
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
@@ -51,9 +50,9 @@ export function getProductConsent(): ProductConsent {
     const serialized = window.localStorage.getItem(CONSENT_KEY);
     if (serialized === cachedSerializedConsent) return cachedConsent;
     cachedSerializedConsent = serialized;
-    const value = JSON.parse(serialized ?? 'null') as Partial<ProductConsent> | null;
-    if (value?.version === PRODUCT_CONSENT_VERSION && value.policyVersion === PRODUCT_CONSENT_POLICY_VERSION && typeof value.chosenAt === 'string' && isConsent(value.audiencePerformance) && isConsent(value.productMeasurement)) {
-      cachedConsent = value as ProductConsent;
+    const value: unknown = JSON.parse(serialized ?? 'null');
+    if (isProductConsent(value)) {
+      cachedConsent = value;
       return cachedConsent;
     }
   } catch {
@@ -99,10 +98,6 @@ export function subscribeProductConsent(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener('primedex-consent-changed', listener);
   return () => window.removeEventListener('primedex-consent-changed', listener);
-}
-
-function isConsent(value: unknown): value is ProductMeasurementConsent {
-  return value === 'granted' || value === 'denied' || value === 'unset';
 }
 
 interface MeasurementSession { emitted: string[]; lastActivity: number; activated: boolean }

@@ -13,7 +13,7 @@ import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useTranslation } from '@/lib/i18n';
 import AuthModal from '@/components/auth/AuthModal';
 import { HANDLE_REGEX, HANDLE_MIN_LENGTH, HANDLE_MAX_LENGTH } from '@/types/dashboard';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 import ApiKeysCard from '@/components/dashboard/ApiKeysCard';
 

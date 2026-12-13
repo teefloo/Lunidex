@@ -16,7 +16,7 @@ import { useAuth } from '@/lib/neon/AuthProvider';
 import { useTranslation } from '@/lib/i18n';
 import LunidexLogo from '@/components/ui/LunidexLogo';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { classifyRecoverableError } from '@/lib/error-feedback';
 
 type Mode = 'signin' | 'signup';

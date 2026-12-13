@@ -5,7 +5,7 @@ import { Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/lib/i18n';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 import { getPokemonSearchFromUrl, shouldCommitPokemonSearch } from '@/lib/pokemon-filter-utils';
 import { shouldFocusPokedexSearchOnSlash } from '@/lib/focus-management';

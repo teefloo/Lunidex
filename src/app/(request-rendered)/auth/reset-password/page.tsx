@@ -11,7 +11,7 @@ import { useTranslation } from '@/lib/i18n';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useRouter } from 'next/navigation';
 import LunidexLogo from '@/components/ui/LunidexLogo';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 import { classifyRecoverableError } from '@/lib/error-feedback';
 

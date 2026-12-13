@@ -4,7 +4,7 @@ import { usePrimeDexStore } from '@/store/primedex';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
 import { PokeballIcon } from '@/components/ui/PokeballIcon';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 
 export default function CaughtFilter({ className }: { className?: string }) {

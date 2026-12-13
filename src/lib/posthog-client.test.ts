@@ -134,6 +134,25 @@ describe('PostHog client consent ordering', () => {
     expect(mockPostHog.instance.opt_in_capturing).toHaveBeenCalledWith({ captureEventName: false });
   });
 
+  it('initializes once and captures all distinct events from a concurrent burst', async () => {
+    vi.resetModules();
+    const { capturePostHogEvent } = await import('./posthog-client');
+
+    capturePostHogEvent('pokemon_search_submitted', { query_length_bucket: '4_8' });
+    capturePostHogEvent('pokemon_filter_changed', { filter: 'type', action: 'clear' });
+
+    expect(mockPostHog.instance.init).toHaveBeenCalledOnce();
+    expect(mockPostHog.instance.capture).toHaveBeenCalledTimes(2);
+    expect(mockPostHog.instance.capture).toHaveBeenCalledWith(
+      'pokemon_search_submitted',
+      expect.objectContaining({ query_length_bucket: '4_8' }),
+    );
+    expect(mockPostHog.instance.capture).toHaveBeenCalledWith(
+      'pokemon_filter_changed',
+      expect.objectContaining({ filter: 'type', action: 'clear' }),
+    );
+  });
+
   it('captures a user-reported visual problem as an exception after consent', async () => {
     vi.resetModules();
     const {
