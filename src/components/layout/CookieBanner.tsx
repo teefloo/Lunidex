@@ -142,7 +142,7 @@ export default function CookieBanner() {
       className="cookie-consent-banner pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] z-50 sm:left-[max(1.5rem,env(safe-area-inset-left))] sm:right-[max(1.5rem,env(safe-area-inset-right))]"
       ref={bannerRef}
     >
-      <div className="glass-panel pointer-events-auto mx-auto max-h-[calc(100dvh-var(--app-bottom-nav-height,0px)-var(--app-site-header-height,4rem)-1rem)] w-full max-w-xl overflow-y-auto p-2.5 sm:max-h-none sm:overflow-visible sm:p-5">
+      <div className="glass-panel pointer-events-auto mx-auto max-h-[min(15rem,calc(100dvh-var(--app-bottom-nav-height,0px)-var(--app-site-header-height,4rem)-1rem))] w-full max-w-xl overflow-y-auto p-2.5 sm:max-h-none sm:overflow-visible sm:p-5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
             <div className="flex min-w-0 items-center gap-2">
