@@ -1,0 +1,75 @@
+name: PostgreSQL reconciliation preflight
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'neon/migrations/**'
+      - 'scripts/neon/**'
+      - '.github/workflows/postgres-reconciliation-preflight.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'neon/migrations/**'
+      - 'scripts/neon/**'
+      - '.github/workflows/postgres-reconciliation-preflight.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lunidex-postgres-reconciliation-preflight-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Test PostgreSQL migrations on an ephemeral service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: diagnostics-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      LUNIDEX_EPHEMERAL_POSTGRES: 'true'
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: diagnostics-only
+    steps:
+      - name: Check out the workflow revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL client
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y --no-install-recommends postgresql-client >/dev/null
+          fi
+          psql --version
+
+      - name: Test bounded historical schema diagnostic on a local fixture
+        run: python3 -m unittest discover -s scripts/neon -p 'test_diagnose_schema_contracts.py'
+
+      - name: Run diagnostic SQL against a synthetic fixture
+        env:
+          DIAGNOSTIC_TEST_DATABASE_URL: postgresql://postgres:diagnostics-only@127.0.0.1:5432/postgres
+        run: python3 scripts/neon/diagnose_schema_contracts.py --preflight
+
+      - name: Rehearse migrations 0011–0013 on unique disposable databases
+        run: python3 scripts/neon/test_corrective_migrations.py

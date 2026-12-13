@@ -247,6 +247,7 @@ class ReadOnlyQueryTests(unittest.TestCase):
             diagnostic.CONTRACT_0003_SELECT,
             diagnostic.CONTRACT_0007_SELECT,
             diagnostic.CONTRACT_0009_SELECT,
+            diagnostic.CONTRACT_0013_SELECT,
             diagnostic.REGISTRY_SELECT,
             *diagnostic.HISTORY_SELECTS.values(),
         ]
@@ -260,7 +261,7 @@ class ReadOnlyQueryTests(unittest.TestCase):
                 self.assertTrue(transaction.rstrip().endswith("ROLLBACK;"))
                 self.assertNotIn("COMMIT;", transaction)
 
-    def test_contract_0003_failure_does_not_skip_0007_or_0009(self):
+    def test_contract_failure_does_not_skip_other_contracts(self):
         calls = []
 
         def execute(query, stage):
@@ -271,6 +272,7 @@ class ReadOnlyQueryTests(unittest.TestCase):
             migration = {
                 "contract_0007": "migration_0007",
                 "contract_0009": "migration_0009",
+                "contract_0013": "migration_0013",
             }[stage]
             return {
                 flag: False
@@ -279,13 +281,14 @@ class ReadOnlyQueryTests(unittest.TestCase):
 
         outcomes = diagnostic.run_contract_steps(execute)
 
-        self.assertEqual(calls, ["contract_0003", "contract_0007", "contract_0009"])
+        self.assertEqual(calls, ["contract_0003", "contract_0007", "contract_0009", "contract_0013"])
         self.assertEqual(
             (outcomes["migration_0003"].failure_category, outcomes["migration_0003"].failure_sqlstate),
             ("sql", "42601"),
         )
         self.assertEqual(set(outcomes["migration_0007"].flags), set(diagnostic.CONTRACT_0007_FLAG_ALLOWLIST))
         self.assertEqual(set(outcomes["migration_0009"].flags), set(diagnostic.CONTRACT_0009_FLAG_ALLOWLIST))
+        self.assertEqual(set(outcomes["migration_0013"].flags), set(diagnostic.CONTRACT_0013_FLAG_ALLOWLIST))
 
     def test_wrapper_rejects_multiple_statements_and_non_selects(self):
         for unsafe in (
@@ -364,6 +367,7 @@ class DiagnosticProgressTests(unittest.TestCase):
                     "contract_0003": "migration_0003",
                     "contract_0007": "migration_0007",
                     "contract_0009": "migration_0009",
+                    "contract_0013": "migration_0013",
                 }[phase]
                 return {key: True for key in diagnostic.CONTRACT_FLAG_ALLOWLIST[migration]}
             if phase == "migration_registry":
@@ -623,19 +627,29 @@ class DiagnosticProgressTests(unittest.TestCase):
 
 
 class WorkflowSafetyTests(unittest.TestCase):
-    def test_secret_diagnostic_is_gated_by_preflight_and_fixed_environment(self):
-        workflow = Path(".github/workflows/diagnose-neon-schema-read-only.yml").read_text()
+    def test_github_preflight_is_source_neutral_and_uses_ephemeral_postgresql(self):
+        workflow = Path(".github/workflows/postgres-reconciliation-preflight.yml").read_text()
 
         self.assertIn("pull_request:", workflow)
-        diagnostic_job = workflow.split("  diagnose:", 1)[1]
-        self.assertRegex(diagnostic_job, r"\n    needs: preflight\n")
-        self.assertIn("environment: ovh-production", workflow)
-        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
-        self.assertEqual(workflow.count("secrets.NEON_DATABASE_URL"), 1)
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("image: postgres:17", workflow)
+        self.assertIn("LUNIDEX_EPHEMERAL_POSTGRES: 'true'", workflow)
+        self.assertIn("python3 scripts/neon/test_corrective_migrations.py", workflow)
+        self.assertNotIn("MIGRATION_SOURCE_DATABASE_URL", workflow)
+        self.assertNotIn("NEON_DATABASE_URL", workflow)
+        self.assertNotIn("environment: ovh-production", workflow)
+        self.assertNotIn("secrets.", workflow)
         self.assertNotIn("PG" + "OPTIONS", workflow)
         self.assertNotIn("upload-artifact", workflow)
-        preflight_job = workflow.split("  preflight:", 1)[1].split("  diagnose:", 1)[0]
-        self.assertNotIn("secrets.", preflight_job)
+
+    def test_historical_source_diagnostic_remains_bounded_and_not_in_ci(self):
+        diagnostic = Path("scripts/neon/diagnose_schema_contracts.py").read_text()
+        self.assertIn('os.environ.get("MIGRATION_SOURCE_DATABASE_URL", "")', diagnostic)
+        workflow_text = "\n".join(Path(path).read_text() for path in (
+            ".github/workflows/ci.yml",
+            ".github/workflows/postgres-reconciliation-preflight.yml",
+        ))
+        self.assertNotIn("secrets.MIGRATION_SOURCE_DATABASE_URL", workflow_text)
 
 
 if __name__ == "__main__":

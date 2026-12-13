@@ -1,8 +1,8 @@
-# Diagnostic des contrats Neon en lecture seule
+# Diagnostic historique des contrats Neon en lecture seule
 
-Le diagnostic se lance depuis `.github/workflows/diagnose-neon-schema-read-only.yml`. Le job de production est disponible uniquement par `workflow_dispatch`, sur `master`, après confirmation explicite. Il utilise le secret `NEON_DATABASE_URL` de l’environnement fixe `ovh-production` et ne démarre qu’après réussite du préflight.
+Outil historique de migration uniquement : ce diagnostic source en lecture seule n’est appelé ni par le déploiement OVH, ni par les contrôles runtime, ni par les cron ou la CI. Le workflow `postgres-reconciliation-preflight.yml` ne se connecte jamais à Neon; il conserve le préflight PostgreSQL local et exécute les fixtures synthétiques des migrations 0011–0013. La fonction de diagnostic Neon reste dans le dépôt pour une comparaison de schéma explicitement autorisée si la source redevient accessible; aucun secret source n’est configuré dans le workflow.
 
-Le préflight s’exécute aussi sur les pull requests. Il utilise un service PostgreSQL éphémère, sans secret de production, crée une fixture synthétique et exécute les requêtes de diagnostic contre cette base locale. Le mode `--preflight` n’accepte que `GITHUB_ACTIONS=true` et l’URL fixe du service CI (`postgres` / `diagnostics-only` sur `127.0.0.1:5432`, base `postgres`). Il refuse un PostgreSQL local ambigu avant toute écriture.
+Le préflight s’exécute sur les pull requests touchant les migrations ou le diagnostic, sur les pushes concernés et manuellement. Il utilise un service PostgreSQL 17 éphémère et un mot de passe de fixture uniquement défini dans le workflow. Il crée des données synthétiques et exécute les requêtes de diagnostic localement. Le mode `--preflight` n’accepte que `GITHUB_ACTIONS=true` et l’URL fixe du service CI (`postgres` / `diagnostics-only` sur `127.0.0.1:5432`, base `postgres`). Il refuse un PostgreSQL local ambigu avant toute écriture. Le test de migrations utilise `LUNIDEX_EPHEMERAL_POSTGRES=true`, des identifiants client loopback, et des noms DB `lunidex_reconcile_<run-id>_*`; il ne réutilise ni ne détruit une base préexistante.
 
 ## Étapes
 
@@ -11,7 +11,7 @@ Le préflight s’exécute aussi sur les pull requests. Il utilise un service Po
 3. Vérifie d’abord le TLS côté client avec `sslmode=verify-full`, qui conserve la validation du certificat et du nom d’hôte. Après une connexion réussie, lit séparément `pg_stat_ssl.ssl` comme observation du TLS côté backend.
 4. Vérifie explicitement `transaction_read_only`.
 5. Exécute une requête minimale.
-6. Vérifie les contrats des migrations 0003, 0007 et 0009 dans trois requêtes indépendantes : `CONTRACT_0003_SELECT`, `CONTRACT_0007_SELECT` et `CONTRACT_0009_SELECT`.
+6. Vérifie les contrats des migrations 0003, 0007, 0009 et 0013 dans quatre requêtes indépendantes : `CONTRACT_0003_SELECT`, `CONTRACT_0007_SELECT`, `CONTRACT_0009_SELECT` et `CONTRACT_0013_SELECT`.
 7. Inspecte les registres de migration connus. Pour un registre de forme compatible, le rapport ne contient qu’un compte agrégé; aucune ligne ni valeur de migration n’est imprimée.
 
 Chaque requête de diagnostic a sa propre transaction `BEGIN READ ONLY`, applique localement `statement_timeout`, `lock_timeout` et `idle_in_transaction_session_timeout`, vérifie `transaction_read_only`, puis termine par `ROLLBACK`. Aucun `PGOPTIONS` ni autre paramètre startup n’est utilisé.
