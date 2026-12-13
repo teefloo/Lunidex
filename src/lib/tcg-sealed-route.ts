@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getNeonUserFromRequest, ensureNeonUser } from '@/lib/neon/auth';
-import { isInactiveAccountError } from '@/lib/neon/errors';
-import { getNeonClient, type NeonSql } from '@/lib/neon/server';
+import { getAuthUserFromRequest, ensureAppUser } from '@/lib/auth/server';
+import { isInactiveAccountError } from '@/lib/database/errors';
+import { getPostgresClient, type PostgresSql } from '@/lib/database/postgres';
 import { SealedDomainError } from '@primedex/core/lib/sealed-ledger';
 import {
   SealedServerError,
@@ -9,7 +9,7 @@ import {
 } from '@/lib/tcg-sealed-server';
 
 export interface SealedRequestContext {
-  sql: NeonSql;
+  sql: PostgresSql;
   userId: string;
 }
 
@@ -28,9 +28,9 @@ export function accountDeletionResponse(): NextResponse {
 }
 
 export async function getSealedRequestContext(request: NextRequest): Promise<SealedRequestContext | NextResponse> {
-  const sql = getNeonClient();
+  const sql = getPostgresClient();
   if (!sql) return unavailableResponse();
-  const user = await getNeonUserFromRequest(request);
+  const user = await getAuthUserFromRequest(request);
   if (!user) {
     return NextResponse.json(
       { error: 'Authentication required.' },
@@ -38,7 +38,7 @@ export async function getSealedRequestContext(request: NextRequest): Promise<Sea
     );
   }
   try {
-    if (await ensureNeonUser(sql, user) === false) return accountDeletionResponse();
+    if (await ensureAppUser(sql, user) === false) return accountDeletionResponse();
   } catch (error) {
     if (isInactiveAccountError(error)) return accountDeletionResponse();
     return unavailableResponse();

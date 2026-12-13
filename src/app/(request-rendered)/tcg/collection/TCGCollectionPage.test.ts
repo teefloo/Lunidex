@@ -77,7 +77,7 @@ vi.mock('@/lib/i18n', () => ({
     } as Record<string, string>)[key] ?? key,
   }),
 }));
-vi.mock('@/lib/neon/AuthProvider', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/store/primedex', () => ({
   usePrimeDexStore: (selector: (state: typeof mocks.store) => unknown) => selector(mocks.store),
 }));

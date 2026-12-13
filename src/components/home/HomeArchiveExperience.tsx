@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import localFont from 'next/font/local';
 import HomeFaqSection from '@/components/layout/HomeFaqSection';
-import { isNeonConfiguredServer } from '@/lib/neon/server';
-import { getServerAuthUser } from '@/lib/neon/auth';
+import { isPostgresConfigured } from '@/lib/database/postgres';
+import { getServerAuthUser } from '@/lib/auth/server';
 import { getServerLanguage, getServerTForLanguage } from '@/lib/server-i18n';
 import type { SupportedLanguage } from '@/lib/languages';
 import { localeHref } from '@/lib/seo';
@@ -39,11 +39,8 @@ export async function HomeArchiveExperience({
   const t = getServerTForLanguage(language);
   const initialSignedIn = requestedInitialSignedIn ?? Boolean(await getServerAuthUser());
   const collectionServiceAvailable = requestedServiceAvailable ?? Boolean(
-    process.env.NEXT_PUBLIC_NEON_AUTH_URL
-      && process.env.NEON_AUTH_BASE_URL
-      && process.env.NEON_AUTH_JWKS_URL
-      && process.env.NEON_AUTH_COOKIE_SECRET
-      && isNeonConfiguredServer,
+    process.env.NEXT_PUBLIC_BETTER_AUTH_ENABLED === 'true'
+      && isPostgresConfigured,
   );
   return (
     <div className="lunidex-home">

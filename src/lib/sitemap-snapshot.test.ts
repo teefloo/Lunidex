@@ -100,8 +100,8 @@ describe('sitemap snapshots', () => {
   it('returns an unavailable error when no valid snapshot exists', async () => {
     const resolver = createSitemapXmlResolver(createSitemapSnapshotStore(directory));
 
-    await expect(resolver.resolve('index', 'neon-sealed-products', async () => {
-      throw new Error('Neon unavailable');
+    await expect(resolver.resolve('index', 'postgres-sealed-products', async () => {
+      throw new Error('PostgreSQL unavailable');
     })).rejects.toThrow(/temporarily unavailable/i);
   });
 
@@ -116,17 +116,17 @@ describe('sitemap snapshots', () => {
     });
     now += 1_001;
 
-    await expect(resolver.resolve('index', 'neon-sealed-products', async () => {
-      throw new Error('Neon unavailable');
+    await expect(resolver.resolve('index', 'postgres-sealed-products', async () => {
+      throw new Error('PostgreSQL unavailable');
     })).rejects.toThrow(/temporarily unavailable/i);
   });
 
-  it('does not resurrect an old fragment after Neon confirms the catalogue is empty', async () => {
+  it('does not resurrect an old fragment after PostgreSQL confirms the catalogue is empty', async () => {
     const store = createSitemapSnapshotStore(directory);
     await store.write('sealed-products', validIndex('sealed-products'), new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString());
     const resolver = createSitemapXmlResolver(store);
 
-    await expect(resolver.resolve('sealed-products', 'neon-sealed-products', async () => source(null))).resolves.toEqual({ kind: 'empty', persisted: true });
+    await expect(resolver.resolve('sealed-products', 'postgres-sealed-products', async () => source(null))).resolves.toEqual({ kind: 'empty', persisted: true });
     await expect(store.read('sealed-products')).resolves.toBeNull();
     await expect(store.hasEmptyMarker('sealed-products')).resolves.toBe(true);
   });
@@ -140,10 +140,10 @@ describe('sitemap snapshots', () => {
       async write(_id, xml) { return { generatedAt: new Date().toISOString(), xml }; },
     });
 
-    await expect(resolver.resolve('sealed-products', 'neon-sealed-products', async () => source(null)))
+    await expect(resolver.resolve('sealed-products', 'postgres-sealed-products', async () => source(null)))
       .resolves.toEqual({ kind: 'empty', persisted: false });
-    await expect(resolver.resolve('sealed-products', 'neon-sealed-products', async () => {
-      throw new Error('Neon unavailable after confirmed empty');
+    await expect(resolver.resolve('sealed-products', 'postgres-sealed-products', async () => {
+      throw new Error('PostgreSQL unavailable after confirmed empty');
     })).rejects.toThrow(/temporarily unavailable/i);
   });
 
@@ -155,12 +155,12 @@ describe('sitemap snapshots', () => {
     const failingStore = { ...store, async delete() { throw new Error('cache volume is read-only'); } };
     const firstResolver = createSitemapXmlResolver(failingStore, { now: () => now });
 
-    await expect(firstResolver.resolve('sealed-products', 'neon-sealed-products', async () => source(null, new Date(now).toISOString())))
+    await expect(firstResolver.resolve('sealed-products', 'postgres-sealed-products', async () => source(null, new Date(now).toISOString())))
       .resolves.toMatchObject({ kind: 'empty', persisted: false });
 
     const restartedResolver = createSitemapXmlResolver(store, { now: () => now });
-    await expect(restartedResolver.resolve('sealed-products', 'neon-sealed-products', async () => {
-      throw new Error('Neon unavailable after restart');
+    await expect(restartedResolver.resolve('sealed-products', 'postgres-sealed-products', async () => {
+      throw new Error('PostgreSQL unavailable after restart');
     })).rejects.toThrow(/temporarily unavailable/i);
     await expect(store.hasEmptyMarker('sealed-products')).resolves.toBe(true);
     await expect(store.read('sealed-products')).resolves.toMatchObject({ xml: oldXml });

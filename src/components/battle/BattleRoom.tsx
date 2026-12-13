@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Send, Copy, Users, Wifi, WifiOff, MessageSquare, Loader2 } from 'lucide-react';
-import { getNeonAccessToken, isNeonAuthConfigured } from '@/lib/neon/client';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import { RecoverableError } from '@/components/ui/RecoverableError';
+import { useAuth } from '@/lib/auth/AuthProvider';
 
 interface ChatMessage {
   id: string;
@@ -48,13 +48,14 @@ function requestError(status: number): Error & { status: number } {
 
 export default function BattleRoom({ roomId, userId }: BattleRoomProps) {
   const { t } = useTranslation();
+  const { enabled } = useAuth();
   const [connected, setConnected] = useState(false);
   const [playersOnline, setPlayersOnline] = useState<string[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<unknown | null>(() => (
-    isNeonAuthConfigured
+    enabled
       ? null
       : new Error('Battle room is unavailable in this environment')
   ));
@@ -75,11 +76,8 @@ export default function BattleRoom({ roomId, userId }: BattleRoomProps) {
   }, []);
 
   const loadRoom = useCallback(async () => {
-    const token = await getNeonAccessToken();
-    if (!token) throw Object.assign(new Error('Session expired'), { status: 401 });
-
     const response = await fetch(`/api/battle/room?id=${encodeURIComponent(roomId)}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'same-origin',
       cache: 'no-store',
     });
     if (!response.ok) throw requestError(response.status);
@@ -87,15 +85,12 @@ export default function BattleRoom({ roomId, userId }: BattleRoomProps) {
   }, [applyRoom, roomId]);
 
   const joinRoom = useCallback(async () => {
-    const token = await getNeonAccessToken();
-    if (!token) throw Object.assign(new Error('Session expired'), { status: 401 });
-
     const response = await fetch(`/api/battle/room?id=${encodeURIComponent(roomId)}`, {
       method: 'PATCH',
       headers: {
-        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
+      credentials: 'same-origin',
       body: JSON.stringify({ action: 'join' }),
     });
     if (!response.ok) throw requestError(response.status);
@@ -103,7 +98,7 @@ export default function BattleRoom({ roomId, userId }: BattleRoomProps) {
   }, [applyRoom, roomId]);
 
   useEffect(() => {
-    if (!isNeonAuthConfigured) return;
+    if (!enabled) return;
     let active = true;
     let interval: number | undefined;
 
@@ -137,7 +132,7 @@ export default function BattleRoom({ roomId, userId }: BattleRoomProps) {
       active = false;
       if (interval !== undefined) window.clearInterval(interval);
     };
-  }, [joinRoom, loadRoom]);
+  }, [enabled, joinRoom, loadRoom]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -149,18 +144,13 @@ export default function BattleRoom({ roomId, userId }: BattleRoomProps) {
     chatSendGuard.current = true;
     setChatSending(true);
     try {
-      const token = await getNeonAccessToken();
-      if (!token) {
-        setChatError(Object.assign(new Error('Session expired'), { status: 401 }));
-        return;
-      }
       setChatInput('');
       const response = await fetch(`/api/battle/room?id=${encodeURIComponent(roomId)}`, {
         method: 'PATCH',
         headers: {
-          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
+        credentials: 'same-origin',
         body: JSON.stringify({ action: 'chat', text }),
       });
       if (!response.ok) {

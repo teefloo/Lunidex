@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { subscribeToPublicCacheEvents } from '@/lib/neon/public-cache-events';
+import { subscribeToPublicCacheEvents } from '@/lib/cache/public-cache-events';
 import {
   deduplicatePriceHistoryCapture,
   getPublicPriceHistoryCached,

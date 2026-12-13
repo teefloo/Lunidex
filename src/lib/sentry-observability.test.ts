@@ -27,10 +27,6 @@ vi.mock('@sentry/nextjs', () => ({
   }),
 }));
 
-vi.mock('@/lib/neon/client', () => ({
-  getNeonAccessToken: vi.fn().mockResolvedValue(null),
-}));
-
 vi.mock('idb-keyval', () => ({
   get: vi.fn(),
   set: vi.fn(),

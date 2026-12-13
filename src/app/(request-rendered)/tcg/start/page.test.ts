@@ -26,7 +26,7 @@ vi.mock('@/lib/server-i18n', () => ({
   getServerT: async () => mocks.translate,
   getServerTForLanguage: (language: SupportedLanguage) => (key: string) => mocks.translateForLanguage(language, key),
 }));
-vi.mock('@/lib/neon/auth', () => ({ getServerAuthUser: async () => mocks.user }));
+vi.mock('@/lib/auth/server', () => ({ getServerAuthUser: async () => mocks.user }));
 vi.mock('./TCGStartPage', async () => {
   const { createElement } = await import('react');
   return {

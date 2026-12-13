@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NeonSql } from '@/lib/neon/server';
+import type { PostgresSql } from '@/lib/database/postgres';
 
 const mocks = vi.hoisted(() => ({ download: vi.fn() }));
 vi.mock('./tcg-sealed-cardmarket', async (importOriginal) => {
@@ -7,7 +7,7 @@ vi.mock('./tcg-sealed-cardmarket', async (importOriginal) => {
   return { ...original, downloadAndParseSealedCardmarketData: mocks.download };
 });
 
-import { subscribeToPublicCacheInvalidations } from '@/lib/neon/public-cache-events';
+import { subscribeToPublicCacheInvalidations } from '@/lib/cache/public-cache-events';
 import {
   getPublicSealedProductCached,
   invalidatePublicSealedMarketCaches,
@@ -66,7 +66,7 @@ function createCacheSql() {
       }
       return [];
     },
-  } as unknown as NeonSql;
+  } as unknown as PostgresSql;
   return { sql, statements };
 }
 
@@ -85,12 +85,12 @@ function createSyncSql(lastSync: Record<string, unknown>, priceRevision: number)
     return [];
   }) as unknown as {
     (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]>;
-    transaction: (callback: (tx: NeonSql) => unknown[]) => Promise<unknown[]>;
+    transaction: (callback: (tx: PostgresSql) => unknown[]) => Promise<unknown[]>;
     query: (query: string, params: unknown[]) => Promise<unknown[]>;
     wasCommitted: () => boolean;
   };
   sql.transaction = async (callback) => {
-    const tx = (async () => []) as unknown as NeonSql;
+    const tx = (async () => []) as unknown as PostgresSql;
     const operations = callback(tx);
     const result = await Promise.all(operations.map((operation) => Promise.resolve(operation)));
     committed = true;
@@ -98,7 +98,7 @@ function createSyncSql(lastSync: Record<string, unknown>, priceRevision: number)
   };
   sql.query = async () => [];
   sql.wasCommitted = () => committed;
-  return sql as unknown as NeonSql & { wasCommitted: () => boolean };
+  return sql as unknown as PostgresSql & { wasCommitted: () => boolean };
 }
 
 async function primeBothPublicCaches() {

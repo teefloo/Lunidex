@@ -1,6 +1,6 @@
-import type { NeonSql } from '@/lib/neon/server';
-import { createPublicReadCache } from '@/lib/neon/public-read-cache';
-import { emitPublicCacheEvent, subscribeToPublicCacheInvalidations } from '@/lib/neon/public-cache-events';
+import type { PostgresSql } from '@/lib/database/postgres';
+import { createPublicReadCache } from '@/lib/cache/public-read-cache';
+import { emitPublicCacheEvent, subscribeToPublicCacheInvalidations } from '@/lib/cache/public-cache-events';
 import type { PublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 import { getPublicSealedProduct, searchPublicSealedCatalogue } from '@/lib/tcg-sealed-server';
 
@@ -54,7 +54,7 @@ export function publicSealedProductCacheKey(id: number): string {
 }
 
 export function searchPublicSealedCatalogueCached(
-  sql: NeonSql,
+  sql: PostgresSql,
   queryText: string,
   page: number,
   pageSize = 24,
@@ -64,7 +64,7 @@ export function searchPublicSealedCatalogueCached(
   return catalogueCache.getOrLoad(key, () => searchPublicSealedCatalogue(sql, queryText, page, pageSize, filters));
 }
 
-export function getPublicSealedProductCached(sql: NeonSql, id: number) {
+export function getPublicSealedProductCached(sql: PostgresSql, id: number) {
   const key = publicSealedProductCacheKey(id);
   return productCache.getOrLoad(key, () => getPublicSealedProduct(sql, id));
 }
