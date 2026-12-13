@@ -144,11 +144,12 @@ test('sealed transaction form searches and saves using local fixtures on a short
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await page.goto('/fr/tcg/sealed', { waitUntil: 'networkidle' });
-  await page.waitForResponse((response) => (
+  const userStateRead = page.waitForResponse((response) => (
     new URL(response.url()).pathname === '/api/user-state'
     && response.request().method() === 'GET'
   ));
+  await page.goto('/fr/tcg/sealed', { waitUntil: 'domcontentloaded' });
+  await userStateRead;
   await expect(page.locator('main h1')).toHaveText('Vue d’ensemble');
   await expect(page.getByRole('heading', { name: 'Votre portefeuille scellés est vide.' })).toBeVisible();
 
@@ -221,7 +222,7 @@ test('public sealed market filters preserve their query and product detail offer
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await page.goto('/fr/tcg/sealed/market', { waitUntil: 'networkidle' });
+  await page.goto('/fr/tcg/sealed/market', { waitUntil: 'domcontentloaded' });
   const main = page.locator('main');
   await expect(main.locator('h1')).toHaveText('Marché des produits scellés');
 
@@ -275,11 +276,11 @@ test('public sealed market filters preserve their query and product detail offer
   await page.goForward();
   await page.waitForURL((url) => url.pathname === '/fr/tcg/sealed/market' && url.search === '');
 
-  await page.goto('/fr/tcg/sealed/market?q=Booster&expansion=123', { waitUntil: 'networkidle' });
+  await page.goto('/fr/tcg/sealed/market?q=Booster&expansion=123', { waitUntil: 'domcontentloaded' });
   await expect(filters.locator('details')).toHaveAttribute('open', '');
   await expect(main.getByRole('link', { name: 'Effacer les filtres' }).first()).toBeVisible();
 
-  await page.goto('/fr/tcg/sealed/market/products/611877', { waitUntil: 'networkidle' });
+  await page.goto('/fr/tcg/sealed/market/products/611877', { waitUntil: 'domcontentloaded' });
   await page.waitForURL('**/fr/tcg/sealed/market/611877');
   const productHeading = main.locator('h1');
   await expect(productHeading).toBeVisible();
