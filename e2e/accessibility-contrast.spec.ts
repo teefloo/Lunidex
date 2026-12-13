@@ -95,6 +95,9 @@ async function getContrastFailureContext(locator: Locator): Promise<string> {
         color: string;
         backgroundColor: string;
         opacity: string;
+        transitionProperty: string;
+        transitionDuration: string;
+        transitionDelay: string;
         foregroundToken: string;
         mutedForegroundToken: string;
         primaryToken: string;
@@ -108,6 +111,9 @@ async function getContrastFailureContext(locator: Locator): Promise<string> {
           color: currentStyle.color,
           backgroundColor: currentStyle.backgroundColor,
           opacity: currentStyle.opacity,
+          transitionProperty: currentStyle.transitionProperty,
+          transitionDuration: currentStyle.transitionDuration,
+          transitionDelay: currentStyle.transitionDelay,
           foregroundToken: currentStyle.getPropertyValue('--foreground').trim(),
           mutedForegroundToken: currentStyle.getPropertyValue('--muted-foreground').trim(),
           primaryToken: currentStyle.getPropertyValue('--primary').trim(),
@@ -217,7 +223,16 @@ async function getContrastFailureContext(locator: Locator): Promise<string> {
           attributes,
           color: style.color,
           backgroundColor: style.backgroundColor,
+          transitionProperty: style.transitionProperty,
+          transitionDuration: style.transitionDuration,
+          transitionDelay: style.transitionDelay,
         },
+        activeAnimations: target.getAnimations().map((animation) => ({
+          type: animation.constructor.name,
+          playState: animation.playState,
+          currentTime: animation.currentTime,
+          progress: animation.effect?.getComputedTiming().progress ?? null,
+        })),
         layers,
         pseudoStyles,
         matchedColorRules,
@@ -388,9 +403,11 @@ test('small home and sealed navigation text meets WCAG AA in both themes', async
     await page.evaluate((activeTheme) => {
       document.documentElement.classList.toggle('dark', activeTheme === 'dark');
     }, theme);
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     for (let index = 0; index < navigationCount; index += 1) {
       const item = navigationItems.nth(index);
       const label = (await item.innerText()).trim();
+      await expect(item).toHaveCSS('transition-property', 'none');
       const ratio = await getContrastRatio(item);
       await expectWcagAaContrast(item, `${theme} sealed navigation « ${label} »`, ratio);
     }
@@ -429,7 +446,9 @@ test('global search is a labelled modal and keeps keyboard focus with and withou
 
 test('all TCGRarityBadge tones and fallback meet WCAG AA contrast in both themes', async ({ page }) => {
   await blockExternalRequests(page);
-  await page.goto('/fr/tcg', { waitUntil: 'domcontentloaded' });
+  await page.goto('/fr/tcg', { waitUntil: 'networkidle' });
+  await expect(page.locator('.tcg-app main')).toBeVisible();
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
   const tones: Array<[string, { bg: string; text: string; border: string }]> = [
     ...Object.entries(RARITY_TONES),
@@ -452,8 +471,10 @@ test('all TCGRarityBadge tones and fallback meet WCAG AA contrast in both themes
       host.appendChild(badge);
     }
 
-    (document.querySelector('main') ?? document.body).appendChild(host);
+    // Keep the synthetic DOM outside the app's frequently updated main subtree.
+    document.body.appendChild(host);
   }, tones);
+  await expect(page.locator('#e2e-rarity-contrast-harness')).toHaveCount(1);
 
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate((activeTheme) => {

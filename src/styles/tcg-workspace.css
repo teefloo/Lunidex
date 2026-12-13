@@ -299,6 +299,8 @@
   font-size: 0.76rem;
   font-weight: 700;
   padding-inline: 0.7rem;
+  /* Do not interpolate text and surface colors across light/dark themes. */
+  transition: none;
 }
 
 .tcg-app .sealed-subnav-link[data-active='true'],
