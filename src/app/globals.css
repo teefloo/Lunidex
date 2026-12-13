@@ -1557,6 +1557,19 @@ h1 { letter-spacing: 0; }
     bottom: auto;
   }
 
+  .sealed-subnav-menu[open] {
+    flex: 1 1 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .sealed-subnav-menu-panel {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    margin-top: 0.25rem;
+  }
+
   .tcg-local-navigation-links {
     overscroll-behavior-inline: contain;
     padding-bottom: 0.2rem;
@@ -1658,6 +1671,13 @@ h1 { letter-spacing: 0; }
   .cookie-consent-banner {
     top: calc(var(--app-site-header-height, 4rem) + env(safe-area-inset-top, 0px) + 0.5rem);
     bottom: auto;
+  }
+
+  .cookie-consent-banner .glass-panel {
+    max-height: min(
+      8rem,
+      calc(100dvh - var(--app-bottom-nav-height, 0px) - var(--app-site-header-height, 4rem) - 1rem)
+    );
   }
 }
 

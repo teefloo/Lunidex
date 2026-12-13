@@ -88,14 +88,16 @@ test('sealed market view "Marché des scellés" preserves 320px layout and brows
   const bounds = await marketLink.boundingBox();
   expect(bounds?.height, 'Marché des scellés should be a touch-sized target').toBeGreaterThanOrEqual(44);
   await marketLink.tap();
-  await page.waitForURL(`**${SEALED_HOME}/market`);
+  await page.waitForURL((url) => url.pathname === `${SEALED_HOME}/market`);
+  await expect.poll(() => new URL(page.url()).searchParams.get('tcgLang')).toBe('en');
   await expect(page.locator('main h1')).toHaveText('Marché des produits scellés');
   await assertNoHorizontalOverflow(page, `${SEALED_HOME}/market`);
 
   await page.goBack();
   await page.waitForURL('**/fr/tcg');
   await page.goForward();
-  await page.waitForURL(`**${SEALED_HOME}/market`);
+  await page.waitForURL((url) => url.pathname === `${SEALED_HOME}/market`);
+  await expect.poll(() => new URL(page.url()).searchParams.get('tcgLang')).toBe('en');
   await expect(page.locator('main h1')).toHaveText('Marché des produits scellés');
 
   expect(await context.pages()).toHaveLength(1);

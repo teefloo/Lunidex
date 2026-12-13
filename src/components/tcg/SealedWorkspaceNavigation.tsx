@@ -77,6 +77,11 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
     if (toolsMenuRef.current) toolsMenuRef.current.open = false;
   }, [pathname]);
 
+  const closeMenus = () => {
+    if (reportMenuRef.current) reportMenuRef.current.open = false;
+    if (toolsMenuRef.current) toolsMenuRef.current.open = false;
+  };
+
   const renderLinks = (items: (typeof SEALED_SUBVIEWS)[number][]) => items.map((item) => (
     <Link
       key={item.key}
@@ -84,6 +89,7 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
       data-active={activeView === item.key ? 'true' : undefined}
       aria-current={getNavigationAriaCurrent(activeView === item.key, pathname, item.path)}
       className="sealed-subnav-link"
+      onClick={closeMenus}
     >
       {t(`tcg.sealed.${item.labelKey}`)}
     </Link>
@@ -109,7 +115,7 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
       {!isPublicMarketContext ? <nav className="sealed-subnav" aria-label={sealedLabel}>
         <div className="sealed-subnav-primary">{renderLinks(primaryViews)}</div>
         {activeReportItem ? (
-          <Link href={localizedHref(activeReportItem.path)} data-active="true" className="sealed-subnav-link">
+          <Link href={localizedHref(activeReportItem.path)} data-active="true" className="sealed-subnav-link" onClick={closeMenus}>
             {t(`tcg.sealed.${activeReportItem.labelKey}`)}
           </Link>
         ) : null}
@@ -120,7 +126,7 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
           <div className="sealed-subnav-menu-panel">{renderLinks(reportViews.filter((item) => item.key !== activeReportItem?.key))}</div>
         </details>
         {activeToolItem ? (
-          <Link href={localizedHref(activeToolItem.path)} data-active="true" className="sealed-subnav-link">
+          <Link href={localizedHref(activeToolItem.path)} data-active="true" className="sealed-subnav-link" onClick={closeMenus}>
             {t(`tcg.sealed.${activeToolItem.labelKey}`)}
           </Link>
         ) : null}
