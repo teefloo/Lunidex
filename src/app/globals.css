@@ -40,6 +40,8 @@
 }
 
 :root {
+  --app-site-header-height: 4.5rem;
+
   /* ── Lunidex white mode — derived from the validated Pokédex system ── */
   --background: #f7f5ef;
   --foreground: #252831;
@@ -1550,6 +1552,11 @@ h1 { letter-spacing: 0; }
 }
 
 @media (max-width: 40rem) {
+  .cookie-consent-banner {
+    top: calc(var(--app-site-header-height, 4rem) + env(safe-area-inset-top, 0px) + 0.5rem);
+    bottom: auto;
+  }
+
   .tcg-local-navigation-links {
     overscroll-behavior-inline: contain;
     padding-bottom: 0.2rem;
@@ -8281,6 +8288,7 @@ body:has(.header-mobile-sheet) .site-header-bar > .site-header-brand {
 }
 
 @media (max-width: 1279px) {
+  :root,
   .app-page {
     --app-site-header-height: 4.25rem;
   }
@@ -8305,6 +8313,7 @@ body:has(.header-mobile-sheet) .site-header-bar > .site-header-brand {
 }
 
 @media (max-width: 380px) {
+  :root,
   .app-page {
     --app-site-header-height: 4rem;
   }
