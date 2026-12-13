@@ -13,8 +13,34 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
   const viewport = await page.evaluate(() => ({
     width: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,
+    overflowingElements: Array.from(document.body.querySelectorAll<HTMLElement>('*'))
+      .map((element) => {
+        const bounds = element.getBoundingClientRect();
+        return {
+          tag: element.tagName.toLowerCase(),
+          className: element.getAttribute('class') ?? '',
+          width: Math.round(bounds.width),
+          right: Math.round(bounds.right),
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        };
+      })
+      .filter((element) => element.width > 0 && element.right > document.documentElement.clientWidth + 1)
+      .sort((left, right) => right.right - left.right)
+      .slice(0, 12),
   }));
-  expect(viewport.scrollWidth, `${contextLabel} should not cause horizontal page overflow`).toBeLessThanOrEqual(viewport.width);
+  expect(
+    viewport.scrollWidth,
+    `${contextLabel} should not cause horizontal page overflow; viewport=${viewport.width}px, overflowingElements=${JSON.stringify(viewport.overflowingElements)}`,
+  ).toBeLessThanOrEqual(viewport.width);
+}
+
+async function gotoWithRejectedConsent(page: Page, path: string) {
+  await page.goto(path, { waitUntil: 'networkidle' });
+  const consentBanner = page.getByRole('region', { name: 'Cookie consent' });
+  await expect(consentBanner).toBeVisible();
+  await consentBanner.getByRole('button', { name: 'Tout refuser', exact: true }).click();
+  await expect(consentBanner).toBeHidden();
 }
 
 const SEALED_PORTFOLIO_VIEWS: ReadonlyArray<{
@@ -39,7 +65,7 @@ for (const view of SEALED_PORTFOLIO_VIEWS) {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
-    await page.goto(SEALED_HOME, { waitUntil: 'networkidle' });
+    await gotoWithRejectedConsent(page, SEALED_HOME);
     await expect(page.locator('main h1')).toHaveText('Vue d’ensemble');
 
     const navigation = page.getByRole('navigation', { name: 'Portefeuille scellés' });
@@ -56,6 +82,7 @@ for (const view of SEALED_PORTFOLIO_VIEWS) {
     await link.tap();
     await page.waitForURL(`**${view.path}`);
     await expect(page.locator('main h1')).toHaveText(view.heading);
+    await expect(navigation.locator('details[open]'), `${view.path} should close the subnavigation menu after navigation`).toHaveCount(0);
     await assertNoHorizontalOverflow(page, view.path);
 
     await page.goBack();
@@ -82,7 +109,7 @@ test('sealed market view "Marché des scellés" preserves 320px layout and brows
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await page.goto('/fr/tcg', { waitUntil: 'networkidle' });
+  await gotoWithRejectedConsent(page, '/fr/tcg');
   const localNav = page.locator('nav.tcg-local-navigation');
   const marketLink = localNav.getByRole('link', { name: 'Marché des scellés', exact: true });
   const bounds = await marketLink.boundingBox();
@@ -111,7 +138,7 @@ test('sealed subview returns to "Vue d’ensemble" at 320px and preserves histor
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
-  await page.goto(`${SEALED_HOME}/journal`, { waitUntil: 'networkidle' });
+  await gotoWithRejectedConsent(page, `${SEALED_HOME}/journal`);
   await expect(page.locator('main h1')).toHaveText('Journal');
 
   const dashboardLink = page.getByRole('navigation', { name: 'Portefeuille scellés' })
@@ -140,7 +167,7 @@ test('collection and catalogue links preserve the locale and TCG language', asyn
   });
   const page = await context.newPage();
 
-  await page.goto('/fr/tcg/collection?tcgLang=ja', { waitUntil: 'networkidle' });
+  await gotoWithRejectedConsent(page, '/fr/tcg/collection?tcgLang=ja');
   const collectionNav = page.locator('nav.tcg-local-navigation');
   const portfolioLink = collectionNav.getByRole('link', { name: 'Portefeuille scellés', exact: true });
   expect((await portfolioLink.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -184,7 +211,7 @@ for (const viewport of [
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
-    await page.goto('/fr/tcg', { waitUntil: 'networkidle' });
+    await gotoWithRejectedConsent(page, '/fr/tcg');
     await page.getByRole('button', { name: 'Plus', exact: true }).tap();
     const menu = page.getByRole('dialog', { name: 'Navigation principale' });
     await expect(menu).toBeVisible();
@@ -221,7 +248,7 @@ for (const width of [768, 1024, 1440]) {
       locale: 'fr-FR',
     });
     const page = await context.newPage();
-    await page.goto('/fr/pokedex', { waitUntil: 'networkidle' });
+    await gotoWithRejectedConsent(page, '/fr/pokedex');
 
     if (mobile) {
       const trigger = page.getByRole('button', { name: 'Plus', exact: true });

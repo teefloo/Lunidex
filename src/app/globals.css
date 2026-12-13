@@ -1557,6 +1557,21 @@ h1 { letter-spacing: 0; }
     bottom: auto;
   }
 
+  .sealed-subnav,
+  .sealed-subnav-primary,
+  .sealed-subnav-menu {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .sealed-subnav-link,
+  .sealed-subnav-menu-trigger {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .sealed-subnav-menu[open] {
     flex: 1 1 100%;
     min-width: 0;
@@ -1567,6 +1582,7 @@ h1 { letter-spacing: 0; }
     position: static;
     width: 100%;
     min-width: 0;
+    max-width: 100%;
     margin-top: 0.25rem;
   }
 
