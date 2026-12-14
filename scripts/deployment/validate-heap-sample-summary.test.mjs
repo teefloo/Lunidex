@@ -252,7 +252,7 @@ test('keeps audit memory-series retrieval supplementary while deploy sampling re
       path: '../../.github/workflows/deploy-ovh-production.yml',
       summaryName: 'Retrieve optional sanitized heap allocation summary',
       seriesName: 'Retrieve the exact-run sanitized heap memory series',
-      condition: "if: success() && env.DEPLOYMENT_MODE == 'deploy' && env.HEAP_SAMPLING_DIAGNOSTIC == 'true'",
+      condition: "if: success() && env.DEPLOYMENT_MODE == 'deploy' && env.COOLIFY_DEPLOY_ENABLED != 'true' && env.HEAP_SAMPLING_DIAGNOSTIC == 'true'",
       preserveWindowWait: true,
     },
   ];
