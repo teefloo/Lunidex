@@ -212,7 +212,7 @@ test('sealed transaction form searches and saves using local fixtures on a short
     .getByRole('link', { name: 'Journal', exact: true });
   await journal.tap();
   await page.waitForURL('**/fr/tcg/sealed/journal');
-  await expect(page.getByText('#600001', { exact: true })).toBeVisible();
+  await expect(page.getByText('Booster de test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Modifier', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Modifier', exact: true }).tap();
