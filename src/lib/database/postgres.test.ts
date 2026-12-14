@@ -142,9 +142,8 @@ describe('createPostgresSql', () => {
 });
 
 describe('database server configuration', () => {
-  it('returns no client when neither connection URL is configured', async () => {
+  it('returns no client when connection URL is not configured', async () => {
     vi.stubEnv('DATABASE_URL', '');
-    vi.stubEnv('NEON_DATABASE_URL', '');
     vi.resetModules();
 
     const server = await import('./postgres');
@@ -155,7 +154,6 @@ describe('database server configuration', () => {
 
   it('reuses one PostgreSQL client for the process', async () => {
     vi.stubEnv('DATABASE_URL', 'postgres://tester:secret@127.0.0.1:5432/lunidex');
-    vi.stubEnv('NEON_DATABASE_URL', '');
     vi.resetModules();
 
     const server = await import('./postgres');
