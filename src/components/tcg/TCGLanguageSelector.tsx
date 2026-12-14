@@ -12,6 +12,7 @@ import {
   TCG_CARD_LANGUAGES,
   type TCGCardLanguage,
 } from '@/lib/tcg-language';
+import { cn } from '@/lib/utils';
 import { usePrimeDexStore } from '@/store/primedex';
 
 interface TCGLanguageSelectorProps {
@@ -63,7 +64,9 @@ export function TCGLanguageSelector({
   // The web preference lives in async IndexedDB storage.  Do not expose an
   // English-looking control while that preference is still loading: a click
   // during this window would overwrite a persisted French/Japanese choice.
-  if (!mounted || (!value && !hasHydrated)) return null;
+  if (!mounted || (!value && !hasHydrated)) {
+    return <div className={cn('min-h-11 min-w-[8.5rem]', className)} aria-hidden="true" />;
+  }
 
   const handleChange = (next: string) => {
     if (!isTCGCardLanguage(next)) return;

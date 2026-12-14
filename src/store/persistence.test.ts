@@ -138,4 +138,34 @@ describe('createResilientStorage', () => {
     await storage.setItem('session', persistedState);
     expect(onPersistenceError).toHaveBeenCalledTimes(2);
   });
+
+  it('coalesces rapid setItem calls for the same key into a single deferred write', async () => {
+    const localStorage = createMemoryStorage();
+    const idbSet = vi.fn(async () => undefined);
+    const localSetItem = vi.spyOn(localStorage, 'setItem');
+    const storage = createResilientStorage({
+      getLocalStorage: () => localStorage,
+      idbAvailable: () => true,
+      idb: {
+        get: async () => undefined,
+        set: idbSet,
+        del: async () => undefined,
+      },
+    });
+
+    const first = JSON.stringify({ state: { tcgBrowseLanguage: 'en' }, version: 3 });
+    const second = JSON.stringify({ state: { tcgBrowseLanguage: 'fr' }, version: 3 });
+    const p1 = storage.setItem('session', first);
+    const p2 = storage.setItem('session', second);
+
+    // Neither storage backend should be written synchronously on the same tick.
+    expect(localSetItem).not.toHaveBeenCalled();
+    expect(idbSet).not.toHaveBeenCalled();
+
+    await Promise.all([p1, p2]);
+    expect(localSetItem).toHaveBeenCalledTimes(1);
+    expect(localSetItem).toHaveBeenCalledWith('session', second);
+    expect(idbSet).toHaveBeenCalledTimes(1);
+    expect(idbSet).toHaveBeenCalledWith('session', second);
+  });
 });
