@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getIP } from 'better-auth/api';
 import type { PostgresSql, PostgresSqlQuery } from '@/lib/database/postgres';
-import { ensureAppUser } from './server';
+import { ensureAppUser, getBetterAuthIpAddressConfig } from './server';
 
 const userId = '00000000-0000-4000-8000-000000000001';
 
@@ -130,5 +131,77 @@ describe('ensureAppUser', () => {
 
     expect(getTransactionCount()).toBe(0);
     expect(statements).toHaveLength(0);
+  });
+});
+
+describe('getBetterAuthIpAddressConfig & Better Auth IP resolution', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('configures x-forwarded-for exclusively, ipv6Subnet 64, and merges valid BETTER_AUTH_TRUSTED_PROXIES', () => {
+    vi.stubEnv('BETTER_AUTH_TRUSTED_PROXIES', '100.64.0.0/10, invalid-cidr, 198.51.100.42, 10.0.0.0/8, 2001:db8::/32');
+    const config = getBetterAuthIpAddressConfig();
+
+    expect(config.ipAddressHeaders).toEqual(['x-forwarded-for']);
+    expect(config.ipv6Subnet).toBe(64);
+    expect(config.trustedProxies).toEqual([
+      '127.0.0.1/32',
+      '::1/128',
+      '10.0.0.0/8',
+      '172.16.0.0/12',
+      '192.168.0.0/16',
+      '100.64.0.0/10',
+      '198.51.100.42',
+      '2001:db8::/32',
+    ]);
+  });
+
+  it('resolves distinct client IPs and strips trusted Docker proxy hops from the right', () => {
+    const options = { advanced: { ipAddress: getBetterAuthIpAddressConfig() } };
+
+    const clientA = getIP(new Request('https://lunidex.app/api/auth/sign-in/email', {
+      headers: { 'x-forwarded-for': '203.0.113.10' },
+    }), options);
+    const clientB = getIP(new Request('https://lunidex.app/api/auth/sign-in/email', {
+      headers: { 'x-forwarded-for': '203.0.113.20' },
+    }), options);
+
+    expect(clientA).toBe('203.0.113.10');
+    expect(clientB).toBe('203.0.113.20');
+    expect(clientA).not.toBe(clientB);
+
+    const behindDockerProxy = getIP(new Request('https://lunidex.app/api/auth/sign-in/email', {
+      headers: { 'x-forwarded-for': '203.0.113.10, 172.18.0.5' },
+    }), options);
+    expect(behindDockerProxy).toBe('203.0.113.10');
+  });
+
+  it('prevents left-side X-Forwarded-For spoofing', () => {
+    const options = { advanced: { ipAddress: getBetterAuthIpAddressConfig() } };
+
+    const spoofed = getIP(new Request('https://lunidex.app/api/auth/sign-in/email', {
+      headers: { 'x-forwarded-for': '8.8.8.8, 198.51.100.2' },
+    }), options);
+
+    expect(spoofed).toBe('198.51.100.2');
+    expect(spoofed).not.toBe('8.8.8.8');
+  });
+
+  it('ignores x-real-ip and cf-connecting-ip when x-forwarded-for is absent', () => {
+    const options = { advanced: { ipAddress: getBetterAuthIpAddressConfig() } };
+
+    const resolved = getIP(new Request('https://lunidex.app/api/auth/sign-in/email', {
+      headers: {
+        'x-real-ip': '203.0.113.10',
+        'cf-connecting-ip': '203.0.113.20',
+      },
+    }), options);
+
+    // Better Auth's getIP falls back to '127.0.0.1' when NODE_ENV=test and returns
+    // null in production; in both cases x-real-ip and cf-connecting-ip are ignored.
+    expect(resolved).not.toBe('203.0.113.10');
+    expect(resolved).not.toBe('203.0.113.20');
+    expect(resolved).toBe(process.env.NODE_ENV === 'production' ? null : '127.0.0.1');
   });
 });
