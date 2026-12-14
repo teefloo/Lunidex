@@ -87,7 +87,7 @@ describe('sitemap fragments', () => {
     expect(await response.text()).toBe(staleXml);
   });
 
-  it('returns 404 and removes an old fragment when Neon confirms an empty catalog', async () => {
+  it('returns 404 and removes an old fragment when PostgreSQL confirms an empty catalog', async () => {
     const staleXml = renderUrlset([pageEntry]);
     await createSitemapSnapshotStore(snapshotDirectory).write(
       'sealed-products',

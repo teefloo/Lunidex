@@ -1,15 +1,9 @@
 'use client';
 
-import { getNeonAccessToken } from '@/lib/neon/client';
 import type {
   LeaderboardPeriod,
   LeaderboardResponse,
 } from '@/lib/leaderboard';
-
-/** Returns the current Neon JWT, or null when signed out / unconfigured. */
-async function getAccessToken(): Promise<string | null> {
-  return getNeonAccessToken();
-}
 
 interface QuizAttemptStartResponse {
   attemptId?: unknown;
@@ -47,19 +41,16 @@ export interface DailyQuizAnswerResult {
 
 /**
  * Starts a server-tracked daily attempt for the signed-in user. No-ops
- * (returns null) when Neon Auth is unconfigured or the user is not authenticated.
+ * (returns null) when Better Auth is unconfigured or the user is not authenticated.
  */
 export async function startDailyQuizAttempt(): Promise<DailyQuizAttempt | null> {
-  const token = await getAccessToken();
-  if (!token) return null;
-
   try {
     const res = await fetch('/api/quiz/attempt', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       },
+      credentials: 'same-origin',
       body: JSON.stringify({ action: 'start', mode: 'marathon', challenge: 'classic' }),
     });
     if (!res.ok) return null;
@@ -76,16 +67,13 @@ export async function answerDailyQuizQuestion(input: {
   questionIndex: number;
   answerId: number;
 }): Promise<DailyQuizAnswerResult | null> {
-  const token = await getAccessToken();
-  if (!token) return null;
-
   try {
     const res = await fetch('/api/quiz/attempt', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       },
+      credentials: 'same-origin',
       body: JSON.stringify({ action: 'answer', ...input }),
     });
     if (!res.ok) return null;
@@ -113,16 +101,13 @@ export async function answerDailyQuizQuestion(input: {
 
 /** Finalizes a server-tracked attempt; the server derives the score. */
 export async function submitDailyAttempt(attemptId: string): Promise<boolean> {
-  const token = await getAccessToken();
-  if (!token) return false;
-
   try {
     const res = await fetch('/api/quiz/leaderboard', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       },
+      credentials: 'same-origin',
       body: JSON.stringify({ attemptId }),
     });
     return res.ok;
@@ -133,16 +118,14 @@ export async function submitDailyAttempt(attemptId: string): Promise<boolean> {
 
 /**
  * Fetches a leaderboard page. Forwards the access token when available so the
- * response includes the caller's own rank. Returns null on any failure.
+ * same-origin session cookie when available. Returns null on any failure.
  */
 export async function fetchLeaderboard(
   period: LeaderboardPeriod,
 ): Promise<LeaderboardResponse | null> {
-  const token = await getAccessToken();
-
   try {
     const res = await fetch(`/api/quiz/leaderboard?period=${period}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      credentials: 'same-origin',
       cache: 'no-store',
     });
     if (!res.ok) return null;

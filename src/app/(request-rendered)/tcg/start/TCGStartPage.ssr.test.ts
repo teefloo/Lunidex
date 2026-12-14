@@ -57,7 +57,7 @@ vi.mock('@/lib/product-measurement', () => ({
   trackProductEvent: vi.fn(),
   trackTcgStartOpened: vi.fn(),
 }));
-vi.mock('@/lib/neon/AuthProvider', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/hooks/useSyncAccessStatus', () => ({ useSyncAccessStatus: () => 'unauthenticated' }));
 vi.mock('@/lib/tcg-images', () => ({ getTCGSetImageCandidates: () => [] }));
 vi.mock('@/lib/tcg-language', () => ({

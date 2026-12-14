@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SealedPriceSnapshot, SealedProduct, SealedTransaction } from '@primedex/core';
-import type { NeonSql } from '@/lib/neon/server';
+import type { PostgresSql } from '@/lib/database/postgres';
 import {
   getSealedOverview,
   getSealedPortfolioDaily,
@@ -73,7 +73,7 @@ const detailPrice = (cardmarketProductId: number): SealedPriceSnapshot => ({
 type TestSql = {
   (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]>;
   query: (query: string, params: unknown[]) => Promise<unknown[]>;
-  transaction: (callback: (tx: NeonSql) => unknown[]) => Promise<unknown[][]>;
+  transaction: (callback: (tx: PostgresSql) => unknown[]) => Promise<unknown[][]>;
 };
 
 function createOverviewSql(dailyRows: unknown[] = []) {
@@ -86,11 +86,11 @@ function createOverviewSql(dailyRows: unknown[] = []) {
   }) as unknown as TestSql;
   sql.query = async () => [];
   sql.transaction = async (callback) => {
-    const tx = (async () => []) as unknown as NeonSql;
+    const tx = (async () => []) as unknown as PostgresSql;
     callback(tx);
     return [[], [{ revision: 0 }]];
   };
-  return { sql: sql as unknown as NeonSql, statements };
+  return { sql: sql as unknown as PostgresSql, statements };
 }
 
 const validDailyPoint = {
@@ -180,7 +180,7 @@ describe('public sealed catalogue search', () => {
     const sql = { query: async (query: string) => {
       statements.push(query);
       return [];
-    } } as unknown as NeonSql;
+    } } as unknown as PostgresSql;
 
     await searchPublicSealedCatalogue(sql, '', 0, 24, {});
 
@@ -195,7 +195,7 @@ describe('public sealed catalogue search', () => {
         statements.push({ query, params });
         return [];
       },
-    } as unknown as NeonSql;
+    } as unknown as PostgresSql;
 
     await searchPublicSealedCatalogue(sql, '𐐀'.repeat(150), 0);
 
@@ -207,7 +207,7 @@ describe('public sealed catalogue search', () => {
     const sql = { query: async (query: string, params: unknown[]) => {
       statements.push({ query, params });
       return statements.length === 2 ? [{ count: 3, priced_count: 2, median_cents: 1250 }] : [];
-    } } as unknown as NeonSql;
+    } } as unknown as PostgresSql;
 
     const result = await searchPublicSealedCatalogue(sql, 'box', 1, 24, { category: 53, expansion: 6569 });
     expect(statements[0]?.params).toEqual([[53], 'box', 6569, 24, 24]);
@@ -229,7 +229,7 @@ describe('public sealed catalogue search', () => {
     const sql = { query: async (query: string, params: unknown[]) => {
       statements.push({ query, params });
       return [];
-    } } as unknown as NeonSql;
+    } } as unknown as PostgresSql;
 
     await searchPublicSealedCatalogue(sql, '', 2, 24, {
       sort: 'price-desc', minPriceCents: 1000, maxPriceCents: 9000, pricedOnly: true,
@@ -252,7 +252,7 @@ describe('public sealed catalogue search', () => {
     const sql = { query: async (query: string, params: unknown[]) => {
       statements.push({ query, params });
       return [];
-    } } as unknown as NeonSql;
+    } } as unknown as PostgresSql;
 
     await searchPublicSealedCatalogue(sql, '', 3, 24, { sort });
 
@@ -274,7 +274,7 @@ describe('public sealed catalogue search', () => {
     const sql = { query: async (query: string, params: unknown[]) => {
       statements.push({ query, params });
       return [];
-    } } as unknown as NeonSql;
+    } } as unknown as PostgresSql;
 
     await searchPublicSealedCatalogue(sql, 'Écarlate et Violet – 151', 0);
 
@@ -287,7 +287,7 @@ describe('public sealed catalogue search', () => {
     const sql = { query: async (query: string, params: unknown[]) => {
       statements.push({ query, params });
       return query.includes('group by expansion_id') ? [{ expansion_id: 6569, product_count: 4 }] : [];
-    } } as unknown as NeonSql;
+    } } as unknown as PostgresSql;
 
     const result = await searchPublicSealedCatalogue(sql, '', 0);
 
@@ -306,7 +306,7 @@ describe('public sealed catalogue search', () => {
         expansion_id: 6569, cardmarket_url: '', image_available: false,
         source_at: '2026-09-01', updated_at: '2026-09-01', active: true, alias: null,
       }] : [];
-    } } as unknown as NeonSql;
+    } } as unknown as PostgresSql;
 
     const result = await getPublicSealedProduct(sql, 12);
     expect(result.product.name).toBe('Test box');
@@ -488,7 +488,7 @@ describe('sealed API idempotency', () => {
         return [{ request_hash: 'a'.repeat(64), response: { transaction, revision: 8, allocations: [] } }];
       }
       throw new Error(`Unexpected SQL: ${statement}`);
-    }) as unknown as NeonSql;
+    }) as unknown as PostgresSql;
 
     const result = await mutateSealedTransaction(sql, '00000000-0000-4000-8000-000000000001', {}, {
       mode: 'create',
@@ -508,7 +508,7 @@ describe('sealed API idempotency', () => {
         { cardmarketProductId: 895551, language: 'fr', quantity: 1 },
         { cardmarketProductId: 895560, language: 'fr', quantity: 2 },
       ] }), revision: 8, allocations: [] },
-    }]) as unknown as NeonSql;
+    }]) as unknown as PostgresSql;
     await expect(mutateSealedTransaction(sql, '00000000-0000-4000-8000-000000000001', {
       kind: 'exchange', cardmarketProductId: 818574, language: 'fr', date: '2026-12-04', quantity: 1,
       exchangeGives: [
@@ -539,8 +539,8 @@ describe('sealed API ownership scoping', () => {
     const accountId = '00000000-0000-4000-8000-000000000001';
     const transactionId = '00000000-0000-4000-8000-000000000002';
 
-    await expect(getSealedTransaction(sql as unknown as NeonSql, accountId, transactionId)).resolves.toBeNull();
-    await getSealedTransactionPage(sql as unknown as NeonSql, accountId, { limit: 25, productId: 123, language: 'en', kind: 'buy' });
+    await expect(getSealedTransaction(sql as unknown as PostgresSql, accountId, transactionId)).resolves.toBeNull();
+    await getSealedTransactionPage(sql as unknown as PostgresSql, accountId, { limit: 25, productId: 123, language: 'en', kind: 'buy' });
 
     expect(taggedCalls).toHaveLength(0);
     expect(queryCalls[0].query).toContain('where t.user_id = $1::uuid');
@@ -587,7 +587,7 @@ describe('sealed exchange journal reads', () => {
     const sql = (async () => []) as unknown as TestSql;
     sql.query = async (query) => query.includes('from public.tcg_sealed_transactions t') ? [row] : [];
 
-    const loaded = await getSealedTransaction(sql as unknown as NeonSql, mutationUserId, exchange.id);
+    const loaded = await getSealedTransaction(sql as unknown as PostgresSql, mutationUserId, exchange.id);
 
     expect(loaded?.exchangeGives).toMatchObject([
       { cardmarketProductId: 895551, language: 'fr', quantity: 1, costCents: 5_999, allocations: [{ lotId: firstLotId, costCents: 5_999 }] },
@@ -618,7 +618,7 @@ describe('sealed exchange journal reads', () => {
     const sql = (async () => []) as unknown as TestSql;
     sql.query = async (query) => query.includes('from public.tcg_sealed_transactions t') ? [row] : [];
 
-    const loaded = await getSealedTransaction(sql as unknown as NeonSql, mutationUserId, legacyExchange.id);
+    const loaded = await getSealedTransaction(sql as unknown as PostgresSql, mutationUserId, legacyExchange.id);
 
     expect(loaded?.selections).toEqual([]);
     expect(loaded?.exchangeGives).toMatchObject([{
@@ -717,9 +717,9 @@ function makeMutationSql(options: {
   };
   const tx = ((strings: TemplateStringsArray, ...values: unknown[]) => ({
     statement: strings.join('?'), values,
-  })) as unknown as NeonSql;
+  })) as unknown as PostgresSql;
   const sqlWithTransaction = sql as unknown as {
-    transaction: (callback: (transaction: NeonSql) => unknown[]) => Promise<unknown[][]>;
+    transaction: (callback: (transaction: PostgresSql) => unknown[]) => Promise<unknown[][]>;
   };
   sqlWithTransaction.transaction = async (callback) => {
     const queries = callback(tx) as Array<{ statement: string; values: unknown[] }>;
@@ -734,7 +734,7 @@ function makeMutationSql(options: {
     }
     return results;
   };
-  return { sql: sql as unknown as NeonSql, statements, mutationStatements };
+  return { sql: sql as unknown as PostgresSql, statements, mutationStatements };
 }
 
 const mutationUserId = '00000000-0000-4000-8000-000000000001';

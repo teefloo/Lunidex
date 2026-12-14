@@ -51,7 +51,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/lib/neon/AuthProvider', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/store/primedex', () => ({
   usePrimeDexStore: Object.assign(

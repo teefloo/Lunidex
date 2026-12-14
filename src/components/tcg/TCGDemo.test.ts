@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
   fetchAppApi: vi.fn(),
 }));
 
-vi.mock('@/lib/neon/AuthProvider', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/lib/app-api', () => ({ fetchAppApi: mocks.fetchAppApi }));
 vi.mock('@/hooks/useMounted', () => ({ useMounted: () => true }));
 vi.mock('@/hooks/useLocaleHref', () => ({ useClientLanguage: () => 'en', useLocaleHref: () => (path: string) => `/en${path}` }));

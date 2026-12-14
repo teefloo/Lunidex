@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { usePrimeDexStore } from '@/store/primedex';
 import { hasSyncAccess, requestSyncAccess, type SyncAccessStatus } from '@/store/sync-access';
 import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 import { localeHref } from '@/lib/seo';
 import {

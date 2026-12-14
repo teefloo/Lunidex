@@ -7,26 +7,51 @@ begin;
 alter table public.tcg_sealed_transactions
   add column if not exists exchange_gives jsonb;
 
-alter table public.tcg_sealed_transactions
-  add constraint tcg_sealed_transactions_exchange_gives_shape_check
-  check (
-    exchange_gives is null
-    or (
-      kind = 'exchange'
-      and case
-        when jsonb_typeof(exchange_gives) = 'array'
-          then jsonb_array_length(exchange_gives) between 1 and 100
-        else false
-      end
-    )
-  );
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'tcg_sealed_transactions_exchange_gives_shape_check'
+      and conrelid = 'public.tcg_sealed_transactions'::regclass
+  ) then
+    alter table public.tcg_sealed_transactions
+      add constraint tcg_sealed_transactions_exchange_gives_shape_check
+      check (
+        exchange_gives is null
+        or (
+          kind = 'exchange'
+          and case
+            when jsonb_typeof(exchange_gives) = 'array'
+              then jsonb_array_length(exchange_gives) between 1 and 100
+            else false
+          end
+        )
+      );
+  end if;
+end
+$$;
 
 create index if not exists tcg_sealed_transactions_user_exchange_gives_idx
   on public.tcg_sealed_transactions using gin (exchange_gives jsonb_path_ops);
 
 alter table public.tcg_sealed_allocations
-  add column if not exists exchange_give_index smallint
-    check (exchange_give_index is null or exchange_give_index >= 0);
+  add column if not exists exchange_give_index smallint;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'tcg_sealed_allocations_exchange_give_index_check'
+      and conrelid = 'public.tcg_sealed_allocations'::regclass
+  ) then
+    alter table public.tcg_sealed_allocations
+      add constraint tcg_sealed_allocations_exchange_give_index_check
+      check (exchange_give_index is null or exchange_give_index >= 0);
+  end if;
+end
+$$;
 
 update public.tcg_sealed_allocations a
 set exchange_give_index = 0

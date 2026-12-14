@@ -6,10 +6,10 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { Pool } from 'pg';
 
 const root = process.cwd();
 const standaloneServerPath = resolve('.next/standalone/server.js');
-const fakeNeonUrl = 'postgresql://test:test@ep-lunidex-sitemap-smoke.us-east-2.aws.neon.tech/db?sslmode=require';
 const staleHours = 7 * 60 * 60 * 1000;
 const staleDays = 31 * 24 * 60 * 60 * 1000;
 const cardIds = Array.from({ length: 12_001 }, (_, index) => `smoke-${index}-${'x'.repeat(90)}`);
@@ -17,9 +17,8 @@ const cardIds = Array.from({ length: 12_001 }, (_, index) => `smoke-${index}-${'
 let temporaryRoot;
 let serverProcess;
 let serverOutput = '';
-let neonMode = 'empty';
 let tcgMode = 'ok';
-const requestCounts = { neon: 0, tcg: 0 };
+const requestCounts = { tcg: 0 };
 
 function sitemapXml(id, loc) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${loc}</loc></url></urlset>`;
@@ -47,20 +46,6 @@ async function rewriteSnapshotDate(directory, id, generatedAt) {
 async function startUpstreamStub() {
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-    if (url.pathname === '/neon/sql') {
-      requestCounts.neon += 1;
-      if (neonMode === 'down') {
-        response.writeHead(503, { 'Content-Type': 'text/plain' });
-        response.end('local Neon outage fixture');
-        return;
-      }
-      response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({
-        fields: [{ name: 'cardmarket_product_id', dataTypeID: 23 }],
-        rows: neonMode === 'empty' ? [] : [['123']],
-      }));
-      return;
-    }
     if (url.pathname === '/v2/en/cards') {
       requestCounts.tcg += 1;
       if (tcgMode === 'down') {
@@ -82,7 +67,7 @@ async function startUpstreamStub() {
   return { server, port: server.address().port };
 }
 
-async function createStandaloneRuntime(snapshotDirectory, upstreamPort) {
+async function createStandaloneRuntime(snapshotDirectory, upstreamPort, databaseUrl) {
   const runtimeRoot = await mkdtemp(join(temporaryRoot, 'runtime-'));
   const runtimeNext = join(runtimeRoot, '.next');
   const builtNext = join(root, '.next');
@@ -102,9 +87,6 @@ const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
   const port = process.env.LUNIDEX_SITEMAP_UPSTREAM_PORT;
-  if (url.hostname === 'api.us-east-2.aws.neon.tech') {
-    return originalFetch(new URL('/neon/sql', 'http://127.0.0.1:' + port), init);
-  }
   if (url.hostname === 'api.tcgdex.net') {
     return originalFetch(new URL(url.pathname + url.search, 'http://127.0.0.1:' + port), init);
   }
@@ -112,7 +94,7 @@ globalThis.fetch = async (input, init) => {
 };
 `);
 
-  return { runtimeRoot, preloadPath, snapshotDirectory, upstreamPort };
+  return { runtimeRoot, preloadPath, snapshotDirectory, upstreamPort, databaseUrl };
 }
 
 async function waitForServer(port) {
@@ -139,7 +121,7 @@ async function startStandalone(runtime, port) {
       PORT: String(port),
       HOSTNAME: '127.0.0.1',
       NODE_OPTIONS: nodeOptions,
-      NEON_DATABASE_URL: fakeNeonUrl,
+      DATABASE_URL: runtime.databaseUrl,
       LUNIDEX_SITEMAP_CACHE_DIR: runtime.snapshotDirectory,
       LUNIDEX_SITEMAP_UPSTREAM_PORT: String(runtime.upstreamPort),
     },
@@ -169,6 +151,39 @@ async function freePort() {
   const port = server.address().port;
   await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
   return port;
+}
+
+function validateTestDatabaseUrl(value) {
+  assert.equal(typeof value, 'string', 'CI must provide a local PostgreSQL sitemap test URL.');
+  const parsed = new URL(value);
+  assert(['postgres:', 'postgresql:'].includes(parsed.protocol), 'Sitemap smoke database must use PostgreSQL.');
+  assert(['127.0.0.1', 'localhost'].includes(parsed.hostname), 'Sitemap smoke database must be local.');
+  assert.equal(parsed.username, 'lunidex_smoke', 'Sitemap smoke database must use its isolated test role.');
+  assert.equal(parsed.password, '', 'Sitemap smoke database must not require a credential.');
+  assert.equal(parsed.pathname, '/lunidex_sitemap_smoke', 'Sitemap smoke database must use its dedicated test database.');
+  return value;
+}
+
+async function waitForPostgres(pool) {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    let result;
+    try {
+      result = await pool.query('select current_setting(\'server_version_num\') as version_num');
+    } catch {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
+      continue;
+    }
+    assert.match(String(result.rows[0]?.version_num), /^17\d+$/, 'Sitemap smoke requires PostgreSQL 17.');
+    return;
+  }
+  throw new Error('The ephemeral PostgreSQL 17 sitemap service did not become ready.');
+}
+
+async function unavailableLocalDatabaseUrl(databaseUrl) {
+  const unavailableUrl = new URL(databaseUrl);
+  unavailableUrl.port = String(await freePort());
+  return unavailableUrl.toString();
 }
 
 async function ageNextSourceCache(runtimeRoot, generatedAt) {
@@ -201,16 +216,31 @@ async function ageNextSourceCache(runtimeRoot, generatedAt) {
 
 async function main() {
   assert(await readFile(standaloneServerPath), 'Production standalone build is required before sitemap smoke.');
+  const databaseUrl = validateTestDatabaseUrl(process.env.LUNIDEX_SITEMAP_TEST_DATABASE_URL);
+  const databasePool = new Pool({ connectionString: databaseUrl, max: 1, connectionTimeoutMillis: 1_000 });
+  try {
+    await waitForPostgres(databasePool);
+  } catch (error) {
+    await databasePool.end();
+    throw error;
+  }
+  await databasePool.query('drop table if exists public.tcg_sealed_products');
+  await databasePool.query(`
+    create table public.tcg_sealed_products (
+      cardmarket_product_id integer primary key,
+      active boolean not null,
+      category_id integer not null
+    )
+  `);
   temporaryRoot = await mkdtemp(join(tmpdir(), 'lunidex-sitemap-standalone-'));
   const snapshotDirectory = join(temporaryRoot, 'persistent-snapshots');
   const sealedXml = sitemapXml('sealed-products', 'https://lunidex.app/en/tcg/sealed/market/123');
   await seedSnapshot(snapshotDirectory, 'sealed-products', sealedXml, new Date(Date.now() - staleHours).toISOString());
   const upstream = await startUpstreamStub();
-  const runtimeOne = await createStandaloneRuntime(snapshotDirectory, upstream.port);
+  const runtimeOne = await createStandaloneRuntime(snapshotDirectory, upstream.port, databaseUrl);
   const portOne = await freePort();
 
   try {
-    neonMode = 'empty';
     tcgMode = 'ok';
     await startStandalone(runtimeOne, portOne);
 
@@ -219,10 +249,10 @@ async function main() {
     assert.equal(indexResponse.status, 200);
     assert.equal(indexResponse.headers.get('x-lunidex-sitemap'), 'generated');
     assert.equal([...indexXml.matchAll(/<sitemap>/g)].length, 88, 'A confirmed empty sealed catalogue should publish 88 children.');
-    console.log('Standalone: fresh Neon empty state generated an 88-child sitemap index -> 200.');
+    console.log('Standalone: fresh PostgreSQL empty state generated an 88-child sitemap index -> 200.');
 
     const sealedResponse = await fetch(`http://127.0.0.1:${portOne}/sitemaps/sealed-products.xml`);
-    assert.equal(sealedResponse.status, 404, 'A confirmed empty Neon catalogue must not resurrect the old fragment.');
+    assert.equal(sealedResponse.status, 404, 'A confirmed empty PostgreSQL catalogue must not resurrect the old fragment.');
     assert.equal(sealedResponse.headers.get('x-lunidex-sitemap'), 'empty');
     console.log('Standalone: confirmed empty sealed catalogue purged the previous fragment -> 404.');
 
@@ -260,18 +290,18 @@ async function main() {
     console.log(`Standalone: generated a ${Buffer.byteLength(cardXml)}-byte TCG fragment and persisted it outside Next's 2 MiB data-cache limit.`);
 
     // Make the empty-catalogue purge fail at the filesystem boundary. The Next
-    // source cache still records the successful empty Neon result across restart.
+    // source cache still records the successful empty PostgreSQL result across restart.
     await seedSnapshot(snapshotDirectory, 'sealed-products', sealedXml, new Date(Date.now() - staleHours).toISOString());
     await chmod(snapshotDirectory, 0o500);
     const sealedReadOnlyResponse = await fetch(`http://127.0.0.1:${portOne}/sitemaps/sealed-products.xml`);
     assert.equal(sealedReadOnlyResponse.status, 404);
     await stopStandalone();
 
-    neonMode = 'down';
+    runtimeOne.databaseUrl = await unavailableLocalDatabaseUrl(databaseUrl);
     await startStandalone(runtimeOne, portOne);
     const sealedAfterRestart = await fetch(`http://127.0.0.1:${portOne}/sitemaps/sealed-products.xml`);
-    assert.equal(sealedAfterRestart.status, 404, 'A persisted empty source must keep old XML blocked after restart during Neon outage.');
-    console.log('Standalone: read-only volume purge failure stayed fail-closed after restart with Neon unavailable -> 404.');
+    assert.equal(sealedAfterRestart.status, 404, 'A persisted empty source must keep old XML blocked after restart during PostgreSQL outage.');
+    console.log('Standalone: read-only volume purge failure stayed fail-closed after restart with PostgreSQL unavailable -> 404.');
     await chmod(snapshotDirectory, 0o700);
 
     await ageNextSourceCache(runtimeOne.runtimeRoot, new Date(Date.now() - staleDays).toISOString());
@@ -284,7 +314,7 @@ async function main() {
     console.log('Standalone: Next SWR source cache older than 30 days did not renew the XML snapshot -> 503.');
     await stopStandalone();
 
-    const runtimeTwo = await createStandaloneRuntime(snapshotDirectory, upstream.port);
+    const runtimeTwo = await createStandaloneRuntime(snapshotDirectory, upstream.port, databaseUrl);
     const portTwo = await freePort();
     tcgMode = 'down';
     await startStandalone(runtimeTwo, portTwo);
@@ -339,6 +369,8 @@ async function main() {
     upstream.server.close();
     await chmod(snapshotDirectory, 0o700).catch(() => {});
     await rm(temporaryRoot, { recursive: true, force: true });
+    await databasePool.query('drop table if exists public.tcg_sealed_products').catch(() => {});
+    await databasePool.end();
   }
 }
 

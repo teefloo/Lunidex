@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { SealedPortfolioPage } from '../SealedPortfolioPage';
 import { SealedMarketPage } from '../SealedMarketPage';
-import { getNeonClient } from '@/lib/neon/server';
+import { getPostgresClient } from '@/lib/database/postgres';
 import { searchPublicSealedCatalogueCached } from '@/lib/tcg-sealed-public-cache';
 import { parsePublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
@@ -49,7 +49,7 @@ export default async function SealedPage({ params, searchParams }: SealedPagePro
   const first = segments[0] ?? 'dashboard';
   if (first === 'market' && segments.length === 1) {
     const filters = parsePublicMarketFilters(await searchParams);
-    const sql = getNeonClient();
+    const sql = getPostgresClient();
     const data = sql ? await searchPublicSealedCatalogueCached(sql, filters.q, filters.page, 24, filters).catch(() => null) : null;
     return <SealedMarketPage data={data} filters={filters} lang={lang} t={t} />;
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { subscribeToPublicCacheEvents } from '@/lib/neon/public-cache-events';
-import type { NeonSql } from '@/lib/neon/server';
+import { subscribeToPublicCacheEvents } from '@/lib/cache/public-cache-events';
+import type { PostgresSql } from '@/lib/database/postgres';
 import {
   getPublicSealedProductCached,
   publicSealedCatalogueCacheKey,
@@ -54,7 +54,7 @@ describe('public sealed read cache', () => {
         }
         return [];
       },
-    } as unknown as NeonSql;
+    } as unknown as PostgresSql;
 
     const first = await searchPublicSealedCatalogueCached(sql, 'cache-hit-proof-2026-12-02', 0, 24, { sort: 'name-asc' });
     const statementCountAfterMiss = statements.length;
@@ -80,7 +80,7 @@ describe('public sealed read cache', () => {
         statements.push(query);
         return query.includes('select p.cardmarket_product_id') ? [publicProduct(900002)] : [];
       },
-    } as unknown as NeonSql;
+    } as unknown as PostgresSql;
 
     const first = await getPublicSealedProductCached(sql, 900002);
     const statementCountAfterMiss = statements.length;

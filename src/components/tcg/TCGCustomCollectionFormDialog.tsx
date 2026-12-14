@@ -13,7 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';
 import { useTranslation } from '@/lib/i18n';
-import { useAuth } from '@/lib/neon/AuthProvider';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { usePrimeDexStore } from '@/store/primedex';
 import type { TCGCustomCollection } from '@primedex/core/lib/tcg-custom-collections';
 import { requestSyncAccess, retrySyncAccess, type SyncAccessStatus } from '@/store/sync-access';

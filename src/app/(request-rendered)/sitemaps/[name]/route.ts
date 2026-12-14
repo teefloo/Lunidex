@@ -77,7 +77,7 @@ export async function GET(
 
     const result = await getSitemapXmlResolver().resolve(
       descriptor.id,
-      descriptor.family === 'sealed-products' ? 'neon-sealed-products' : descriptor.family,
+      descriptor.family === 'sealed-products' ? 'postgres-sealed-products' : descriptor.family,
       async () => {
         if (sourceError) throw sourceError;
         return preloadedSource ?? buildSitemapDocument(descriptor.id);

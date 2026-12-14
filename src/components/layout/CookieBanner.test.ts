@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+
+import { act, createElement, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { supportedLanguages, type SupportedLanguage } from '@/lib/languages';
+import en from '@/lib/i18n/en';
+import fr from '@/lib/i18n/fr';
+import es from '@/lib/i18n/es';
+import de from '@/lib/i18n/de';
+import itBundle from '@/lib/i18n/it';
+import ja from '@/lib/i18n/ja';
+import ko from '@/lib/i18n/ko';
+import zh from '@/lib/i18n/zh';
+
+const bundles = { en, fr, es, de, it: itBundle, ja, ko, zh };
+
+function localizedString(language: SupportedLanguage, key: string): string {
+  let value: unknown = bundles[language].translation;
+  for (const segment of key.split('.')) {
+    if (typeof value !== 'object' || value === null) return key;
+    value = (value as Record<string, unknown>)[segment];
+  }
+  return typeof value === 'string' ? value : key;
+}
+
+const mocks = vi.hoisted(() => ({
+  language: 'fr' as SupportedLanguage,
+  storedConsent: {
+    version: 1,
+    policyVersion: 1,
+    chosenAt: '',
+    audiencePerformance: 'unset' as 'unset' | 'granted' | 'denied',
+    productMeasurement: 'unset' as 'unset' | 'granted' | 'denied',
+  },
+}));
+
+vi.mock('next/link', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    default: ({ href, className, children }: { href: string; className?: string; children?: ReactNode }) =>
+      h('a', { href, className }, children),
+  };
+});
+
+vi.mock('@/components/ui/button', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    Button: ({ children, variant, size, ...props }: {
+      children?: ReactNode;
+      variant?: string;
+      size?: string;
+    } & React.ButtonHTMLAttributes<HTMLButtonElement>) => {
+      void variant;
+      void size;
+      return h('button', props, children);
+    },
+  };
+});
+
+vi.mock('@/lib/i18n', () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { defaultValue?: string }) => {
+      const resolved = localizedString(mocks.language, key);
+      return resolved !== key ? resolved : (options?.defaultValue ?? key);
+    },
+    i18n: {
+      resolvedLanguage: mocks.language,
+      language: mocks.language,
+    },
+  }),
+}));
+
+vi.mock('@/lib/product-measurement', () => ({
+  getProductConsent: () => mocks.storedConsent,
+  setProductConsent: (consent: typeof mocks.storedConsent) => {
+    mocks.storedConsent = consent;
+    window.dispatchEvent(new Event('primedex-consent-changed'));
+  },
+}));
+
+import CookieBanner from './CookieBanner';
+
+describe('CookieBanner', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    mocks.language = 'fr';
+    mocks.storedConsent = {
+      version: 1,
+      policyVersion: 1,
+      chosenAt: '',
+      audiencePerformance: 'unset',
+      productMeasurement: 'unset',
+    };
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it.each(supportedLanguages)('renders unclipped text, visible policy link, and all 3 choices in %s', (language) => {
+    mocks.language = language;
+    act(() => {
+      root.render(createElement(CookieBanner));
+    });
+
+    const region = container.querySelector('[role="region"]');
+    expect(region).not.toBeNull();
+
+    const description = container.querySelector('#cookie-consent-description');
+    expect(description?.textContent?.trim()).toBe(localizedString(language, 'legal.banner.description'));
+    expect(description?.className).not.toContain('max-h-[2.3rem]');
+    expect(description?.className).not.toContain('overflow-hidden');
+
+    const disclaimer = container.querySelector('#cookie-consent-disclaimer');
+    expect(disclaimer?.textContent?.trim()).toBe(localizedString(language, 'legal.banner.disclaimer'));
+    expect(disclaimer?.className).not.toContain('sr-only');
+
+    const policyLink = container.querySelector<HTMLAnchorElement>(`a[href="/${language}/cookies"]`);
+    expect(policyLink).not.toBeNull();
+    expect(policyLink?.textContent?.trim()).toBe(localizedString(language, 'legal.banner.policy_link'));
+    expect(policyLink?.className).toContain('touch-target');
+    expect(policyLink?.closest('.sr-only')).toBeNull();
+
+    const buttons = [...container.querySelectorAll('button')];
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]?.textContent?.trim()).toBe(localizedString(language, 'legal.banner.reject'));
+    expect(buttons[2]?.textContent?.trim()).toBe(localizedString(language, 'legal.banner.accept'));
+  });
+
+  it('allows customizing and saving consent choices', () => {
+    act(() => {
+      root.render(createElement(CookieBanner));
+    });
+
+    const buttons = [...container.querySelectorAll('button')];
+    act(() => {
+      buttons[1]?.click();
+    });
+
+    const checkboxes = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(checkboxes).toHaveLength(2);
+    act(() => {
+      checkboxes[0]?.click();
+    });
+
+    const saveButton = [...container.querySelectorAll('button')].find((btn) =>
+      btn.textContent?.includes('Enregistrer mes choix'),
+    );
+    expect(saveButton).toBeDefined();
+    act(() => {
+      saveButton?.click();
+    });
+
+    expect(mocks.storedConsent.audiencePerformance).toBe('granted');
+    expect(mocks.storedConsent.productMeasurement).toBe('denied');
+    expect(container.querySelector('[role="region"]')).toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { NeonSql } from '@/lib/neon/server';
+import type { PostgresSql } from '@/lib/database/postgres';
 import {
   getPublicPriceHistoryCached,
   publicPriceHistoryCacheKey,
@@ -27,7 +27,7 @@ describe('qualified TCG price history persistence', () => {
     const load = vi.fn(async () => ({ history: [{ value: 1 }], status: 'ready' }));
     await getPublicPriceHistoryCached(key, load);
 
-    const captured = await upsertQualifiedCardmarketObservations(sqlMock as unknown as NeonSql, [observation]);
+    const captured = await upsertQualifiedCardmarketObservations(sqlMock as unknown as PostgresSql, [observation]);
 
     expect(captured).toBe(0);
     expect(sqlMock).toHaveBeenCalledOnce();
@@ -47,7 +47,7 @@ describe('qualified TCG price history persistence', () => {
       .mockResolvedValueOnce({ history: [{ value: 2 }], status: 'ready' });
 
     await getPublicPriceHistoryCached(key, load);
-    expect(await upsertQualifiedCardmarketObservations(sqlMock as unknown as NeonSql, [observation])).toBe(1);
+    expect(await upsertQualifiedCardmarketObservations(sqlMock as unknown as PostgresSql, [observation])).toBe(1);
     await getPublicPriceHistoryCached(key, load);
 
     expect(sqlMock).toHaveBeenCalledOnce();

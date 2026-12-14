@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getNeonClient } from '@/lib/neon/server';
+import { getPostgresClient } from '@/lib/database/postgres';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import { refreshDuePriceHistoryCards, type PriceHistoryRefreshSummary } from '@/lib/tcg-price-history-refresh';
 import { reportSentryException } from '@/lib/sentry-observability';
@@ -41,7 +41,7 @@ async function getMetricsRetention(request: NextRequest): Promise<NextResponse> 
   const authorization = request.headers.get('authorization');
   if (authorization !== `Bearer ${secret}`) return unauthorized();
 
-  const sql = getNeonClient();
+  const sql = getPostgresClient();
   if (!sql) return NextResponse.json({ error: 'Application database unavailable' }, { status: 503, headers: NO_STORE_HEADERS });
 
   try {
@@ -82,7 +82,7 @@ async function getMetricsRetention(request: NextRequest): Promise<NextResponse> 
     const deletedMetrics = await sql`
       with deleted as (
         delete from analytics.daily_metrics
-        where metric_date < current_date - ${DAILY_METRICS_RETENTION_DAYS}
+        where metric_date < current_date - ${DAILY_METRICS_RETENTION_DAYS}::int
         returning 1
       )
       select count(*)::int as count from deleted

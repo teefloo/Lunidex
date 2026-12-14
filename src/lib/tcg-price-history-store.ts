@@ -1,10 +1,10 @@
-import type { NeonSql } from '@/lib/neon/server';
+import type { PostgresSql } from '@/lib/database/postgres';
 import type { QualifiedCardmarketObservation } from '@/lib/tcg-qualified-price-history';
 import { invalidatePublicPriceHistoryForCard } from '@/lib/tcg-price-history-cache';
 
 /** Idempotently stores only observations with exact source, product, set, and finish identity. */
 export async function upsertQualifiedCardmarketObservations(
-  sql: NeonSql,
+  sql: PostgresSql,
   observations: readonly QualifiedCardmarketObservation[],
 ): Promise<number> {
   let captured = 0;

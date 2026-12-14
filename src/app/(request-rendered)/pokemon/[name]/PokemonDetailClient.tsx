@@ -36,7 +36,7 @@ import { getCurrentEvolutionSpeciesName } from '@/lib/evolution-utils';
 import React, { useState, useMemo, useEffect, useRef, type CSSProperties } from 'react';
 import dynamic from 'next/dynamic';
 import { getPokemonApiLanguageCode, languageToPokemonLanguageId } from '@/lib/languages';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 
 interface LocalizedGqlData {

@@ -2,25 +2,25 @@
 
 import { useRouter } from 'next/navigation';
 import { toast } from '@/lib/toast';
-import { LogOut, LogIn, User as UserIcon, Globe, Copy, Check, ExternalLink, Download, Trash2 } from 'lucide-react';
+import { LogOut, LogIn, User as UserIcon, Globe, Copy, Check, ExternalLink, Download, Trash2, Link2 } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { useAuth } from '@/lib/neon/AuthProvider';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { fetchAppApi } from '@/lib/app-api';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useTranslation } from '@/lib/i18n';
 import AuthModal from '@/components/auth/AuthModal';
 import { HANDLE_REGEX, HANDLE_MIN_LENGTH, HANDLE_MAX_LENGTH } from '@/types/dashboard';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
 import ApiKeysCard from '@/components/dashboard/ApiKeysCard';
 
 /**
  * Account panel shown on the dashboard. Surfaces the signed-in identity and the
  * sign-out action (the avatar in the header now links here instead of opening a
- * popover). Renders nothing when Neon Auth is unconfigured.
+ * popover). Renders nothing when standalone Better Auth is unconfigured.
  *
  * When the user is signed in, a "Public Profile" section is shown with:
  * - A handle input (3-30 lowercase alphanumeric + hyphens)
@@ -28,7 +28,7 @@ import ApiKeysCard from '@/components/dashboard/ApiKeysCard';
  * - A share link button
  */
 export default function AccountCard() {
-  const { enabled, user, signOut, retrySession } = useAuth();
+  const { enabled, user, signOut, linkSocialAccount, retrySession } = useAuth();
   const { t } = useTranslation();
   const localeHref = useLocaleHref();
   const router = useRouter();
@@ -41,6 +41,7 @@ export default function AccountCard() {
   const [isSaving, setIsSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
+  const [connectingProvider, setConnectingProvider] = useState<'google' | 'github' | null>(null);
 
   const tt = useCallback(
     (key: string, fallback: string) => {
@@ -200,6 +201,15 @@ export default function AccountCard() {
     router.push(localeHref('/'));
   };
 
+  const handleConnectProvider = async (provider: 'google' | 'github') => {
+    setConnectingProvider(provider);
+    const { error } = await linkSocialAccount(provider);
+    if (error) {
+      toast.error(tt('auth.provider_link_failed', 'Could not connect this sign-in provider.'));
+      setConnectingProvider(null);
+    }
+  };
+
   const handleExport = async () => {
     const response = await fetchAppApi('/api/account/export', { cache: 'no-store' });
     if (!response.ok) {
@@ -268,10 +278,24 @@ export default function AccountCard() {
             </p>
           </div>
         </div>
-        <Button variant="destructive" size="sm" onClick={handleSignOut}>
-          <LogOut className="h-4 w-4" />
-          {tt('auth.signout_cta', 'Sign out')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === 'true' ? (
+            <Button variant="outline" size="sm" disabled={connectingProvider !== null} onClick={() => void handleConnectProvider('google')}>
+              <Link2 className="h-4 w-4" />
+              {connectingProvider === 'google' ? tt('common.loading', 'Loading…') : tt('auth.link_google', 'Connect Google')}
+            </Button>
+          ) : null}
+          {process.env.NEXT_PUBLIC_GITHUB_OAUTH_ENABLED === 'true' ? (
+            <Button variant="outline" size="sm" disabled={connectingProvider !== null} onClick={() => void handleConnectProvider('github')}>
+              <Link2 className="h-4 w-4" />
+              {connectingProvider === 'github' ? tt('common.loading', 'Loading…') : tt('auth.link_github', 'Connect GitHub')}
+            </Button>
+          ) : null}
+          <Button variant="destructive" size="sm" onClick={handleSignOut}>
+            <LogOut className="h-4 w-4" />
+            {tt('auth.signout_cta', 'Sign out')}
+          </Button>
+        </div>
       </div>
 
       <ApiKeysCard />

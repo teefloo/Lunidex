@@ -26,7 +26,7 @@ if [[ ! -f .env || ! -f app.env || ! -f /opt/lunidex/.env || ! -f /opt/lunidex/c
 fi
 source /opt/lunidex-production/scripts/deployment/production-memory-gate.sh
 
-required_runtime_vars=(NEON_DATABASE_URL NEON_AUTH_BASE_URL NEON_AUTH_JWKS_URL NEON_AUTH_COOKIE_SECRET LUNIDEX_CRON_SECRET)
+required_runtime_vars=(DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET)
 missing_runtime_vars=()
 for variable in "${required_runtime_vars[@]}"; do
   if ! grep -Eq "^${variable}=.+$" app.env; then missing_runtime_vars+=("${variable}"); fi
@@ -159,4 +159,4 @@ bash /opt/lunidex-production/scripts/deployment/healthcheck-production.sh
 printf '%s\n' "${rollback_candidates[0]}" > .previous-image-ref
 chmod 0600 .previous-image-ref
 trap - ERR
-echo "Production image $new_image_ref is healthy. Neon/Auth availability is reported separately."
+echo "Production image $new_image_ref is healthy. PostgreSQL and Better Auth are hosted with the application."

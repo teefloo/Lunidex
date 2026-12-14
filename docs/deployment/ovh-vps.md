@@ -11,22 +11,22 @@ Ce guide décrit les environnements Lunidex hébergés sur le VPS OVHcloud : la 
 - Le compte `lunidex-deploy` est créé et verrouillé, appartient au groupe `docker`, et `/opt/lunidex` héberge les fichiers de préproduction. La clé dédiée de GitHub Actions est installée et stockée dans l'environnement GitHub `ovh-preproduction`; ses variables d'hôte, d'utilisateur et de `known_hosts` sont configurées.
 - La préproduction a utilisé l'image immuable `7efeb008b5b6f4c54db9d0887c8e64753ba15fa0`; cette instance n'est pas maintenue en fonctionnement permanent afin de préserver les ressources du VPS. La production utilise une image distincte déployée par le workflow protégé; son conteneur et Caddy sont actifs, Caddy sert HTTPS sur les domaines principaux et le healthcheck `/api/healthz` est validé. Le fichier d'environnement d'exécution existe sur le VPS; aucune valeur secrète n'est enregistrée dans ce guide ou dans Git.
 - Les unités systemd cron sont préparées, mais les deux timers de production restent désactivés jusqu’à une validation opérationnelle distincte; aucun rattrapage automatique ne doit déclencher des traitements non contrôlés.
-- La branche Neon `ovh-preproduction`, enfant de `main`, est active avec Neon Auth. L'application utilise un rôle runtime dédié à cette branche isolée; les secrets et données de production Neon ne sont pas utilisés en préproduction.
+- Les références aux branches Neon dans les anciens audits sont historiques. Le runtime cible de préproduction est PostgreSQL sur OVH avec Better Auth autonome.
 - Le DNS est géré par Namecheap (`dns1.registrar-servers.com` et `dns2.registrar-servers.com`). L'enregistrement A `vps-test.lunidex.app → 51.255.40.19` a été créé et sa résolution a été confirmée via Namecheap, `8.8.8.8` et `1.1.1.1`. Les enregistrements A de `lunidex.app` et `www.lunidex.app` pointent désormais vers le VPS OVHcloud.
 - Le workflow GitHub Actions de déploiement par push sur `codex/ovh-vps-migration` a réussi (run `44129652554`), y compris `npm ci`, ESLint, TypeScript, 970 tests Vitest, SEO, build Next.js, contrôle du package core, publication de l'image, HTTPS et healthcheck.
 
 ## Architecture
 
 ```text
-Navigateur → Cloudflare → Caddy (HTTPS) → réseau Docker privé → Next.js 16
-                                                         ↘ Neon, PokéAPI, TCGdex, Resend
+Navigateur → Cloudflare → Caddy (HTTPS) → réseau Docker privé → Next.js 16 → PostgreSQL 17 (VPS)
+                                                                      ↘ Better Auth (intégré), PokéAPI, TCGdex, Resend
 ```
 
 - Caddy écoute sur les ports 80 et 443. Il obtient et renouvelle les certificats TLS; ses données sont conservées dans les volumes `lunidex-caddy-data` et `lunidex-caddy-config`.
-- Le conteneur Next.js n'a aucun port publié. Seul Caddy peut l'atteindre sur le réseau `backend`; un réseau d'egress séparé lui permet d'appeler Neon et les API externes.
+- Le conteneur Next.js n’a aucun port publié. Seul Caddy l’atteint sur `backend`; le réseau privé applicatif le relie au PostgreSQL 17 du VPS, et le réseau d’egress sert uniquement les API externes nécessaires.
 - Le conteneur Next.js tourne avec l'utilisateur `nextjs`, sans capacités Linux, avec un système de fichiers en lecture seule, une limite de 2 Gio de RAM et 1,5 CPU. `NODE_OPTIONS` limite le heap JavaScript à 1 Gio. Caddy est limité à 256 Mio et 0,5 CPU.
 - L'image Next.js est compilée dans GitHub Actions avec Node 22.23.4 et publiée dans GHCR sous un SHA Git complet. Aucun build Next.js ne s'exécute sur le VPS.
-- Les seules données persistantes de l'application sur le VPS sont le cache Next.js et l'état TLS/Caddy. Lunidex ne nécessite pas de base PostgreSQL locale; les données synchronisées restent dans Neon.
+- PostgreSQL 17 doit persister sur le VPS et disposer de sauvegardes chiffrées hors hôte. Le conteneur Next.js garde son cache distinct; après bascule approuvée, les comptes et données synchronisés ne dépendent plus de Neon.
 
 `next.config.ts` active `output: 'standalone'` pour le runtime Docker. Le tracing part de la racine du monorepo afin d'inclure `@primedex/core`. Le Dockerfile copie `public/` et `.next/static/` manuellement, comme requis par le serveur standalone. Le dossier `public/og/` et les polices OG sous `src/lib/og/fonts/` sont inclus par les règles de tracing existantes et le contexte de build. `sharp` est déjà une dépendance du projet, donc `next/image` reste optimisé dans le runtime Node.
 
@@ -52,12 +52,12 @@ Les valeurs sensibles sont stockées sur le VPS dans `/opt/lunidex/app.env`, pro
 | Emplacement | Variables | Notes |
 | --- | --- | --- |
 | `/opt/lunidex/.env` (Compose) | `APP_IMAGE_TAG`, `LUNIDEX_DOMAIN`, `LUNIDEX_HOSTNAMES` | SHA de l'image; hôte TLS de santé; hôtes servis par Caddy. Le script de déploiement actuel exige exactement `vps-test.lunidex.app` pour les deux noms. Une future configuration de production nécessitera un changement séparé après autorisation. |
-| `/opt/lunidex/app.env` (exécution) | `NEON_DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_COOKIE_SECRET`, `NEON_AUTH_JWT_ISSUER`, `NEON_AUTH_JWT_AUDIENCE` | Garder les mêmes valeurs Neon adaptées à l'environnement. Pour tester des écritures, utiliser une branche Neon isolée et ses identifiants, jamais la base de production. |
+| `/opt/lunidex/app.env` (exécution) | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `BETTER_AUTH_TRUSTED_ORIGINS` | `DATABASE_URL` doit pointer sur le PostgreSQL 17 privé du VPS. Better Auth réutilise le schéma `neon_auth` restauré; les grants applicatifs sont une précondition distincte. |
 | `/opt/lunidex/app.env` (optionnel) | `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | Les erreurs Sentry restent actives sans token de build. `SENTRY_AUTH_TOKEN` est un secret de build distinct, transmis à BuildKit seulement si configuré. |
 | `/opt/lunidex/app.env` (optionnel) | `LUNIDEX_CRON_SECRET`, `LUNIDEX_VAPID_PRIVATE_KEY`, `LUNIDEX_VAPID_SUBJECT` | Secrets serveur du runtime web Lunidex. Les anciens noms `CRON_SECRET` / `VAPID_PRIVATE_KEY` restent acceptés pour compatibilité; utiliser les noms `LUNIDEX_*` pour les nouveaux déploiements. Ne pas copier les variables réservées à Supabase Edge Functions. |
-| Variables GitHub de l'environnement `ovh-preproduction` | `NEXT_PUBLIC_NEON_AUTH_URL`, `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`, `NEXT_PUBLIC_POSTHOG_HOST`, `NEXT_PUBLIC_POSTHOG_ENABLED`, `NEXT_PUBLIC_POSTHOG_ENVIRONMENT`, `NEXT_PUBLIC_POSTHOG_REPLAY_SAMPLE_RATE`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`, `NEXT_PUBLIC_SENTRY_RELEASE`, `NEXT_PUBLIC_GOOGLE_VERIFICATION`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Valeurs publiques injectées au build; ne jamais y placer une clé privée. Garder PostHog désactivé ou utiliser son projet de test jusqu'à validation. Le SHA est injecté comme `NEXT_PUBLIC_APP_RELEASE` et `NEXT_DEPLOYMENT_ID`. |
+| Variables GitHub de l’environnement `ovh-preproduction` | `NEXT_PUBLIC_BETTER_AUTH_ENABLED`, `NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED`, `NEXT_PUBLIC_GITHUB_OAUTH_ENABLED`, paramètres PostHog/Sentry, Google verification et VAPID public | Valeurs publiques injectées au build; ne jamais y placer une clé privée. Les secrets OAuth restent côté serveur. |
 
-`NEXT_PUBLIC_*` est incorporé au bundle client pendant `next build`; modifier une telle valeur impose de reconstruire l'image. Les valeurs serveur non préfixées ci-dessus sont lues à l'exécution. Utiliser pour l'application l'URL Neon existante prévue pour le runtime; l'URL non poolée destinée à `pg_dump`/`pg_restore` n'est pas un paramètre de runtime. `SUPABASE_DB_URL` reste réservé aux scripts de migration historiques.
+`NEXT_PUBLIC_*` est incorporé au bundle client pendant `next build`; modifier une telle valeur impose de reconstruire l’image. Les valeurs serveur non préfixées sont lues à l’exécution. Le runtime utilise l’URL PostgreSQL OVH; les outils de préparation source utilisent `MIGRATION_SOURCE_DATABASE_URL` en lecture seule et ne la copient jamais dans `app.env`.
 
 Le fichier `/opt/lunidex/.env` de Compose est déjà configuré pour la préproduction avec l'image déployée :
 
@@ -87,13 +87,13 @@ Aucun cache HTML global n’est configuré devant Caddy. Next.js conserve ses ca
 
 `.github/workflows/ci.yml` exécute `npm ci`, ESLint, TypeScript, Vitest, le contrôle SEO, le build et le contrôle du package core sur les PR/pushes configurés. `.github/workflows/deploy-ovh.yml` démarre automatiquement sur les pushes de `codex/ovh-vps-migration`; il peut aussi être lancé manuellement avec une case de confirmation. Le job vérifie que la référence est exactement cette branche, relance les contrôles, construit l'image Linux amd64, la publie dans `ghcr.io/teefloo/lunidex:<SHA>` et la déploie sur la cible préproduction. Le script distant refuse tout domaine autre que `vps-test.lunidex.app` dans `LUNIDEX_DOMAIN` et `LUNIDEX_HOSTNAMES`; ce workflow ne déploie jamais `lunidex.app` ni `www.lunidex.app`.
 
-L'environnement GitHub `ovh-preproduction` existe déjà. Il contient la clé SSH dédiée, les variables d'hôte, d'utilisateur et de `known_hosts`, ainsi que les variables publiques de build nécessaires à l'authentification Neon de préproduction. Aucune valeur privée n'est documentée ici.
+L’environnement GitHub `ovh-preproduction` contient la clé SSH dédiée, les variables d’hôte, d’utilisateur et de `known_hosts`, ainsi que les variables publiques de build Better Auth. Les secrets OAuth et PostgreSQL restent des secrets serveur.
 
 Pour référence, les paramètres requis sont :
 
 - Variables `OVH_DEPLOY_HOST`, `OVH_DEPLOY_USER=lunidex-deploy` et `OVH_DEPLOY_KNOWN_HOSTS`, déjà définies. L'empreinte SSH du VPS a été vérifiée avant l'enregistrement de `known_hosts`.
 - Secret `OVH_DEPLOY_SSH_KEY`, clé dédiée du compte de déploiement, déjà définie. Le job utilise son `GITHUB_TOKEN` temporaire, autorisé `packages: write`, pour publier l'image et s'authentifier au pull GHCR; le package GHCR doit accorder l'accès au dépôt.
-- Les variables publiques de build listées ci-dessus, configurées pour la préproduction et la branche Neon de test.
+- Les variables publiques de build listées ci-dessus, configurées pour Better Auth autonome.
 - Secret facultatif `SENTRY_AUTH_TOKEN`, uniquement si les source maps doivent être envoyées à Sentry pendant le build.
 
 Le `GITHUB_TOKEN` GHCR est envoyé sur l'entrée standard de la session SSH, utilisé avec un `DOCKER_CONFIG` temporaire sous `/tmp`, puis supprimé par un trap de sortie. Il n'est ni écrit dans le dépôt ni conservé dans le `~/.docker/config.json` du VPS. Le script `deploy-ovh.sh` n'accepte que des tags SHA de 40 caractères et exige `vps-test.lunidex.app` dans `LUNIDEX_DOMAIN` et `LUNIDEX_HOSTNAMES`. Il teste le healthcheck local, puis HTTPS via Caddy. En cas d'échec après un déploiement existant, il restaure automatiquement l'image précédente. `rollback-ovh.sh` permet de revenir manuellement au SHA enregistré dans `.previous-image-tag`.
@@ -106,7 +106,7 @@ docker compose ps
 docker compose logs --tail=100 app caddy
 ```
 
-Le healthcheck `/api/healthz` ne vérifie que la disponibilité du processus; il ne se connecte pas à Neon et ne révèle aucune configuration. La validation des fonctionnalités et des droits doit être faite séparément avec l'environnement Neon de test.
+Le healthcheck `/api/healthz` vérifie le processus. Le contrôle complémentaire valide `/api/auth/get-session` et exécute `SELECT 1` sur PostgreSQL; les parcours de connexion et les droits applicatifs sont validés sur la base de répétition isolée.
 
 ## Tâches planifiées
 
@@ -124,7 +124,7 @@ sudo systemctl daemon-reload
 
 Le script d'activation exige une sélection explicite et un marqueur d'autorisation par tâche. `ENABLE_PRODUCTION_CRONS` reste le jeton de confirmation CLI historique; le fichier global `/opt/lunidex-production/ENABLE_PRODUCTION_CRONS` n'accorde plus aucune autorisation et est supprimé par les procédures. `run-production-cron.sh` exige à chaque invocation `LEGACY_SCHEDULES_DISABLED` et le fichier `/opt/lunidex-production/cron-enabled/<job>` correspondant. Un marqueur global seul ne permet donc pas d'exécuter un cron.
 
-Avant activation, vérifier les secrets et la base Neon `main`, l'absence de timers de préproduction actifs et tout autre scheduler susceptible d'appeler les mêmes routes. Le script conserve ces préconditions, exécute `healthcheck-production.sh`, puis installe les unités et active seulement les jobs choisis. Il refuse une sélection vide, inconnue ou dupliquée.
+Avant activation, vérifier `DATABASE_URL`, le secret Better Auth, l’absence de timers de préproduction actifs et tout autre scheduler susceptible d’appeler les mêmes routes. Le script contrôle la santé de l’application, la disponibilité Better Auth et la connectivité PostgreSQL en lecture seule.
 
 Activation sélective (exemple pour le TCG scellé uniquement) :
 
@@ -152,7 +152,7 @@ journalctl -u 'lunidex-production-cron@metrics-retention.service' --since today
 journalctl -u 'lunidex-production-cron@tcg-sealed-sync.service' --since today
 ```
 
-Ne déclenchez pas ces services manuellement en production. Une validation fonctionnelle manuelle n'est permise que sur une branche Neon isolée; en production, inspectez la prochaine échéance avec `systemctl list-timers 'lunidex-production-cron@*'` puis vérifiez journald après l'exécution naturelle.
+Ne déclenchez pas ces services manuellement en production. Une validation fonctionnelle manuelle n'est permise que sur une base PostgreSQL de répétition isolée; en production, inspectez la prochaine échéance avec `systemctl list-timers 'lunidex-production-cron@*'` puis vérifiez journald après l'exécution naturelle.
 
 ## Logs, surveillance et limites du VPS
 
@@ -164,7 +164,7 @@ Ne déclenchez pas ces services manuellement en production. Une validation fonct
 
 ## Sauvegardes et restauration
 
-Les collections locales des utilisateurs restent dans leur navigateur; les espaces synchronisés restent dans Neon. Il n'y a pas de base utilisateur sur le VPS. Vérifier dans Neon la politique de sauvegarde existante et réaliser un exercice de restauration vers une branche de test avant la bascule. Aucun accès aux sauvegardes Neon ni restauration n'a été réalisé dans le cadre de cette préparation.
+Les collections locales restent dans le navigateur; les comptes et données synchronisés doivent être restaurés sur PostgreSQL 17 OVH. Avant bascule, vérifier les comptes, identifiants, hashes, relations, extensions, ACL, restauration chiffrée hors VPS et parcours authentifiés sur la copie isolée. Les sessions sont invalidées au cutover et tous les comptes doivent se reconnecter.
 
 Les certificats Caddy et sa configuration ACME méritent une copie hors du volume Docker. Après création de `/var/backups/lunidex` avec permissions minimales :
 
@@ -179,9 +179,9 @@ Tester la restauration périodiquement sur un volume distinct et un nom préprod
 
 ## Bascule DNS et retour arrière
 
-Pour toute modification DNS future, inventorier les enregistrements A/AAAA, `www`, MX et TXT et préserver les enregistrements de messagerie et les sous-domaines tiers. Les domaines principaux servent maintenant depuis OVH avec HTTPS public. Vérifier après un changement les sessions Neon, langues, SEO, PWA, e-mails, notifications, permissions et les ressources du VPS.
+Pour toute modification DNS future, inventorier les enregistrements A/AAAA, `www`, MX et TXT et préserver les enregistrements de messagerie et les sous-domaines tiers. Les domaines principaux servent maintenant depuis OVH avec HTTPS public. Vérifier après un changement les sessions Better Auth, langues, SEO, PWA, e-mails, notifications, permissions et les ressources du VPS.
 
-Le retour applicatif s’effectue en gardant les DNS sur OVH et en restaurant la dernière image OVH connue comme saine avec `rollback-production.sh`. Vérifier ensuite le healthcheck, les sessions Neon et Caddy. Le changement DNS vers un ancien fournisseur ne constitue pas un rollback opérationnel. Les timers cron restent séparément désactivés pendant le diagnostic.
+Le retour applicatif s’effectue en gardant les DNS sur OVH et en restaurant la dernière image OVH connue comme saine avec `rollback-production.sh`. Vérifier ensuite le healthcheck, les sessions Better Auth et Caddy. Le changement DNS vers un ancien fournisseur ne constitue pas un rollback opérationnel. Les timers cron restent séparément désactivés pendant le diagnostic.
 
 ## Accès Codex/Hermes
 

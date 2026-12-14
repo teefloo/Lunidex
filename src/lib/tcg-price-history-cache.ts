@@ -1,7 +1,7 @@
 import type { TCGCardLanguage } from '@/lib/tcg-language';
 import type { TCGPriceVariant } from '@/lib/tcg-qualified-price-history';
-import { createPublicReadCache, createSingleFlight } from '@/lib/neon/public-read-cache';
-import { emitPublicCacheEvent } from '@/lib/neon/public-cache-events';
+import { createPublicReadCache, createSingleFlight } from '@/lib/cache/public-read-cache';
+import { emitPublicCacheEvent } from '@/lib/cache/public-cache-events';
 
 export type PublicPriceHistoryDays = 7 | 30 | 90;
 export interface PublicPriceHistoryPayload {

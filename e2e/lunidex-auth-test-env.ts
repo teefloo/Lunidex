@@ -1,6 +1,4 @@
-import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import path from 'node:path';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 
 export interface SyntheticCredentials {
@@ -73,50 +71,14 @@ export interface RemoteUserState {
 }
 
 const configuredBaseUrl = process.env.E2E_AUTH_TEST_BASE_URL;
-const productionDomain = (hostname: string): boolean => (
-  hostname === 'lunidex.app' || hostname.endsWith('.lunidex.app')
-);
-
-function safeTestTarget(value: string | undefined): boolean {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !productionDomain(url.hostname);
-  } catch {
-    return false;
-  }
-}
-
-const localTestVariables = [
-  'E2E_AUTH_TEST_NEON_AUTH_BASE_URL',
-  'E2E_AUTH_TEST_NEON_AUTH_JWKS_URL',
-  'E2E_AUTH_TEST_NEON_AUTH_COOKIE_SECRET',
-  'E2E_AUTH_TEST_NEON_DATABASE_URL',
-] as const;
-
-function safeLocalTestTarget(): boolean {
-  if (process.env.E2E_AUTH_TEST_LOCAL !== '1') return false;
-  return localTestVariables.every((name) => Boolean(process.env[name]));
-}
-
 function getAuthTestBaseUrl(): string | null {
   if (process.env.E2E_AUTH_TEST_LOCAL === '1') return 'http://127.0.0.1:3000';
   return configuredBaseUrl ?? null;
 }
 
-function isConfiguredAuthTestTarget(): boolean {
-  return process.env.E2E_AUTH_TEST_LOCAL === '1'
-    ? safeLocalTestTarget()
-    : process.env.E2E_AUTH_TEST_MODE === 'remote' && safeTestTarget(configuredBaseUrl);
-}
+export const authE2EEnabled = false;
 
-export const authE2EEnabled = process.env.E2E_AUTH_TESTS === '1'
-  && process.env.E2E_AUTH_TEST_ENVIRONMENT === 'lunidex-test'
-  && process.env.E2E_AUTH_TEST_TELEMETRY_DISABLED === '1'
-  && process.env.E2E_AUTH_TEST_SCHEMA_READY === '1'
-  && isConfiguredAuthTestTarget();
-
-export const authE2ESkipReason = 'Use E2E_AUTH_TEST_MODE=remote with E2E_AUTH_TEST_BASE_URL for an isolated HTTPS app outside *.lunidex.app, or E2E_AUTH_TEST_LOCAL=1 with all E2E_AUTH_TEST_NEON_* variables. Set E2E_AUTH_TEST_ENVIRONMENT=lunidex-test, E2E_AUTH_TEST_TELEMETRY_DISABLED=1, and E2E_AUTH_TEST_SCHEMA_READY=1 only after the versioned public application schema is validated. The suite never applies migrations.';
+export const authE2ESkipReason = 'Authenticated E2E is paused until a disposable PostgreSQL 17 + Better Auth harness is available. The retired Neon Auth test target is unsupported.';
 
 export function createSyntheticCredentials(label: string): SyntheticCredentials {
   const suffix = randomUUID().replaceAll('-', '');
@@ -396,49 +358,11 @@ export async function deleteSyntheticAccountThroughUi(
 }
 
 export function cleanupSyntheticAccountInLunidexTest(
-  credentials: SyntheticCredentials,
+  _credentials: SyntheticCredentials,
   reportPhase: PhaseReporter = () => {},
 ): boolean {
-  if (!isSyntheticAccountEmail(credentials.email)) return false;
-  if (process.env.E2E_AUTH_TEST_ENVIRONMENT !== 'lunidex-test') return false;
-
-  const databaseUrl = process.env.E2E_AUTH_TEST_NEON_DATABASE_URL;
-  const authBaseUrl = process.env.E2E_AUTH_TEST_NEON_AUTH_BASE_URL;
-  const authJwksUrl = process.env.E2E_AUTH_TEST_NEON_AUTH_JWKS_URL;
-  if (!databaseUrl || !authBaseUrl || !authJwksUrl) {
-    reportPhase('cleanup-deletion-incomplete');
-    return false;
-  }
-
-  const env: Partial<NodeJS.ProcessEnv> = {
-    PATH: process.env.PATH ?? '/usr/bin:/bin',
-    ...(process.env.HOME ? { HOME: process.env.HOME } : {}),
-    E2E_AUTH_TEST_NEON_DATABASE_URL: databaseUrl,
-    E2E_AUTH_TEST_NEON_AUTH_BASE_URL: authBaseUrl,
-    E2E_AUTH_TEST_NEON_AUTH_JWKS_URL: authJwksUrl,
-  };
-
-  const cleanupResult = spawnSync(
-    process.execPath,
-    [path.resolve(process.cwd(), 'scripts/e2e/cleanup-synthetic-auth-accounts.mjs')],
-    { env: env as NodeJS.ProcessEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
-  );
-  if (cleanupResult.error || cleanupResult.status !== 0) {
-    reportPhase('cleanup-deletion-incomplete');
-    return false;
-  }
-
-  const countResult = spawnSync(
-    process.execPath,
-    [path.resolve(process.cwd(), 'scripts/e2e/count-synthetic-auth-accounts.mjs'), 'after'],
-    { env: env as NodeJS.ProcessEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
-  );
-  const verifiedZero = !countResult.error
-    && countResult.status === 0
-    && typeof countResult.stdout === 'string'
-    && countResult.stdout.includes('synthetic_auth_account_count_status=verified_zero');
-  reportPhase(verifiedZero ? 'cleanup-deletion-confirmed' : 'cleanup-deletion-incomplete');
-  return verifiedZero;
+  reportPhase('cleanup-deletion-incomplete');
+  return false;
 }
 
 export function ensureSignedIn(page: Page, reportPhase?: PhaseReporter): Promise<string>;

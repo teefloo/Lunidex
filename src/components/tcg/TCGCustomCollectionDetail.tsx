@@ -17,7 +17,7 @@ import { isSortable } from '@dnd-kit/react/sortable';
 import { useClientLanguage, useLocaleHref } from '@/hooks/useLocaleHref';
 import { useMounted } from '@/hooks/useMounted';
 import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';
-import { useAuth } from '@/lib/neon/AuthProvider';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { useTranslation } from '@/lib/i18n';
 import { fetchCustomCollectionValue, getTCGCustomCollectionCardDetails } from '@/lib/api/tcg';
 import type { TCGCustomCollectionCardDetail } from '@/lib/api/tcg';
@@ -131,6 +131,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
     enabled: mounted && syncStatus === 'ready' && Boolean(collection) && references.length > 0 && metadataRequired,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    networkMode: 'always',
   });
   const copyAllDetailsQuery = useQuery({
     queryKey: [...tcgKeys.all(), 'custom-collection-copy-all', collectionId, referenceKey],
@@ -138,6 +139,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
     enabled: mounted && syncStatus === 'ready' && Boolean(collection) && copyAllOpen && references.length > 0,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    networkMode: 'always',
   });
   const metadataDetails = useMemo(() => metadataQuery.data ?? [], [metadataQuery.data]);
   const metadataFiltersAvailable = metadataQuery.data !== undefined;
@@ -196,6 +198,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
       && !metadataQuery.data && (!metadataRequired || metadataQuery.isError),
     staleTime: 30 * 60 * 1000,
     retry: false,
+    networkMode: 'always',
   });
   const valuationQuery = useQuery({
     queryKey: [...tcgKeys.all(), 'custom-collection-value', collectionId, valuationReferencesKey, displayCurrency],
@@ -203,6 +206,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
     enabled: mounted && syncStatus === 'ready' && Boolean(collection) && ownedPhysicalCount > 0,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    networkMode: 'always',
   });
   const copyAllText = useMemo(
     () => formatTCGCustomCollectionCopyText(manualLayout.cardOrder, copyAllDetailsQuery.data ?? []),
@@ -349,7 +353,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
     const currentReference = currentReferences.get(key);
     return result && currentReference ? [{ ...result, ref: currentReference, layoutRef }] : [];
   });
-  const loading = authLoading || !mounted || !hasHydrated || syncStatus === 'checking';
+  const loading = authLoading || !mounted || !hasHydrated;
 
   return (
     <div className="app-page">
@@ -428,9 +432,9 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
               <p className="mt-1 text-xs leading-5 text-foreground/55">{t('tcg.custom_collections.estimated_value_disclaimer')}</p>
               {ownedPhysicalCount === 0 ? (
                 <p className="mt-3 text-sm font-bold text-foreground/55">{t('tcg.collection_value_none_owned')}</p>
-              ) : valuationQuery.isPending ? (
+              ) : valuationQuery.isPending && !valuationQuery.isPaused ? (
                 <p className="mt-3 text-sm font-bold text-foreground/55" aria-live="polite">{t('tcg.collection_loading')}</p>
-              ) : valuationQuery.isError ? (
+              ) : valuationQuery.isError || (valuationQuery.isPaused && !valuationQuery.data) ? (
                 <div className="mt-3 flex flex-wrap items-center gap-3">
                   <p className="text-sm font-bold text-foreground/55">{t('tcg.collection_value_unavailable')}</p>
                   <button type="button" onClick={() => void valuationQuery.refetch()} className="inline-flex min-h-11 items-center rounded-sm border border-primary/40 px-3 text-xs font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -476,7 +480,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                   <p className="mt-1 text-[11px] font-bold text-foreground/55">
                     {t('tcg.custom_collections.value_coverage', { priced: valuationQuery.data?.pricedCount ?? 0, owned: valuationQuery.data?.ownedCount ?? ownedPhysicalCount })}
                   </p>
-                  {(valuationQuery.data?.unpricedCount ?? 0) > 0 && <p className="mt-1 text-[11px] font-bold text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data.unpricedCount })}</p>}
+                  {(valuationQuery.data?.unpricedCount ?? 0) > 0 && <p className="mt-1 text-[11px] font-bold text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data?.unpricedCount ?? 0 })}</p>}
                   {(valuationQuery.data?.unavailableCount ?? ownedPhysicalCount) > 0 && <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data?.unavailableCount ?? ownedPhysicalCount })}</p>}
                 </>
               )}
@@ -511,9 +515,9 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
 
             {filtersOpen && (
               <section className="rounded-sm border border-border/50 bg-card/35 p-3 sm:p-4" aria-label={t('tcg.catalog_filters')}>
-                {references.length > 0 && metadataQuery.isPending ? (
+                {references.length > 0 && metadataQuery.isPending && !metadataQuery.isPaused ? (
                   <p role="status" aria-busy="true" className="text-sm text-muted-foreground">{t('tcg.custom_collections.loading')}</p>
-                ) : metadataQuery.isError ? (
+                ) : metadataQuery.isError || (metadataQuery.isPaused && !metadataQuery.data) ? (
                   <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm">
                     <p>{t('tcg.custom_collections.load_error')}</p>
                     <button type="button" onClick={() => void metadataQuery.refetch()} className="inline-flex min-h-11 items-center rounded-sm border border-primary/40 px-3 font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{t('tcg.custom_collections.retry')}</button>
@@ -581,7 +585,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
 
             {error && <p role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 
-            {detailQuery.isError && !metadataQuery.data ? (
+            {(detailQuery.isError || (detailQuery.isPaused && !detailQuery.data)) && !metadataQuery.data ? (
               <div role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-5 text-sm">
                 <p>{t('tcg.custom_collections.load_error')}</p>
                 <button type="button" onClick={() => void detailQuery.refetch()} className="mt-3 min-h-11 rounded-sm border border-primary/40 px-4 font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -638,7 +642,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                     focusCardId={pendingFocusCardId}
                     onFocusRestored={handleCardFocusRestored}
                     displayCurrency={displayCurrency}
-                    loading={!metadataQuery.data && detailQuery.isPending && visibleReferences.length > 0}
+                    loading={!metadataQuery.data && detailQuery.isPending && !detailQuery.isPaused && visibleReferences.length > 0}
                     onQuantityCommit={updateQuantity}
                     onRemove={remove}
                     onMoveCard={moveCard}
@@ -693,9 +697,9 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                     <DialogTitle>{t('tcg.custom_collections.copy_all_title')}</DialogTitle>
                     <DialogDescription>{t('tcg.custom_collections.copy_all_description')}</DialogDescription>
                   </DialogHeader>
-                  {copyAllDetailsQuery.isPending && references.length > 0 ? (
+                  {copyAllDetailsQuery.isPending && !copyAllDetailsQuery.isPaused && references.length > 0 ? (
                     <p role="status" aria-busy="true" className="text-sm text-muted-foreground">{t('tcg.custom_collections.copy_all_loading')}</p>
-                  ) : copyAllDetailsQuery.isError ? (
+                  ) : copyAllDetailsQuery.isError || (copyAllDetailsQuery.isPaused && !copyAllDetailsQuery.data) ? (
                     <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm">
                       <p>{t('tcg.custom_collections.load_error')}</p>
                       <button type="button" onClick={() => void copyAllDetailsQuery.refetch()} className="inline-flex min-h-11 items-center rounded-sm border border-primary/40 px-3 font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{t('tcg.custom_collections.retry')}</button>

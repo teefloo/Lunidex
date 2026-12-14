@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   sql: vi.fn(),
-  getNeonClient: vi.fn(),
+  getPostgresClient: vi.fn(),
   getTCGCardLocalizedCached: vi.fn(),
   reportSentryException: vi.fn(),
   reportFallback: vi.fn(),
@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   deduplicatePriceHistoryCapture: vi.fn(),
   invalidatePublicPriceHistoryForCard: vi.fn(),
 }));
-vi.mock('@/lib/neon/server', () => ({ getNeonClient: mocks.getNeonClient }));
+vi.mock('@/lib/database/postgres', () => ({ getPostgresClient: mocks.getPostgresClient }));
 vi.mock('@/lib/api/server-cache', () => ({ getTCGCardLocalizedCached: mocks.getTCGCardLocalizedCached }));
 vi.mock('@/lib/rate-limit', () => ({ rateLimit: () => true, ipKey: () => 'test' }));
 vi.mock('@/lib/sentry-observability', () => ({ reportSentryException: mocks.reportSentryException, reportFallback: mocks.reportFallback }));
@@ -51,7 +51,7 @@ describe('qualified card price history route', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-07T13:00:00.000Z'));
     vi.resetAllMocks();
-    mocks.getNeonClient.mockReturnValue(mocks.sql);
+    mocks.getPostgresClient.mockReturnValue(mocks.sql);
     mocks.getTCGCardLocalizedCached.mockResolvedValue(sourceCard);
     mocks.getPublicPriceHistoryCached.mockImplementation((_key: string, load: () => Promise<unknown>) => load());
     mocks.deduplicatePriceHistoryCapture.mockImplementation((_key: string, operation: () => Promise<unknown>) => operation());
@@ -186,8 +186,8 @@ describe('qualified card price history route', () => {
     });
   });
 
-  it('reports Neon capture errors and leaves the request gracefully unavailable', async () => {
-    const error = new Error('Neon connection failed');
+  it('reports PostgreSQL capture errors and leaves the request gracefully unavailable', async () => {
+    const error = new Error('PostgreSQL connection failed');
     mocks.sql.mockRejectedValue(error);
 
     const response = await requestCapture();
@@ -201,8 +201,8 @@ describe('qualified card price history route', () => {
     });
   });
 
-  it('keeps a graceful unavailable response without Neon', async () => {
-    mocks.getNeonClient.mockReturnValue(null);
+  it('keeps a graceful unavailable response without PostgreSQL', async () => {
+    mocks.getPostgresClient.mockReturnValue(null);
     expect(await (await requestHistory()).json()).toEqual({ history: [], status: 'unavailable' });
     expect(await (await requestCapture()).json()).toMatchObject({ captured: 0, variants: [], status: 'unavailable' });
   });

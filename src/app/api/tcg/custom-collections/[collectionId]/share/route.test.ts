@@ -2,16 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
-  getNeonClient: vi.fn(),
-  getNeonUserFromRequest: vi.fn(),
-  ensureNeonUser: vi.fn(),
+  getPostgresClient: vi.fn(),
+  getAuthUserFromRequest: vi.fn(),
+  ensureAppUser: vi.fn(),
   sql: vi.fn(),
 }));
 
-vi.mock('@/lib/neon/server', () => ({ getNeonClient: mocks.getNeonClient }));
-vi.mock('@/lib/neon/auth', () => ({
-  getNeonUserFromRequest: mocks.getNeonUserFromRequest,
-  ensureNeonUser: mocks.ensureNeonUser,
+vi.mock('@/lib/database/postgres', () => ({ getPostgresClient: mocks.getPostgresClient }));
+vi.mock('@/lib/auth/server', () => ({
+  getAuthUserFromRequest: mocks.getAuthUserFromRequest,
+  ensureAppUser: mocks.ensureAppUser,
 }));
 vi.mock('@/lib/api/observed-route', () => ({
   withObservedRouteHandler: (_route: string, _feature: string, handler: (...args: never[]) => unknown) => handler,
@@ -34,9 +34,9 @@ describe('owner TCG collection share controls', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.sql.mockResolvedValue([]);
-    mocks.getNeonClient.mockReturnValue(mocks.sql);
-    mocks.getNeonUserFromRequest.mockResolvedValue({ id: userId, email: 'owner@example.com', user_metadata: {} });
-    mocks.ensureNeonUser.mockResolvedValue(true);
+    mocks.getPostgresClient.mockReturnValue(mocks.sql);
+    mocks.getAuthUserFromRequest.mockResolvedValue({ id: userId, email: 'owner@example.com', user_metadata: {} });
+    mocks.ensureAppUser.mockResolvedValue(true);
   });
 
   it('deletes the owner-scoped share immediately and returns no-store settings', async () => {
@@ -57,7 +57,7 @@ describe('owner TCG collection share controls', () => {
   });
 
   it('does not write a share revocation for an unauthenticated request', async () => {
-    mocks.getNeonUserFromRequest.mockResolvedValue(null);
+    mocks.getAuthUserFromRequest.mockResolvedValue(null);
     const request = new NextRequest(`https://lunidex.app/api/tcg/custom-collections/${collectionId}/share`, {
       method: 'DELETE',
       headers: { origin: 'https://lunidex.app' },

@@ -12,11 +12,11 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useAuth } from '@/lib/neon/AuthProvider';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { useTranslation } from '@/lib/i18n';
 import LunidexLogo from '@/components/ui/LunidexLogo';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
-import { capturePostHogEvent } from '@/lib/posthog-client';
+import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { classifyRecoverableError } from '@/lib/error-feedback';
 
 type Mode = 'signin' | 'signup';
@@ -32,7 +32,7 @@ export default function AuthModal({
   initialMode?: Mode;
 }) {
   const { t } = useTranslation();
-  const { signIn, signUp, resetPassword, user } = useAuth();
+  const { signIn, signUp, signInWithOAuth, resetPassword, user } = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -47,6 +47,7 @@ export default function AuthModal({
   };
 
   const authErrorMessage = (error: { name: string; message: string }) => {
+    if (error.name === 'EMAIL_NOT_VERIFIED') return tt('auth.verify_email_required', 'Verify your email address and check your inbox before signing in.');
     if (error.name === 'AuthSessionUnavailable') return tt('auth.session_unavailable', 'Sign-in could not be confirmed. Please try again.');
     if (error.name === 'AuthUnavailable') return tt('common.error_server', 'The service is temporarily unavailable. Please try again.');
     if (error.name === 'InvalidToken') return tt('auth.reset_invalid', 'This reset link is invalid or has expired. Please request a new one.');
@@ -162,6 +163,22 @@ export default function AuthModal({
     }
   };
 
+  const handleOAuth = async (provider: 'google' | 'github') => {
+    if (actionGuard.current) return;
+    actionGuard.current = true;
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const { error } = await signInWithOAuth(provider);
+      if (error) setErrorMessage(authErrorMessage(error));
+    } catch (error) {
+      setErrorMessage(unexpectedAuthErrorMessage(error));
+    } finally {
+      actionGuard.current = false;
+      setBusy(false);
+    }
+  };
+
   // Autofill UIs can route selection clicks through the backdrop.
   return (
     <Dialog
@@ -235,7 +252,7 @@ export default function AuthModal({
                 name="password"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => { setPassword(e.target.value); setErrorMessage(null); }}
@@ -263,6 +280,27 @@ export default function AuthModal({
               : tt('auth.signup_cta', 'Create account')}
           </Button>
         </form>
+
+        {process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === 'true'
+          || process.env.NEXT_PUBLIC_GITHUB_OAUTH_ENABLED === 'true' ? (
+            <div className="mt-4 flex flex-col gap-2">
+              <div className="flex items-center gap-3 text-[10px] uppercase tracking-wider text-foreground/40">
+                <span className="h-px flex-1 bg-border/60" />
+                {tt('auth.or_continue_with', 'or continue with')}
+                <span className="h-px flex-1 bg-border/60" />
+              </div>
+              {process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED === 'true' ? (
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void handleOAuth('google')}>
+                  {tt('auth.continue_google', 'Continue with Google')}
+                </Button>
+              ) : null}
+              {process.env.NEXT_PUBLIC_GITHUB_OAUTH_ENABLED === 'true' ? (
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void handleOAuth('github')}>
+                  {tt('auth.continue_github', 'Continue with GitHub')}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
 
         {errorMessage && (
           <p role="alert" className="text-sm font-semibold text-destructive">

@@ -1,4 +1,6 @@
-> **État opérationnel (18 novembre 2026) :** Lunidex est désormais hébergé uniquement sur le VPS OVHcloud; Vercel ne fait plus partie du runtime ni du processus de déploiement. Les mentions de Vercel dans ce document décrivent l’étape historique de migration Neon et ne sont pas des procédures actuelles. Pour les opérations OVH, utiliser le [guide de production](./deployment/ovh-production.md).
+> **Archive historique — Supabase vers Neon, août 2026.** Ce document décrit une migration antérieure et ne constitue aucune procédure d’exploitation ou de bascule actuelle. Les commandes et scripts associés ont été retirés. Pour la migration source PostgreSQL vers OVH, consulter le [guide de sauvegarde et de répétition](./deployment/postgres-backup-recovery.md) et le [guide de production OVH](./deployment/ovh-production.md).
+
+> **État opérationnel (18 novembre 2026) :** Lunidex est désormais hébergé uniquement sur le VPS OVHcloud; Vercel ne fait plus partie du runtime ni du processus de déploiement. Les mentions de Vercel dans ce document décrivent l’étape historique de migration Neon et ne sont pas des procédures actuelles.
 
 # Migration PostgreSQL Supabase vers Neon
 
@@ -57,12 +59,8 @@ laisser sur Supabase.
 - neon/migrations/0002_battle_rooms_cascade.sql durcit les clés étrangères des
   salles de combat, les valeurs acceptées du leaderboard et les index de
   rétention. Le script d'import applique les fichiers SQL dans l'ordre lexical.
-- scripts/neon/export-supabase.sh exporte le dump applicatif et les seuls
-  identifiants Auth stables requis pour les clés étrangères.
-- scripts/neon/import-to-neon.sh applique le schéma, importe les données et
-  reconstruit les projections amis. Il ne touche jamais Supabase.
-- scripts/neon/verify-migration.sh compare les volumes et vérifie les objets
-  essentiels de la cible.
+- L’ancien exporteur Supabase vers Neon, l’importeur et le vérificateur ont
+  depuis été retirés; ces noms décrivent uniquement l’historique.
 - `.env.example` documente les endpoints Neon/Auth et conserve
   `SUPABASE_DB_URL` uniquement pour les scripts d'export de l'ancienne source.
   En production Vercel, l'intégration Neon fournit la variable sensible
@@ -76,31 +74,9 @@ routes API Neon avec un JWT court. Les noms historiques `src/lib/supabase/*`
 restent uniquement pour la compatibilité des chemins et de l'état persisté ;
 ils ne contiennent plus de client Supabase.
 
-## Procédure contrôlée
+## Procédure historique archivée
 
-Prérequis : un projet Neon dédié, une base cible vide, une chaîne de connexion
-Neon non poolée pour le dump/restauration, et les clients PostgreSQL pg_dump,
-pg_restore et psql compatibles avec PostgreSQL 17.
-
-Définir localement les variables sans les écrire dans un fichier suivi par Git :
-
-~~~bash
-export SUPABASE_DB_URL='…'
-export NEON_DATABASE_URL='…'
-~~~
-
-Puis exécuter :
-
-~~~bash
-npm run db:neon:export
-npm run db:neon:import
-npm run db:neon:verify
-~~~
-
-Ne pas utiliser la connexion poolée pour pg_dump/pg_restore. Ne pas ajouter
-ces variables à NEXT_PUBLIC_*, au bundle web ou à des logs CI. L'import est
-destiné à une cible vide ; il ne contient aucune commande
-DROP, TRUNCATE ou suppression de données.
+Cette section n’est plus une procédure exécutable. Pour la migration PostgreSQL 17/Better Auth sur OVH, consulter le [guide de sauvegarde et de répétition](./deployment/postgres-backup-recovery.md) et le [guide de production OVH](./deployment/ovh-production.md). L’export Neon cohérent du 12 décembre 2026 a été accepté comme référence après la confirmation utilisateur du 13 décembre qu’aucune écriture Neon n’avait suivi; cette confirmation n’est pas une mesure indépendante et l’instant exact du snapshot SQL n’a pas été enregistré. Aucun nouvel export ni attente du rétablissement de Neon n’est requis pour poursuivre la préparation du cutover. Les anciens scripts Neon d’export, d’import et de vérification ont été retirés.
 
 ## Validation effectuée après bascule
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  getNeonClient: vi.fn(),
+  getPostgresClient: vi.fn(),
   query: vi.fn(),
   sql: { query: vi.fn() },
 }));
@@ -13,9 +13,9 @@ vi.mock('next/cache', () => ({
   unstable_cache: (callback: unknown) => callback,
 }));
 
-vi.mock('@/lib/neon/server', () => ({
-  getNeonClient: mocks.getNeonClient,
-  isNeonConfiguredServer: true,
+vi.mock('@/lib/database/postgres', () => ({
+  getPostgresClient: mocks.getPostgresClient,
+  isPostgresConfigured: true,
 }));
 
 import { GET } from './route';
@@ -31,7 +31,7 @@ describe('sitemap index', () => {
     snapshotDirectory = join(tmpdir(), `lunidex-index-${Date.now()}-${Math.random().toString(16).slice(2)}`);
     process.env.LUNIDEX_SITEMAP_CACHE_DIR = snapshotDirectory;
     mocks.sql.query = mocks.query;
-    mocks.getNeonClient.mockReturnValue(mocks.sql);
+    mocks.getPostgresClient.mockReturnValue(mocks.sql);
   });
 
   afterEach(async () => {
@@ -41,7 +41,7 @@ describe('sitemap index', () => {
   });
 
   it('returns 503 instead of publishing an incomplete index when no snapshot exists', async () => {
-    const error = new Error('Neon project quota exceeded');
+    const error = new Error('Database unavailable');
     mocks.query.mockRejectedValue(error);
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -53,7 +53,7 @@ describe('sitemap index', () => {
     expect(sitemap).toContain('temporarily unavailable');
   });
 
-  it('serves the last complete index during a temporary Neon failure', async () => {
+  it('serves the last complete index during a temporary database failure', async () => {
     const snapshot = renderSitemapIndex([
       'https://lunidex.app/sitemaps/static.xml',
       'https://lunidex.app/sitemaps/sealed-products.xml',
@@ -63,7 +63,7 @@ describe('sitemap index', () => {
       snapshot,
       new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString(),
     );
-    mocks.query.mockRejectedValue(new Error('Neon unavailable'));
+    mocks.query.mockRejectedValue(new Error('PostgreSQL unavailable'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const response = await GET();

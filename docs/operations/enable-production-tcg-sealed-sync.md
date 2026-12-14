@@ -19,7 +19,7 @@ Le workflow manuel existant **Deploy OVH production** réutilise l'environnement
 
 ## Installation administrative initiale
 
-Cette installation est unique et requiert une session administrateur OVH/KVM ou SSH `ubuntu` avec `sudo`. Depuis un poste ayant déjà accès au dépôt privé GitHub, récupérer le SHA complet du commit `master` relu et vérifié, puis contrôler le manifeste :
+Cette installation est unique et requiert une session administrateur OVH/KVM ou SSH `lunidex-deploy@51.255.40.19` avec `sudo`. Depuis un poste ayant déjà accès au dépôt privé GitHub, récupérer le SHA complet du commit `master` relu et vérifié, puis contrôler le manifeste :
 
 ```bash
 git clone git@github.com:teefloo/Lunidex.git
@@ -30,10 +30,10 @@ shasum -a 256 -c scripts/deployment/tcg-cron-bootstrap.sha256
 shasum -a 256 scripts/deployment/tcg-cron-bootstrap.sha256
 ```
 
-Le SHA256 attendu du manifeste pour ce commit est `5925fd5a9b35da0f813f7a1b41106b097885dabef3c0cd66b40063e0926917d7`. Transférer depuis ce checkout les six fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
+Le SHA256 attendu du manifeste pour ce commit est `8dfe008ffa763cc88b09d505cc6fe1b105206f1f577897e36be9b5e6e5cf5cdd`. Transférer depuis ce checkout les six fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
 
 ```bash
-ssh ubuntu@51.255.40.19 'install -d -m 0700 /tmp/lunidex-tcg-cron-setup'
+ssh lunidex-deploy@51.255.40.19 'install -d -m 0700 /tmp/lunidex-tcg-cron-setup'
 scp scripts/deployment/enable-production-tcg-sealed-sync.sh \
   scripts/deployment/run-production-cron.sh \
   scripts/deployment/tcg-cron-bootstrap.sha256 \
@@ -41,10 +41,10 @@ scp scripts/deployment/enable-production-tcg-sealed-sync.sh \
   'deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.timer' \
   'deploy/systemd-production/lunidex-production-cron@metrics-retention.timer' \
   'deploy/systemd-production/lunidex-production-cron@tcg-sealed-sync.service.d/10-docker-config.conf' \
-  ubuntu@51.255.40.19:/tmp/lunidex-tcg-cron-setup/
+  lunidex-deploy@51.255.40.19:/tmp/lunidex-tcg-cron-setup/
 ```
 
-Si la connexion SSH n'est pas configurée, utilise la console KVM OVH. Ne désactive pas la vérification de la clé d'hôte et ne donne pas la clé privée dans le chat.
+Le script administratif utilise `lunidex-deploy` et son staging privé sous `/home/lunidex-deploy`. Il respecte la configuration SSH locale existante; si elle ne sélectionne pas la bonne clé, tu peux lui fournir un chemin local via `LUNIDEX_OVH_SSH_KEY`. Cette variable est facultative et le script n'affiche jamais sa valeur. Ne désactive pas la vérification de la clé d'hôte et ne donne pas la clé privée dans le chat.
 
 Sur le VPS, en session administrateur, copier les fichiers dans un staging appartenant à `root`, puis revérifier les sommes avant de les installer. Exemple si les fichiers ont été déposés dans `/tmp/lunidex-tcg-cron-setup` :
 
@@ -75,7 +75,7 @@ sudo install -o root -g root -m 0600 \
   /tmp/lunidex-tcg-cron-setup/tcg-cron-bootstrap.sha256 \
   /root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256
 printf '%s  %s\n' \
-  '5925fd5a9b35da0f813f7a1b41106b097885dabef3c0cd66b40063e0926917d7' \
+  '8dfe008ffa763cc88b09d505cc6fe1b105206f1f577897e36be9b5e6e5cf5cdd' \
   '/root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256' \
   | sudo sha256sum --check
 sudo sh -c 'cd /root/lunidex-tcg-cron-setup && sha256sum --check scripts/deployment/tcg-cron-bootstrap.sha256'
@@ -148,7 +148,7 @@ Avant de créer `/opt/lunidex-production/LEGACY_SCHEDULES_DISABLED`, un administ
 
 ```bash
 sudo systemctl list-timers --all --no-pager
-for user in root ubuntu lunidex-deploy; do
+for user in root lunidex-deploy; do
   if sudo crontab -u "$user" -l 2>/dev/null | grep -Eq 'tcg-sealed-sync|/api/cron/tcg-sealed-sync'; then
     printf 'cron entry found for user: %s\n' "$user"
   else
@@ -175,6 +175,6 @@ Dans GitHub, ouvrir **Actions → Deploy OVH production** et lancer le workflow 
 
 Quand `activate_tcg_sealed_sync=true`, la condition du job `deploy` l'exclut explicitement; seul `enable_production_crons` peut s'exécuter. Le formulaire ne construit donc pas d'image, ne lance pas un preflight de déploiement et ne modifie pas le conteneur. Approuver l'environnement protégé `ovh-production` si GitHub le demande.
 
-Le wrapper refuse l'activation si le marqueur `LEGACY_SCHEDULES_DISABLED` manque, si l'ancien marqueur global `ENABLE_PRODUCTION_CRONS` est présent, si les variables d'exécution ou le secret cron sont absents, si l'image Docker active ne correspond pas au digest immuable `APP_IMAGE_REF`, si un timer de préproduction est actif, si le timer ou le marqueur `metrics-retention` est actif, si la santé de l'application échoue, si Neon Auth ne répond pas HTTP 200 ou si le contrôle PostgreSQL read-only unique `SELECT 1` échoue. Il écrit seulement le marqueur individuel `cron-enabled/tcg-sealed-sync` avec les droits du mécanisme master, ne montre aucune valeur d'environnement et n'effectue aucune synchronisation immédiate.
+Le wrapper et le runner administratif refusent l'activation si le marqueur `LEGACY_SCHEDULES_DISABLED` manque, si l'ancien marqueur global `ENABLE_PRODUCTION_CRONS` est présent, si les variables d'exécution ou le secret cron sont absents, si `.env` ne contient pas exactement un `APP_IMAGE_REF` GHCR au format digest immuable, ou si la référence configurée ne correspond pas exactement à l'image Docker active. Le runner vérifie aussi que l'image possède un label de révision source complet de 40 caractères hexadécimaux; le digest configuré reste l'ancre immuable de l'artefact, sans verrouillage sur un ancien digest/source. Le wrapper refuse également un timer de préproduction actif, le timer ou le marqueur `metrics-retention`, un échec de santé de l'application, Better Auth autre que HTTP 200 ou l'échec du contrôle PostgreSQL en lecture seule `SELECT 1`. Il écrit seulement le marqueur individuel `cron-enabled/tcg-sealed-sync` avec les droits du mécanisme master, ne montre aucune valeur d'environnement et n'effectue aucune synchronisation immédiate.
 
 À succès, le workflow vérifie que le timer Scellé est actif sans lancer le service, puis affiche sa prochaine échéance. Le runner master conserve son verrou partagé, les marqueurs par tâche et ses contrôles d'exécution. Ses logs ajoutent la durée HTTP et, pour le TCG scellé uniquement, `catalogue_products`, `price_guide_entries` et `matched_products` après validation numérique; aucune réponse complète, donnée source, hash, secret ou identifiant d'exécution n'est journalisé. `catalogue_products` décrit le nombre de produits du catalogue source traité par la synchronisation, pas le nombre de lignes SQL effectivement modifiées. `Persistent=false` empêche le rattrapage des exécutions manquées.

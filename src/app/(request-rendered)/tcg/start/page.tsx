@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { TCGStartPage } from './TCGStartPage';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { getServerAuthUser } from '@/lib/neon/auth';
+import { getServerAuthUser } from '@/lib/auth/server';
 
 const getTCGStartAuthUser = cache(getServerAuthUser);
 

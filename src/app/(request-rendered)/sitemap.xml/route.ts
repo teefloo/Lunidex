@@ -25,7 +25,7 @@ export async function GET(): Promise<Response> {
   try {
     const result = await getSitemapXmlResolver().resolve(
       'index',
-      'neon-sealed-products',
+      'postgres-sealed-products',
       buildSitemapIndex,
     );
 

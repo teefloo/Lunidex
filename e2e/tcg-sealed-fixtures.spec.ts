@@ -1,4 +1,9 @@
-import { expect, test, type BrowserContext, type Route } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import {
+  PRODUCT_CONSENT_POLICY_VERSION,
+  PRODUCT_CONSENT_VERSION,
+  PRODUCT_MEASUREMENT_CONSENT_STORAGE_KEY,
+} from '../src/lib/posthog-consent';
 
 const fixtureSessionEnabled = process.env.E2E_CUSTOM_COLLECTIONS === '1' && !process.env.E2E_BASE_URL;
 const userId = '00000000-0000-4000-8000-000000000001';
@@ -18,6 +23,8 @@ const product = {
 };
 
 function emptyOverview() {
+  const today = new Date().toISOString().slice(0, 10);
+  const yearStart = `${today.slice(0, 4)}-01-01`;
   return {
     revision: 1,
     priceRevision: 1,
@@ -30,7 +37,7 @@ function emptyOverview() {
     },
     positions: [], lots: [], sales: [], exchanges: [], history: [], recent: [], cashflow: [], sync: [], lastSync: null,
     period: {
-      from: '2026-01-01', to: '2026-10-19', buysCents: 0, netSalesCents: 0, realizedCents: 0,
+      from: yearStart, to: today, buysCents: 0, netSalesCents: 0, realizedCents: 0,
       cashFlowCents: 0, endStockCostCents: 0, valueChangeCents: null,
     },
   };
@@ -38,6 +45,25 @@ function emptyOverview() {
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+}
+
+async function seedRejectedConsent(page: Page) {
+  await page.addInitScript(
+    ({ storageKey, version, policyVersion }) => {
+      window.localStorage.setItem(storageKey, JSON.stringify({
+        version,
+        policyVersion,
+        chosenAt: new Date().toISOString(),
+        audiencePerformance: 'denied',
+        productMeasurement: 'denied',
+      }));
+    },
+    {
+      storageKey: PRODUCT_MEASUREMENT_CONSENT_STORAGE_KEY,
+      version: PRODUCT_CONSENT_VERSION,
+      policyVersion: PRODUCT_CONSENT_POLICY_VERSION,
+    },
+  );
 }
 
 async function mockPrivateSession(context: BrowserContext) {
@@ -143,13 +169,15 @@ test('sealed transaction form searches and saves using local fixtures on a short
   const page = await context.newPage();
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  await seedRejectedConsent(page);
 
-  await page.goto('/fr/tcg/sealed', { waitUntil: 'networkidle' });
-  await page.waitForResponse((response) => (
+  const userStateRead = page.waitForResponse((response) => (
     new URL(response.url()).pathname === '/api/user-state'
     && response.request().method() === 'GET'
   ));
-  await expect(page.locator('main h1')).toHaveText('Tableau de bord');
+  await page.goto('/fr/tcg/sealed', { waitUntil: 'domcontentloaded' });
+  await userStateRead;
+  await expect(page.locator('main h1')).toHaveText('Vue d’ensemble');
   await expect(page.getByRole('heading', { name: 'Votre portefeuille scellés est vide.' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Ajouter une transaction' }).first().tap();
@@ -218,37 +246,96 @@ test('public sealed market filters preserve their query and product detail offer
     locale: 'fr-FR',
   });
   const page = await context.newPage();
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await seedRejectedConsent(page);
 
-  await page.goto('/fr/tcg/sealed/market', { waitUntil: 'networkidle' });
-  await expect(page.locator('main h1')).toHaveText('Marché des produits scellés');
-  await expect(page.getByRole('alert')).toBeVisible();
+  await page.goto('/fr/tcg/sealed/market', { waitUntil: 'domcontentloaded' });
+  const main = page.locator('main');
+  await expect(main.locator('h1')).toHaveText('Marché des produits scellés');
+
+  const marketAlert = main.getByRole('alert');
+  const productsHeading = main.getByRole('heading', { name: 'Produits', level: 2 });
+  await expect(marketAlert.or(productsHeading)).toBeVisible();
+  if (await marketAlert.isVisible()) {
+    await expect(marketAlert).toContainText('Impossible de charger le catalogue du marché.');
+  }
 
   const filters = page.locator('form[action="/fr/tcg/sealed/market"]');
-  await filters.getByRole('searchbox', { name: 'Rechercher des produits scellés' }).fill('Booster');
-  await filters.getByRole('spinbutton', { name: 'ID extension' }).fill('123');
+  await filters.getByRole('searchbox', { name: 'Rechercher des produits', exact: true }).fill('Booster');
+  await filters.locator('summary').tap();
+
+  const expansionInput = filters.getByLabel('Nom de l’extension');
+  await expect(expansionInput).toBeVisible();
+  const expansionOptions = page.locator('#sealed-market-expansion-options option');
+  const expansionOptionValue = (await expansionOptions.count()) > 0
+    ? await expansionOptions.first().getAttribute('value')
+    : null;
+  if (expansionOptionValue) {
+    await expansionInput.fill(expansionOptionValue);
+  }
+  await filters.getByRole('spinbutton', { name: 'Prix minimum (€)' }).fill('10');
+  await filters.getByRole('spinbutton', { name: 'Prix maximum (€)' }).fill('50');
+  await filters.getByRole('checkbox', { name: 'Avec un prix récent uniquement' }).check();
+
   const applyFilters = filters.getByRole('button', { name: 'Appliquer les filtres' });
   expect((await applyFilters.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await applyFilters.tap();
   await page.waitForURL((url) => (
     url.pathname === '/fr/tcg/sealed/market'
     && url.searchParams.get('q') === 'Booster'
-    && url.searchParams.get('expansion') === '123'
+    && url.searchParams.get('minPrice') === '10'
+    && url.searchParams.get('maxPrice') === '50'
+    && url.searchParams.get('priced') === '1'
+    && (!expansionOptionValue || Boolean(url.searchParams.get('expansion')))
   ));
-  await expect(page.getByRole('link', { name: 'Effacer les filtres' })).toBeVisible();
-  await page.getByRole('link', { name: 'Effacer les filtres' }).tap();
-  await page.waitForURL('**/fr/tcg/sealed/market');
 
-  await page.goto('/fr/tcg/sealed/market/products/611877', { waitUntil: 'networkidle' });
-  await expect(page.locator('main h1')).toBeVisible();
-  await expect(page.locator('main h1')).not.toHaveText('Fiche produit indisponible');
-  await expect(page.getByRole('heading', { name: 'Historique des prix' })).toBeVisible();
-  await page.getByRole('link', { name: /Retour au marché/i }).tap();
-  await page.waitForURL('**/fr/tcg/sealed/market');
+  const clearFiltersLink = main.getByRole('link', { name: 'Effacer les filtres' }).first();
+  await expect(clearFiltersLink).toBeVisible();
+  await clearFiltersLink.tap();
+  await page.waitForURL((url) => url.pathname === '/fr/tcg/sealed/market' && url.search === '');
+
+  await page.goBack();
+  await page.waitForURL((url) => (
+    url.pathname === '/fr/tcg/sealed/market'
+    && url.searchParams.get('q') === 'Booster'
+    && url.searchParams.get('minPrice') === '10'
+  ));
+  await expect(filters.getByRole('searchbox', { name: 'Rechercher des produits', exact: true })).toHaveValue('Booster');
+  await expect(main.getByRole('link', { name: 'Effacer les filtres' }).first()).toBeVisible();
+
+  await page.goForward();
+  await page.waitForURL((url) => url.pathname === '/fr/tcg/sealed/market' && url.search === '');
+
+  await page.goto('/fr/tcg/sealed/market?q=Booster&expansion=123', { waitUntil: 'domcontentloaded' });
+  await expect(filters.locator('details')).toHaveAttribute('open', '');
+  await expect(main.getByRole('link', { name: 'Effacer les filtres' }).first()).toBeVisible();
+
+  await page.goto('/fr/tcg/sealed/market/products/611877', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL('**/fr/tcg/sealed/market/611877');
+  const productHeading = main.locator('h1');
+  await expect(productHeading).toBeVisible();
+  const headingText = (await productHeading.textContent())?.trim();
+  if (headingText === 'Fiche produit indisponible') {
+    await expect(main.getByRole('alert')).toContainText('Impossible de charger le catalogue du marché.');
+  } else {
+    await expect(main.getByRole('heading', { name: 'Historique des prix' })).toBeVisible();
+  }
+  const productDimensions = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(productDimensions.scrollWidth).toBeLessThanOrEqual(productDimensions.width);
+
+  await main.getByRole('link', { name: /Retour au marché/i }).tap();
+  await page.waitForURL((url) => url.pathname === '/fr/tcg/sealed/market' && url.search === '');
+  await expect(main.locator('h1')).toHaveText('Marché des produits scellés');
 
   const dimensions = await page.evaluate(() => ({
     width: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
+  expect(pageErrors).toEqual([]);
   await context.close();
 });

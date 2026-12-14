@@ -85,6 +85,48 @@ describe('API cache resilience', () => {
     expect(JSON.parse(localStorage.getItem(`${CACHE_PREFIX}card-3`) ?? '{}')).toMatchObject({ data: { id: 'card-3' } });
   });
 
+  it('bounds the localStorage fallback when IndexedDB is unavailable', async () => {
+    localStorage.setItem('primedex-preferences', 'keep');
+    vi.stubGlobal('window', { localStorage });
+
+    await Promise.all(Array.from({ length: 650 }, (_, index) => cache.setCachedData(`fallback-${index}`, index)));
+
+    const cacheKeys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
+      .filter((key) => key?.startsWith(CACHE_PREFIX));
+    expect(cacheKeys.length).toBeLessThanOrEqual(500);
+    expect(localStorage.getItem('primedex-preferences')).toBe('keep');
+    expect(localStorage.getItem(`${CACHE_PREFIX}fallback-649`)).not.toBeNull();
+  });
+
+  it('prunes an oversized legacy localStorage mirror even when IndexedDB is available', async () => {
+    localStorage.setItem('primedex-preferences', 'keep');
+    for (let index = 0; index < 510; index += 1) {
+      localStorage.setItem(`${CACHE_PREFIX}legacy-${index}`, localCacheItem(index, index));
+    }
+
+    await cache.setCachedData('fresh', 'latest');
+
+    const cacheKeys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
+      .filter((key) => key?.startsWith(CACHE_PREFIX));
+    expect(cacheKeys.length).toBeLessThanOrEqual(500);
+    expect(localStorage.getItem('primedex-preferences')).toBe('keep');
+    expect(localStorage.getItem(`${CACHE_PREFIX}legacy-0`)).toBeNull();
+    expect(localStorage.getItem(`${CACHE_PREFIX}legacy-509`)).not.toBeNull();
+    expect(localStorage.getItem(`${CACHE_PREFIX}fresh`)).not.toBeNull();
+  });
+
+  it('keeps IndexedDB writes usable when localStorage access throws', async () => {
+    vi.stubGlobal('window', {
+      indexedDB: {},
+      get localStorage() {
+        throw new DOMException('Storage is blocked', 'SecurityError');
+      },
+    });
+
+    await expect(cache.setCachedData('card-4', { id: 'card-4' })).resolves.toBeUndefined();
+    expect(idbKeyval.setMany).toHaveBeenCalledOnce();
+  });
+
   it('batches a burst of 100 writes into one scan and one write transaction', async () => {
     await Promise.all(Array.from({ length: 100 }, (_, index) => cache.setCachedData(`card-${index}`, { id: index })));
     expect(idbKeyval.keys).toHaveBeenCalledTimes(1);
@@ -112,8 +154,9 @@ describe('API cache resilience', () => {
     expect(idbKeyval.getMany).not.toHaveBeenCalled();
   });
 
-  it('serializes successive batches and keeps the capacity under a larger burst', async () => {
+  it('serializes successive batches and bounds both cache mirrors under a larger burst', async () => {
     const values = new Map<IDBValidKey, unknown>([['primedex-preferences', 'keep']]);
+    localStorage.setItem('primedex-preferences', 'keep');
     vi.mocked(idbKeyval.keys).mockImplementation(async () => [...values.keys()]);
     vi.mocked(idbKeyval.getMany).mockImplementation(async (keys) => keys.map((key) => values.get(key)));
     vi.mocked(idbKeyval.setMany).mockImplementation(async (entries) => {
@@ -126,8 +169,11 @@ describe('API cache resilience', () => {
     expect(values.size).toBeLessThanOrEqual(501);
     expect(values.get('primedex-preferences')).toBe('keep');
     expect(values.get(`${CACHE_PREFIX}new-649`)).toMatchObject({ data: 649 });
+    expect(localStorage.getItem('primedex-preferences')).toBe('keep');
+    expect(localStorage.getItem(`${CACHE_PREFIX}new-0`)).toBeNull();
+    expect(localStorage.getItem(`${CACHE_PREFIX}new-649`)).not.toBeNull();
     expect(idbKeyval.keys).toHaveBeenCalledTimes(7);
-    expect(localStorage.length).toBe(650);
+    expect(localStorage.length).toBeLessThanOrEqual(501);
   });
 
   it('settles every queued writer if a storage transaction rejects', async () => {

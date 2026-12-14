@@ -195,7 +195,7 @@ test.describe('authenticated custom binder lifecycle', () => {
         markPhase('cleanup-account-removal-started');
         let accountDeleted = false;
         try {
-          // UI account deletion returns 202 pending on Managed Neon Auth /delete-user (tracked in #112);
+          // UI account deletion can return 202 pending while Better Auth completes account cleanup;
           // use the validated lunidex-test synthetic cleanup and verified_zero check here.
           accountDeleted = cleanupSyntheticAccountInLunidexTest(cleanup.credentials, markPhase);
         } catch {

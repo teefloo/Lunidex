@@ -13,14 +13,14 @@ import { PRODUCT_CONSENT_POLICY_VERSION, PRODUCT_CONSENT_VERSION } from '@/lib/p
 const STORAGE_KEY = 'primedex-cookie-consent';
 
 const preferenceLabels: Record<SupportedLanguage, { audience: string; product: string; save: string; customize: string }> = {
-  en: { audience: 'Performance measurement (Sentry)', product: 'Product measurement (Neon, PostHog)', save: 'Save my choices', customize: 'Customize' },
-  fr: { audience: 'Mesure des performances (Sentry)', product: 'Mesure produit (Neon, PostHog)', save: 'Enregistrer mes choix', customize: 'Personnaliser' },
-  es: { audience: 'Medición del rendimiento (Sentry)', product: 'Medición del producto (Neon, PostHog)', save: 'Guardar mis elecciones', customize: 'Personalizar' },
-  de: { audience: 'Leistungsmessung (Sentry)', product: 'Produktmessung (Neon, PostHog)', save: 'Meine Auswahl speichern', customize: 'Anpassen' },
-  it: { audience: 'Misurazione delle prestazioni (Sentry)', product: 'Misurazione del prodotto (Neon, PostHog)', save: 'Salva le mie scelte', customize: 'Personalizza' },
-  ja: { audience: 'パフォーマンス測定（Sentry）', product: '製品利用状況の測定（Neon、PostHog）', save: '選択を保存', customize: 'カスタマイズ' },
-  ko: { audience: '성능 측정 (Sentry)', product: '제품 측정 (Neon, PostHog)', save: '선택 저장', customize: '맞춤 설정' },
-  zh: { audience: '性能测量（Sentry）', product: '产品使用情况测量（Neon、PostHog）', save: '保存我的选择', customize: '自定义' },
+  en: { audience: 'Performance measurement (Sentry)', product: 'Product measurement (Lunidex server, PostHog)', save: 'Save my choices', customize: 'Customize' },
+  fr: { audience: 'Mesure des performances (Sentry)', product: 'Mesure produit (serveur Lunidex, PostHog)', save: 'Enregistrer mes choix', customize: 'Personnaliser' },
+  es: { audience: 'Medición del rendimiento (Sentry)', product: 'Medición del producto (servidor de Lunidex, PostHog)', save: 'Guardar mis elecciones', customize: 'Personalizar' },
+  de: { audience: 'Leistungsmessung (Sentry)', product: 'Produktmessung (Lunidex-Server, PostHog)', save: 'Meine Auswahl speichern', customize: 'Anpassen' },
+  it: { audience: 'Misurazione delle prestazioni (Sentry)', product: 'Misurazione del prodotto (server Lunidex, PostHog)', save: 'Salva le mie scelte', customize: 'Personalizza' },
+  ja: { audience: 'パフォーマンス測定（Sentry）', product: '製品利用状況の測定（Lunidex サーバー、PostHog）', save: '選択を保存', customize: 'カスタマイズ' },
+  ko: { audience: '성능 측정 (Sentry)', product: '제품 측정 (Lunidex 서버, PostHog)', save: '선택 저장', customize: '맞춤 설정' },
+  zh: { audience: '性能测量（Sentry）', product: '产品使用情况测量（Lunidex 服务端、PostHog）', save: '保存我的选择', customize: '自定义' },
 };
 
 function readStoredConsent(): ProductConsent | null {
@@ -139,38 +139,40 @@ export default function CookieBanner() {
       aria-label="Cookie consent"
       aria-labelledby="cookie-consent-title"
       aria-describedby="cookie-consent-description cookie-consent-disclaimer"
-      className="cookie-consent-banner pointer-events-none fixed inset-x-2 z-50 sm:inset-x-6"
+      className="cookie-consent-banner pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] z-50 sm:left-[max(1.5rem,env(safe-area-inset-left))] sm:right-[max(1.5rem,env(safe-area-inset-right))]"
       ref={bannerRef}
     >
-      <div className="glass-panel pointer-events-none mx-auto w-full max-w-xl p-3 sm:p-5">
-        <div className="flex items-start gap-2 sm:gap-3">
-          <span
-            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[color-mix(in_oklab,var(--accent)_45%,transparent)] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)] text-accent sm:h-9 sm:w-9"
-            aria-hidden="true"
-          >
-            <Cookie className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 id="cookie-consent-title" className="font-display text-[0.8125rem] font-semibold leading-tight tracking-tight text-foreground sm:text-base">
-              {t('legal.banner.title')}
-            </h2>
-            <p id="cookie-consent-description" className="mt-1 max-h-[2.3rem] overflow-hidden text-[0.6875rem] leading-snug text-muted-foreground sm:mt-1.5 sm:max-h-none sm:overflow-visible sm:text-[0.8125rem] sm:leading-relaxed">
-              {t('legal.banner.description')}
-            </p>
-            <p id="cookie-consent-disclaimer" className="sr-only sm:not-sr-only sm:mt-2 sm:text-xs sm:leading-relaxed">
-              {t('legal.banner.disclaimer')}{' '}
-              <Link
-                href={cookiesHref}
-                className="pointer-events-auto touch-target inline-flex items-center rounded-sm text-foreground/90 underline underline-offset-2 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+      <div className="glass-panel pointer-events-auto mx-auto max-h-[min(15rem,calc(100dvh-var(--app-bottom-nav-height,0px)-var(--app-site-header-height,4rem)-1rem))] w-full max-w-xl overflow-y-auto p-2.5 sm:max-h-none sm:overflow-visible sm:p-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary sm:h-8 sm:w-8"
+                aria-hidden="true"
               >
-                {t('legal.banner.policy_link')}
-              </Link>
-            </p>
+                <Cookie className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              </span>
+              <h2 id="cookie-consent-title" className="font-display text-xs font-semibold leading-tight tracking-tight text-foreground sm:text-base">
+                {t('legal.banner.title')}
+              </h2>
+            </div>
+            <Link
+              href={cookiesHref}
+              className="touch-target inline-flex shrink-0 items-center rounded-sm px-1 text-[0.6875rem] font-semibold text-primary underline underline-offset-2 outline-none transition-colors hover:text-primary/80 focus-visible:ring-2 focus-visible:ring-ring/40 sm:text-xs"
+            >
+              {t('legal.banner.policy_link')}
+            </Link>
           </div>
+          <p id="cookie-consent-description" className="mt-1 text-[0.7rem] leading-[1.35] text-muted-foreground sm:mt-1.5 sm:text-[0.8125rem] sm:leading-relaxed">
+            {t('legal.banner.description')}
+          </p>
+          <p id="cookie-consent-disclaimer" className="mt-1 text-[0.6875rem] leading-[1.35] text-muted-foreground sm:mt-1.5 sm:text-xs sm:leading-relaxed">
+            {t('legal.banner.disclaimer')}
+          </p>
         </div>
 
         {customizing && (
-          <fieldset className="pointer-events-auto mt-3 space-y-3 rounded-sm border border-border/40 p-2.5 sm:mt-4 sm:p-3">
+          <fieldset className="mt-2.5 space-y-2.5 rounded-sm border border-border/40 p-2.5 sm:mt-4 sm:space-y-3 sm:p-3">
             <legend className="px-1 text-xs font-semibold sm:text-sm">{t('legal.banner.manage', { defaultValue: 'Manage preferences' })}</legend>
             <label className="flex min-h-11 items-start gap-3 text-sm">
               <input ref={firstPreferenceRef} type="checkbox" checked={audiencePerformance} onChange={(event) => setAudiencePerformance(event.target.checked)} />
@@ -183,12 +185,21 @@ export default function CookieBanner() {
             <Button type="button" size="touch" onClick={() => save(audiencePerformance, productMeasurement)}>{labels.save}</Button>
           </fieldset>
         )}
-        <div className="pointer-events-none mt-3 grid grid-cols-3 gap-1.5 sm:mt-4 sm:flex sm:items-center sm:justify-end sm:gap-2.5">
-          <Button type="button" variant="default" size="touch" className="pointer-events-auto w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={handleReject}>
+        <div className="mt-2 grid grid-cols-3 gap-1.5 sm:mt-4 sm:flex sm:items-center sm:justify-end sm:gap-2.5">
+          <Button type="button" variant="default" size="touch" className="w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={handleReject}>
             {t('legal.banner.reject', { defaultValue: 'Reject all' })}
           </Button>
-          <Button type="button" variant="ghost" size="touch" className="pointer-events-auto w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={() => setCustomizing(true)}>{labels.customize}</Button>
-          <Button type="button" variant="default" size="touch" className="pointer-events-auto w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={handleAccept}>
+          <Button
+            type="button"
+            variant="outline"
+            size="touch"
+            aria-expanded={customizing}
+            className="w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap"
+            onClick={() => setCustomizing((current) => !current)}
+          >
+            {labels.customize}
+          </Button>
+          <Button type="button" variant="default" size="touch" className="w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={handleAccept}>
             {t('legal.banner.accept', { defaultValue: 'Accept all' })}
           </Button>
         </div>

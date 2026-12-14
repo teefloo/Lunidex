@@ -27,7 +27,7 @@ import { getAllSets, getCardsBySet } from '@/lib/api/tcg';
 import { isIndexableTCGSetCardList } from '@/lib/tcg-seo';
 import type { TCGSet } from '@/types/tcg';
 import type { SupportedLanguage } from '@/lib/languages';
-import { getNeonClient } from '@/lib/neon/server';
+import { getPostgresClient } from '@/lib/database/postgres';
 import { SEALED_PRODUCT_CATEGORY_IDS } from '@primedex/core/types/sealed';
 
 const TCG_CARD_LIST_URL = 'https://api.tcgdex.net/v2/en/cards';
@@ -249,7 +249,7 @@ function getIndexableSetsForSitemap(): Promise<SitemapDataSource<TCGSet[]>> {
 
 const getSealedProductSitemapIdsCached = unstable_cache(
   async (): Promise<SitemapDataSource<number[]>> => {
-    const sql = getNeonClient();
+    const sql = getPostgresClient();
     if (!sql) throw new Error('Public sealed product sitemap requires the catalogue data service.');
 
     const rows = await sql.query(`
@@ -260,7 +260,7 @@ const getSealedProductSitemapIdsCached = unstable_cache(
     `, [[...SEALED_PRODUCT_CATEGORY_IDS]]) as unknown as Array<{ cardmarket_product_id: number | string }>;
     const ids = rows.map((row) => Number(row.cardmarket_product_id));
     if (ids.some((id) => !Number.isSafeInteger(id) || id < 1)) {
-      throw new Error('Neon returned an invalid cardmarket product id for the public sitemap.');
+      throw new Error('PostgreSQL returned an invalid cardmarket product id for the public sitemap.');
     }
     return sourced([...new Set(ids)]);
   },
@@ -270,7 +270,7 @@ const getSealedProductSitemapIdsCached = unstable_cache(
 
 const hasSealedProductSitemapDataCached = unstable_cache(
   async (): Promise<SitemapDataSource<boolean>> => {
-    const sql = getNeonClient();
+    const sql = getPostgresClient();
     if (!sql) throw new Error('Public sealed product sitemap requires the catalogue data service.');
 
     const rows = await sql.query(`
@@ -291,7 +291,7 @@ function getCompleteTcgCardIdsForSitemap(): Promise<SitemapDataSource<string[]>>
 }
 
 function getSealedProductSitemapIdsForSitemap(): Promise<SitemapDataSource<number[]>> {
-  return singleFlight('neon-sealed-product-ids', getSealedProductSitemapIdsCached);
+  return singleFlight('postgres-sealed-product-ids', getSealedProductSitemapIdsCached);
 }
 
 export async function getSealedProductSitemapProductIds(): Promise<number[]> {
@@ -303,7 +303,7 @@ export async function hasSealedProductSitemapData(): Promise<boolean> {
 }
 
 export async function getSealedProductSitemapAvailability(): Promise<SitemapDataSource<boolean>> {
-  return singleFlight('neon-sealed-product-availability', hasSealedProductSitemapDataCached);
+  return singleFlight('postgres-sealed-product-availability', hasSealedProductSitemapDataCached);
 }
 
 export async function getSitemapEntries(

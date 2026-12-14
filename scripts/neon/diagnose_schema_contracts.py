@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a bounded, allowlisted, read-only Neon schema diagnostic."""
+"""Run a bounded, allowlisted, read-only migration-source schema diagnostic."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ ERROR_CATEGORIES = {
 DIAGNOSTIC_PHASES = {
     "url_validation", "client_connection", "client_tls_verification", "backend_tls_observation",
     "read_only_transaction", "minimal_query", "contract_0003",
-    "contract_0007", "contract_0009", "migration_registry", "complete",
+    "contract_0007", "contract_0009", "contract_0013", "migration_registry", "complete",
 }
 
 
@@ -323,15 +323,38 @@ CONTRACT_0003_SELECT = r"""SELECT json_build_object(
         AND is_nullable = 'NO'
         AND column_default = '''{}''::jsonb'
     ),
+    'tcg_collection_cards_v3_function_contract_ok', EXISTS (
+      SELECT 1
+      FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_language l ON l.oid = p.prolang
+      WHERE p.oid = to_regprocedure('public.tcg_collection_cards_v3(jsonb)')
+        AND p.prorettype = 'pg_catalog.jsonb'::regtype
+        AND p.proargnames = ARRAY['p_cards']::text[]
+        AND l.lanname = 'sql'
+        AND p.provolatile = 'i'
+        AND NOT p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '356e984878b86636e13d97c0a09483a8'
+        AND EXISTS (
+          SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
+          WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
+            = 'search_path=pg_catalog,public'
+        )
+    ),
     'physical_tcg_collection_state_count_function_contract_ok', EXISTS (
       SELECT 1
       FROM pg_catalog.pg_proc p
       JOIN pg_catalog.pg_language l ON l.oid = p.prolang
       WHERE p.oid = to_regprocedure('public.physical_tcg_collection_state_count(jsonb)')
         AND p.prorettype = 'pg_catalog.int4'::regtype
-        AND l.lanname = 'plpgsql'
+        AND p.proargnames = ARRAY['p_state']::text[]
+        AND l.lanname = 'sql'
         AND p.provolatile = 'i'
         AND NOT p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '5754aa62b2539ea93b379fff59a4b8f5'
         AND EXISTS (
           SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
           WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
@@ -344,9 +367,32 @@ CONTRACT_0003_SELECT = r"""SELECT json_build_object(
       JOIN pg_catalog.pg_language l ON l.oid = p.prolang
       WHERE p.oid = to_regprocedure('public.physical_tcg_owned_count(jsonb)')
         AND p.prorettype = 'pg_catalog.int4'::regtype
+        AND p.proargnames = ARRAY['p_data']::text[]
         AND l.lanname = 'plpgsql'
         AND p.provolatile = 'i'
         AND NOT p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '9968042c94e66f529141794d0963c4e3'
+        AND EXISTS (
+          SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
+          WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
+            = 'search_path=pg_catalog,public'
+        )
+    ),
+    'distinct_tcg_owned_count_v1_fallback_contract_ok', EXISTS (
+      SELECT 1
+      FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_language l ON l.oid = p.prolang
+      WHERE p.oid = to_regprocedure('public.distinct_tcg_owned_count(jsonb)')
+        AND p.prorettype = 'pg_catalog.int4'::regtype
+        AND p.proargnames = ARRAY['p_cards']::text[]
+        AND l.lanname = 'sql'
+        AND p.provolatile = 'i'
+        AND NOT p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '20cffbbdac5cb955314aa2098ebb6a30'
         AND EXISTS (
           SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
           WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
@@ -375,21 +421,56 @@ CONTRACT_0003_SELECT = r"""SELECT json_build_object(
         AND p.prorettype = 'pg_catalog.trigger'::regtype
         AND l.lanname = 'plpgsql'
         AND p.prosecdef
+        AND md5(regexp_replace(p.prosrc,
+          '^[[:space:]]+|[[:space:]]+$', '', 'g'))
+          = '2ed35a52e91e6f0b0cdbcbeac4f07bb7'
         AND EXISTS (
           SELECT 1 FROM unnest(coalesce(p.proconfig, ARRAY[]::text[])) AS cfg(setting)
           WHERE regexp_replace(lower(cfg.setting), '[[:space:]]', '', 'g')
             = 'search_path=pg_catalog,public'
         )
+    ),
+    'sync_friend_snapshots_trigger_contract_ok', (
+      EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_trigger t
+        WHERE t.tgrelid = to_regclass('public.user_state')
+          AND t.tgname = 'sync_friend_snapshots_on_user_state'
+          AND t.tgfoid = to_regprocedure('public.sync_friend_snapshots()')
+          AND NOT t.tgisinternal
+          AND t.tgenabled = 'O'
+          AND t.tgtype = 29
+          AND t.tgattr::text = (
+            SELECT a.attnum::text
+            FROM pg_catalog.pg_attribute a
+            WHERE a.attrelid = to_regclass('public.user_state')
+              AND a.attname = 'data'
+              AND a.attnum > 0
+              AND NOT a.attisdropped
+          )
+          AND t.tgqual IS NULL
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_trigger t
+        WHERE t.tgrelid = to_regclass('public.user_state')
+          AND t.tgfoid = to_regprocedure('public.sync_friend_snapshots()')
+          AND t.tgname <> 'sync_friend_snapshots_on_user_state'
+          AND NOT t.tgisinternal
+      )
     )
   )::text"""
 
 CONTRACT_0003_FLAG_ALLOWLIST = (
     'friend_collection_snapshots_exists',
     'collection_state_contract_ok',
+    'tcg_collection_cards_v3_function_contract_ok',
     'physical_tcg_collection_state_count_function_contract_ok',
     'physical_tcg_owned_count_function_contract_ok',
+    'distinct_tcg_owned_count_v1_fallback_contract_ok',
     'sync_public_profile_function_contract_ok',
-    'sync_friend_snapshots_function_contract_ok'
+    'sync_friend_snapshots_function_contract_ok',
+    'sync_friend_snapshots_trigger_contract_ok'
 )
 
 CONTRACT_0007_SELECT = r"""SELECT json_build_object(
@@ -870,6 +951,19 @@ CONTRACT_0007_FLAG_ALLOWLIST = (
 CONTRACT_0009_SELECT = r"""SELECT json_build_object(
     'refresh_targets_table_exists',
       to_regclass('public.tcg_price_history_refresh_targets') IS NOT NULL,
+    'refresh_targets_relation_contract_ok', coalesce((
+      SELECT c.relkind = 'r' AND c.relpersistence = 'p'
+        AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity AND NOT c.relispartition
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t
+          WHERE t.tgrelid = c.oid AND NOT t.tgisinternal)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_rewrite r
+          WHERE r.ev_class = c.oid AND r.rulename <> '_RETURN')
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits i
+          WHERE i.inhrelid = c.oid OR i.inhparent = c.oid)
+      FROM pg_catalog.pg_class c
+      WHERE c.oid = to_regclass('public.tcg_price_history_refresh_targets')
+    ), false),
     'refresh_targets_columns_contract_ok', (
       SELECT count(*) = 4 AND coalesce(bool_and(
         CASE column_name
@@ -935,7 +1029,7 @@ CONTRACT_0009_SELECT = r"""SELECT json_build_object(
             i.indnatts = 4 AND i.indnkeyatts = 4
             AND
             lower(pg_get_indexdef(i.indexrelid)) ~
-              'using btree \(last_checked_at asc nulls first, last_seen_at desc, card_id, card_language\)'
+              'using btree \(last_checked_at( asc)? nulls first, last_seen_at desc, card_id, card_language\)'
           WHEN 'tcg_price_history_refresh_targets_seen_idx' THEN
             i.indnatts = 1 AND i.indnkeyatts = 1
             AND
@@ -960,10 +1054,162 @@ CONTRACT_0009_SELECT = r"""SELECT json_build_object(
 
 CONTRACT_0009_FLAG_ALLOWLIST = (
     'refresh_targets_table_exists',
+    'refresh_targets_relation_contract_ok',
     'refresh_targets_columns_contract_ok',
     'refresh_targets_primary_key_contract_ok',
     'refresh_targets_check_constraints_present_and_valid',
     'refresh_targets_indexes_contract_ok'
+)
+
+CONTRACT_0013_SELECT = r"""SELECT json_build_object(
+    'qualified_table_exists', to_regclass('public.tcg_price_history_qualified') IS NOT NULL,
+    'qualified_relation_contract_ok', (
+      coalesce((SELECT c.relkind = 'r' AND c.relpersistence = 'p'
+        AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity AND NOT c.relispartition
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_catalog.pg_attribute a
+          JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+          WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            AND a.attcollation <> 0 AND a.attcollation <> t.typcollation
+        )
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_description d
+          WHERE d.classoid = 'pg_catalog.pg_class'::regclass AND d.objoid = c.oid AND d.objsubid > 0)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t
+          WHERE t.tgrelid = c.oid AND NOT t.tgisinternal)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_rewrite r
+          WHERE r.ev_class = c.oid AND r.rulename <> '_RETURN')
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits i
+          WHERE i.inhrelid = c.oid OR i.inhparent = c.oid)
+      FROM pg_catalog.pg_class c WHERE c.oid = to_regclass('public.tcg_price_history_qualified')), false)
+    ),
+    'qualified_columns_contract_ok', (
+      SELECT count(*) = 15 AND coalesce(bool_and(CASE column_name
+        WHEN 'id' THEN ordinal_position = 1 AND data_type = 'bigint' AND is_nullable = 'NO'
+          AND column_default = 'nextval(''tcg_price_history_qualified_id_seq''::regclass)' AND is_generated = 'NEVER'
+        WHEN 'card_id' THEN ordinal_position = 2 AND data_type = 'text' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'set_id' THEN ordinal_position = 3 AND data_type = 'text' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'card_language' THEN ordinal_position = 4 AND data_type = 'text' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'cardmarket_product_id' THEN ordinal_position = 5 AND data_type = 'integer' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'variant' THEN ordinal_position = 6 AND data_type = 'text' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'market_language_scope' THEN ordinal_position = 7 AND data_type = 'text' AND is_nullable = 'NO' AND column_default = '''aggregate''::text' AND is_generated = 'NEVER'
+        WHEN 'condition_scope' THEN ordinal_position = 8 AND data_type = 'text' AND is_nullable = 'NO' AND column_default = '''aggregate''::text' AND is_generated = 'NEVER'
+        WHEN 'source' THEN ordinal_position = 9 AND data_type = 'text' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'metric' THEN ordinal_position = 10 AND data_type = 'text' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'currency' THEN ordinal_position = 11 AND data_type = 'character' AND character_maximum_length = 3 AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'value' THEN ordinal_position = 12 AND data_type = 'numeric' AND numeric_precision = 12 AND numeric_scale = 4 AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'source_observed_at' THEN ordinal_position = 13 AND data_type = 'timestamp with time zone' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'source_day' THEN ordinal_position = 14 AND data_type = 'date' AND is_nullable = 'YES' AND column_default IS NULL
+          AND is_generated = 'ALWAYS' AND generation_expression = '((source_observed_at AT TIME ZONE ''UTC''::text))::date'
+        WHEN 'collected_at' THEN ordinal_position = 15 AND data_type = 'timestamp with time zone' AND is_nullable = 'NO' AND column_default = 'now()' AND is_generated = 'NEVER'
+        ELSE false END), false)
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'tcg_price_history_qualified'
+    ),
+    'qualified_constraints_contract_ok', (
+      SELECT count(*) = 13 AND coalesce(bool_and(c.convalidated AND NOT c.condeferrable AND NOT c.condeferred AND CASE c.conname
+        WHEN 'tcg_price_history_qualified_card_id_card_language_cardmarke_key' THEN c.contype = 'u' AND pg_get_constraintdef(c.oid, true) = 'UNIQUE (card_id, card_language, cardmarket_product_id, set_id, variant, source, metric, currency, source_day)'
+        WHEN 'tcg_price_history_qualified_card_id_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (char_length(card_id) >= 1 AND char_length(card_id) <= 128)'
+        WHEN 'tcg_price_history_qualified_card_language_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (card_language = ANY (ARRAY[''en''::text, ''fr''::text, ''es''::text, ''it''::text, ''pt''::text, ''pt-br''::text, ''pt-pt''::text, ''de''::text, ''nl''::text, ''pl''::text, ''ru''::text, ''ja''::text, ''ko''::text, ''zh-tw''::text, ''id''::text, ''th''::text, ''zh-cn''::text]))'
+        WHEN 'tcg_price_history_qualified_cardmarket_product_id_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (cardmarket_product_id > 0)'
+        WHEN 'tcg_price_history_qualified_condition_scope_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (condition_scope = ''aggregate''::text)'
+        WHEN 'tcg_price_history_qualified_currency_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (currency = ''EUR''::bpchar)'
+        WHEN 'tcg_price_history_qualified_market_language_scope_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (market_language_scope = ''aggregate''::text)'
+        WHEN 'tcg_price_history_qualified_metric_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (metric = ''trend''::text)'
+        WHEN 'tcg_price_history_qualified_pkey' THEN c.contype = 'p' AND pg_get_constraintdef(c.oid, true) = 'PRIMARY KEY (id)'
+        WHEN 'tcg_price_history_qualified_set_id_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (char_length(set_id) >= 1 AND char_length(set_id) <= 80)'
+        WHEN 'tcg_price_history_qualified_source_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (source = ''tcgdex-cardmarket''::text)'
+        WHEN 'tcg_price_history_qualified_value_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (value > 0::numeric)'
+        WHEN 'tcg_price_history_qualified_variant_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (variant = ANY (ARRAY[''normal''::text, ''holo''::text, ''reverse''::text]))'
+        ELSE false END), false)
+      FROM pg_catalog.pg_constraint c WHERE c.conrelid = to_regclass('public.tcg_price_history_qualified')
+    ),
+    'qualified_indexes_contract_ok', (
+      SELECT count(*) = 4 AND coalesce(bool_and(i.indisvalid AND i.indisready AND i.indislive AND CASE ix.relname
+        WHEN 'tcg_price_history_qualified_card_id_card_language_cardmarke_key' THEN pg_get_indexdef(i.indexrelid) = 'CREATE UNIQUE INDEX tcg_price_history_qualified_card_id_card_language_cardmarke_key ON public.tcg_price_history_qualified USING btree (card_id, card_language, cardmarket_product_id, set_id, variant, source, metric, currency, source_day)'
+        WHEN 'tcg_price_history_qualified_collected_at_idx' THEN pg_get_indexdef(i.indexrelid) = 'CREATE INDEX tcg_price_history_qualified_collected_at_idx ON public.tcg_price_history_qualified USING btree (collected_at)'
+        WHEN 'tcg_price_history_qualified_pkey' THEN pg_get_indexdef(i.indexrelid) = 'CREATE UNIQUE INDEX tcg_price_history_qualified_pkey ON public.tcg_price_history_qualified USING btree (id)'
+        WHEN 'tcg_price_history_qualified_series_idx' THEN pg_get_indexdef(i.indexrelid) = 'CREATE INDEX tcg_price_history_qualified_series_idx ON public.tcg_price_history_qualified USING btree (card_id, card_language, variant, source_day DESC)'
+        ELSE false END), false)
+      FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class ix ON ix.oid = i.indexrelid
+      WHERE i.indrelid = to_regclass('public.tcg_price_history_qualified')
+    ),
+    'qualified_comment_contract_ok', coalesce(obj_description(to_regclass('public.tcg_price_history_qualified'), 'pg_class') =
+      'Qualified daily TCGdex/Cardmarket trend observations' || chr(59) || ' source quotes aggregate market language and card condition.', false),
+    'qualified_sequence_contract_ok', (
+      CASE WHEN NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c
+        WHERE c.oid = to_regclass('public.tcg_price_history_qualified') AND c.relkind = 'r') THEN false
+      WHEN NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid = to_regclass('public.tcg_price_history_qualified')
+          AND a.attname = 'id' AND a.attnum > 0 AND NOT a.attisdropped) THEN false
+      ELSE pg_get_serial_sequence('public.tcg_price_history_qualified', 'id') = 'public.tcg_price_history_qualified_id_seq'
+        AND EXISTS (
+          SELECT 1 FROM pg_catalog.pg_class s
+          JOIN pg_catalog.pg_sequence q ON q.seqrelid = s.oid
+          WHERE s.oid = to_regclass('public.tcg_price_history_qualified_id_seq')
+            AND q.seqtypid = 'pg_catalog.int8'::regtype AND q.seqstart = 1 AND q.seqincrement = 1
+            AND q.seqmin = 1 AND q.seqmax = 9223372036854775807 AND q.seqcache = 1 AND NOT q.seqcycle
+        ) END
+    ),
+    'share_table_exists', to_regclass('public.tcg_collection_shares') IS NOT NULL,
+    'share_relation_contract_ok', (
+      coalesce((SELECT c.relkind = 'r' AND c.relpersistence = 'p'
+        AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity AND NOT c.relispartition
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_catalog.pg_attribute a
+          JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+          WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            AND a.attcollation <> 0 AND a.attcollation <> t.typcollation
+        )
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_description d
+          WHERE d.classoid = 'pg_catalog.pg_class'::regclass AND d.objoid = c.oid AND d.objsubid > 0)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_rewrite r WHERE r.ev_class = c.oid AND r.rulename <> '_RETURN')
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits i WHERE i.inhrelid = c.oid OR i.inhparent = c.oid)
+      FROM pg_catalog.pg_class c WHERE c.oid = to_regclass('public.tcg_collection_shares')), false)
+    ),
+    'share_columns_contract_ok', (
+      SELECT count(*) = 7 AND coalesce(bool_and(CASE column_name
+        WHEN 'user_id' THEN ordinal_position = 1 AND data_type = 'uuid' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'collection_id' THEN ordinal_position = 2 AND data_type = 'uuid' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'token_hash' THEN ordinal_position = 3 AND data_type = 'text' AND is_nullable = 'NO' AND column_default IS NULL AND is_generated = 'NEVER'
+        WHEN 'show_quantities' THEN ordinal_position = 4 AND data_type = 'boolean' AND is_nullable = 'NO' AND column_default = 'false' AND is_generated = 'NEVER'
+        WHEN 'show_prices' THEN ordinal_position = 5 AND data_type = 'boolean' AND is_nullable = 'NO' AND column_default = 'false' AND is_generated = 'NEVER'
+        WHEN 'created_at' THEN ordinal_position = 6 AND data_type = 'timestamp with time zone' AND is_nullable = 'NO' AND column_default = 'now()' AND is_generated = 'NEVER'
+        WHEN 'updated_at' THEN ordinal_position = 7 AND data_type = 'timestamp with time zone' AND is_nullable = 'NO' AND column_default = 'now()' AND is_generated = 'NEVER'
+        ELSE false END), false)
+      FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'tcg_collection_shares'
+    ),
+    'share_constraints_contract_ok', (
+      SELECT count(*) = 4 AND coalesce(bool_and(c.convalidated AND NOT c.condeferrable AND NOT c.condeferred AND CASE c.conname
+        WHEN 'tcg_collection_shares_pkey' THEN c.contype = 'p' AND pg_get_constraintdef(c.oid, true) = 'PRIMARY KEY (user_id, collection_id)'
+        WHEN 'tcg_collection_shares_token_hash_check' THEN c.contype = 'c' AND pg_get_constraintdef(c.oid, true) = 'CHECK (token_hash ~ ''^[0-9a-f]{64}$''::text)'
+        WHEN 'tcg_collection_shares_token_hash_key' THEN c.contype = 'u' AND pg_get_constraintdef(c.oid, true) = 'UNIQUE (token_hash)'
+        WHEN 'tcg_collection_shares_user_id_fkey' THEN c.contype = 'f' AND pg_get_constraintdef(c.oid, true) = 'FOREIGN KEY (user_id) REFERENCES app.users(id) ON DELETE CASCADE'
+        ELSE false END), false)
+      FROM pg_catalog.pg_constraint c WHERE c.conrelid = to_regclass('public.tcg_collection_shares')
+    ),
+    'share_indexes_contract_ok', (
+      SELECT count(*) = 2 AND coalesce(bool_and(i.indisvalid AND i.indisready AND i.indislive AND CASE ix.relname
+        WHEN 'tcg_collection_shares_pkey' THEN pg_get_indexdef(i.indexrelid) = 'CREATE UNIQUE INDEX tcg_collection_shares_pkey ON public.tcg_collection_shares USING btree (user_id, collection_id)'
+        WHEN 'tcg_collection_shares_token_hash_key' THEN pg_get_indexdef(i.indexrelid) = 'CREATE UNIQUE INDEX tcg_collection_shares_token_hash_key ON public.tcg_collection_shares USING btree (token_hash)'
+        ELSE false END), false)
+      FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class ix ON ix.oid = i.indexrelid
+      WHERE i.indrelid = to_regclass('public.tcg_collection_shares')
+    ),
+    'share_comment_contract_ok', coalesce(obj_description(to_regclass('public.tcg_collection_shares'), 'pg_class') =
+      'Owner-controlled unlisted read-only links for one custom TCG binder' || chr(59) || ' stores only token hashes and opt-in fields.', false)
+  )::text"""
+
+CONTRACT_0013_FLAG_ALLOWLIST = (
+    'qualified_table_exists', 'qualified_relation_contract_ok',
+    'qualified_columns_contract_ok', 'qualified_constraints_contract_ok',
+    'qualified_indexes_contract_ok', 'qualified_comment_contract_ok',
+    'qualified_sequence_contract_ok', 'share_table_exists',
+    'share_relation_contract_ok', 'share_columns_contract_ok',
+    'share_constraints_contract_ok', 'share_indexes_contract_ok',
+    'share_comment_contract_ok',
 )
 
 CONTRACT_FLAG_ALLOWLIST = {
@@ -974,12 +1220,15 @@ CONTRACT_FLAG_ALLOWLIST = {
 
     'migration_0009': CONTRACT_0009_FLAG_ALLOWLIST,
 
+    'migration_0013': CONTRACT_0013_FLAG_ALLOWLIST,
+
 }
 
 CONTRACT_QUERY_PLAN = (
     ("migration_0003", "contract_0003", CONTRACT_0003_SELECT),
     ("migration_0007", "contract_0007", CONTRACT_0007_SELECT),
     ("migration_0009", "contract_0009", CONTRACT_0009_SELECT),
+    ("migration_0013", "contract_0013", CONTRACT_0013_SELECT),
 )
 
 REGISTRY_SELECT = r"""SELECT json_build_object('candidates', json_build_array(
@@ -1383,6 +1632,7 @@ def render_report(progress: DiagnosticProgress) -> str:
         ("migration_0003", "#### Migration 0003 — collection_state"),
         ("migration_0007", "#### Migrations 0007 — public API and multi-product exchanges"),
         ("migration_0009", "#### Migration 0009 — price history refresh targets"),
+        ("migration_0013", "#### Migrations 0008/0010 — qualified prices and collection shares"),
     )
     for migration, heading in sections:
         if migration not in progress.contracts:
@@ -1644,7 +1894,7 @@ VALUES (1, 'synthetic-fixture-only', 1);
             or type(tls["tls_active"]) is not bool
             or transaction != {"transaction_read_only": True}
             or minimal != {"minimal_query_ok": True}
-            or set(contracts) != {"migration_0003", "migration_0007", "migration_0009"}
+            or set(contracts) != {"migration_0003", "migration_0007", "migration_0009", "migration_0013"}
             or any(outcome.flags is None for outcome in contracts.values())
             or not public_registry["exists"]
             or not public_registry["is_table"]
@@ -1665,7 +1915,7 @@ def main() -> int:
                 test_url = os.environ.get("DIAGNOSTIC_TEST_DATABASE_URL", "")
                 run_preflight(test_url)
                 return 0
-            raw_url = os.environ.get("NEON_DATABASE_URL", "")
+            raw_url = os.environ.get("MIGRATION_SOURCE_DATABASE_URL", "")
             progress, has_errors = run_diagnostic(
                 raw_url,
                 on_url_validated=lambda current: print(render_url_preflight(current.url)),

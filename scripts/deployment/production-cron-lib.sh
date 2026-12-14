@@ -120,7 +120,7 @@ production_cron_check_host_preconditions() {
     return 78
   fi
   production_cron_check_runtime_environment "$root/app.env" \
-    NEON_DATABASE_URL NEON_AUTH_BASE_URL NEON_AUTH_JWKS_URL NEON_AUTH_COOKIE_SECRET LUNIDEX_CRON_SECRET || return 78
+    DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET || return 78
   if ! production_cron_check_user lunidex-deploy || ! production_cron_check_group lunidex-deploy; then
     echo "The lunidex-deploy service account or group is missing." >&2
     return 78

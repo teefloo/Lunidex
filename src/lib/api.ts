@@ -1,4 +1,4 @@
 export * from './api/rest';
 export * from './api/graphql';
 export * from './api/tcg';
-export * from './api/public-profile';
+// Server-only database queries must be imported from their leaf module.

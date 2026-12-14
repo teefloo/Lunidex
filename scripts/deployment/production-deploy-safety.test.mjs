@@ -17,7 +17,6 @@ const composePath = path.join(repositoryRoot, 'compose.production.yaml');
 const deployPath = path.join(repositoryRoot, 'scripts/deployment/deploy-production.sh');
 const rollbackPath = path.join(repositoryRoot, 'scripts/deployment/rollback-production.sh');
 const appHealthPath = path.join(repositoryRoot, 'scripts/deployment/healthcheck-production.sh');
-const authProbePath = path.join(repositoryRoot, 'scripts/deployment/check-neon-production.sh');
 const isolatedValidatorPath = path.join(repositoryRoot, 'scripts/deployment/validate-image-isolated.sh');
 const composeContractValidatorPath = path.join(repositoryRoot, 'scripts/deployment/validate-compose-runtime-contract.mjs');
 const currentMasterCheckPath = path.join(repositoryRoot, 'scripts/deployment/check-current-master-sha.sh');
@@ -35,42 +34,6 @@ function stepByName(steps, name) {
   const step = steps.find((item) => item.name === name);
   assert.ok(step, `missing workflow step: ${name}`);
   return step;
-}
-
-function runAuthProbe({ mode = 'provider', value = 'https://ep-test.neonauth.eu-central-1.aws.neon.tech/neondb/auth', status = '200', body = 'null' } = {}) {
-  const tempDir = mkdtempSync(path.join(os.tmpdir(), 'lunidex-auth-probe-test-'));
-  try {
-    const fakeCurl = path.join(tempDir, 'curl');
-    writeFileSync(fakeCurl, [
-      '#!/bin/sh',
-      'set -eu',
-      'output=',
-      'while [ "$#" -gt 0 ]; do',
-      '  case "$1" in',
-      '    --output) output=$2; shift 2 ;;',
-      '    --write-out) shift 2 ;;',
-      '    *) shift ;;',
-      '  esac',
-      'done',
-      '[ -n "$output" ]',
-      'printf %s "$PROBE_HTTP_BODY" > "$output"',
-      'printf %s "$PROBE_HTTP_STATUS"',
-      '',
-    ].join('\n'), { mode: 0o700 });
-    chmodSync(fakeCurl, 0o700);
-    return spawnSync('bash', [authProbePath, mode, value], {
-      cwd: tempDir,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        PATH: `${tempDir}:${process.env.PATH ?? ''}`,
-        PROBE_HTTP_STATUS: status,
-        PROBE_HTTP_BODY: body,
-      },
-    });
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
-  }
 }
 
 test('Compose, deploy, and manual rollback use immutable digest references', () => {
@@ -465,7 +428,7 @@ test('rollback candidate order prefers only the currently running healthy immuta
   }
 });
 
-test('both in-script and post-deploy health failures roll back without using Neon as an app failure signal', () => {
+test('application failures roll back while Better Auth availability remains an independent signal', () => {
   const deploy = read(deployPath);
   const rollback = read(rollbackPath);
   const workflow = yaml.load(read(workflowPath));
@@ -475,8 +438,8 @@ test('both in-script and post-deploy health failures roll back without using Neo
   const publicHealth = stepByName(steps, 'Verify public HTTPS smoke routes');
   const sitemapWarmup = stepByName(steps, 'Prewarm and validate production sitemap snapshots');
   const sitemapCacheReport = stepByName(steps, 'Report production sitemap volume and memory usage');
-  const neon = stepByName(steps, 'Probe Neon Auth separately from application health');
-  const neonReport = stepByName(steps, 'Report Neon availability independently of Node health');
+  const authProbe = stepByName(steps, 'Probe standalone Better Auth separately from application health');
+  const authReport = stepByName(steps, 'Report Better Auth availability independently of Node health');
   const healthScript = read(appHealthPath);
 
   assert.match(deploy, /rollback_candidates\[@\]/);
@@ -508,12 +471,12 @@ test('both in-script and post-deploy health failures roll back without using Neo
   assert.match(postDeployRollback.if, /steps\.sitemap_warmup\.outcome == 'failure'/);
   assert.match(postDeployRollback.if, /steps\.sitemap_cache_report\.outcome == 'failure'/);
   assert.match(postDeployRollback.run, /rollback-production\.sh --last-stable/);
-  assert.doesNotMatch(postDeployRollback.if, /neon_auth_probe/);
-  assert.equal(neon['continue-on-error'], true);
-  assert.match(neon.if, /success\(\)/);
-  assert.match(neonReport.run, /INCOMPLETE/);
-  assert.match(neonReport.run, /case "\$NEON_PROBE_OUTCOME"/);
-  assert.match(neonReport.if, /always\(\)/);
+  assert.doesNotMatch(postDeployRollback.if, /better_auth_probe/);
+  assert.equal(authProbe['continue-on-error'], true);
+  assert.match(authProbe.if, /success\(\)/);
+  assert.match(authReport.run, /INCOMPLETE/);
+  assert.match(authReport.run, /case "\$BETTER_AUTH_PROBE_OUTCOME"/);
+  assert.match(authReport.if, /always\(\)/);
 });
 
 test('preflight explicitly publishes its candidate image to GHCR', () => {
@@ -551,65 +514,52 @@ test('preflight scripts fail closed before touching production paths', () => {
   assert.match(preflight, /retired and performs no reads or writes/);
 });
 
-test('application health and Neon/Auth availability have independent verdicts', () => {
+test('application health and standalone Better Auth availability are reported separately', () => {
   const appHealth = read(appHealthPath);
-  const authProbe = read(authProbePath);
   const workflow = read(workflowPath);
 
   assert.match(appHealth, /api\/healthz/);
   assert.doesNotMatch(appHealth, /NEON_AUTH|NEON_DATABASE_URL|check-neon-production/);
-  assert.match(authProbe, /HTTP 402 quota response/);
-  assert.doesNotMatch(authProbe, /--write-out ['"]200|--fail-with-body/);
-  assert.match(workflow, /Probe Neon Auth separately from application health/);
+  assert.match(workflow, /Probe standalone Better Auth separately from application health/);
+  assert.match(workflow, /curl --fail --silent --show-error --max-time 10 https:\/\/lunidex\.app\/api\/auth\/get-session/);
   assert.match(workflow, /does not cause an app rollback/);
 });
 
-test('pre-deploy Neon Auth gate probes the provider base URL from the protected environment secret', () => {
-  const workflow = yaml.load(read(workflowPath));
-  const steps = workflow.jobs.deploy.steps;
-  const preDeployProbe = stepByName(steps, 'Require Neon Auth functionality before replacing production');
-  const postDeployProbe = stepByName(steps, 'Probe Neon Auth separately from application health');
+test('OVH deployment and cron contracts require PostgreSQL and standalone Better Auth only', () => {
+  const workflow = read(workflowPath);
+  const deploy = read(deployPath);
+  const cron = read(path.join(repositoryRoot, 'scripts/deployment/production-cron-lib.sh'));
+  const admin = read(path.join(repositoryRoot, 'scripts/deployment/admin-activate-tcg-sealed-sync.sh'));
 
-  assert.equal(workflow.jobs.deploy.environment, 'ovh-production');
-  assert.equal(preDeployProbe.env.NEON_AUTH_BASE_URL, '${{ secrets.NEON_AUTH_BASE_URL }}');
-  assert.match(preDeployProbe.run, /check-neon-production\.sh provider "\$NEON_AUTH_BASE_URL"/);
-  assert.doesNotMatch(preDeployProbe.run, /lunidex\.app\/api\/auth\/get-session/);
-  assert.match(postDeployProbe.run, /check-neon-production\.sh app https:\/\/lunidex\.app\/api\/auth\/get-session/);
+  assert.match(workflow, /secrets\.DATABASE_URL/);
+  assert.match(workflow, /secrets\.BETTER_AUTH_SECRET/);
+  assert.match(workflow, /vars\.BETTER_AUTH_URL/);
+  assert.match(deploy, /DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET/);
+  assert.match(cron, /DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET/);
+  assert.match(admin, /SELECT 1 AS connectivity_check/);
+  assert.match(admin, /APP_IMAGE_REF/);
+  assert.ok(admin.includes('ghcr\\.io/teefloo/lunidex@sha256:[0-9a-f]{64}'));
+  assert.match(admin, /image_ref" == "\$expected_image_ref"/);
+  assert.match(admin, /revision" =~ \^\[0-9a-f\]\{40\}\$/);
+  assert.doesNotMatch(admin, /EXPECTED_IMAGE_REF|EXPECTED_SOURCE_SHA|6bed4a085d5ffecfee01b173337b7b2579af52ee57433751a84fc7e07302ae85|da64538965092e4921e22d86fbbf5ae8d6001b53/);
+  assert.doesNotMatch(`${workflow}\n${deploy}\n${cron}\n${admin}`, /NEON_DATABASE_URL|NEON_AUTH_/);
 });
 
-test('direct Neon Auth probe validates host/path, status, and anonymous response without exposing the body', () => {
-  const reachable = runAuthProbe();
-  assert.equal(reachable.status, 0);
-  assert.match(reachable.stdout, /anonymous session endpoint returned HTTP 200 with JSON null/);
+test('administrative cron activation stages under lunidex-deploy and keeps its SSH key optional', () => {
+  const admin = read(path.join(repositoryRoot, 'scripts/deployment/admin-activate-tcg-sealed-sync.sh'));
+  const documentation = read(path.join(repositoryRoot, 'docs/operations/enable-production-tcg-sealed-sync.md'));
 
-  const wrongHost = runAuthProbe({ value: 'https://example.com/neondb/auth' });
-  assert.equal(wrongHost.status, 64);
-  assert.match(wrongHost.stderr, /configured HTTPS Neon Auth base URL/);
-
-  const wrongPath = runAuthProbe({ value: 'https://ep-test.neonauth.eu-central-1.aws.neon.tech/neondb' });
-  assert.equal(wrongPath.status, 64);
-
-  const quota = runAuthProbe({ status: '402', body: '{"code":"GENERIC_QUOTA_EXCEEDED"}' });
-  assert.equal(quota.status, 1);
-  assert.match(quota.stderr, /HTTP 402 quota response/);
-  assert.doesNotMatch(quota.stdout, /GENERIC_QUOTA_EXCEEDED/);
-
-  const unexpectedBody = runAuthProbe({ body: '{"session":null}' });
-  assert.equal(unexpectedBody.status, 1);
-  assert.match(unexpectedBody.stderr, /expected anonymous JSON null/);
-
-  const unavailable = runAuthProbe({ status: '503', body: 'unavailable' });
-  assert.equal(unavailable.status, 1);
-  assert.match(unavailable.stderr, /HTTP 503/);
-});
-
-test('post-deploy Neon Auth probe accepts only the production app session route', () => {
-  const reachable = runAuthProbe({ mode: 'app', value: 'https://lunidex.app/api/auth/get-session' });
-  assert.equal(reachable.status, 0);
-  assert.match(reachable.stdout, /anonymous session endpoint returned HTTP 200 with JSON null/);
-
-  const wrongAppRoute = runAuthProbe({ mode: 'app', value: 'https://example.com/api/auth/get-session' });
-  assert.equal(wrongAppRoute.status, 64);
+  assert.match(admin, /readonly REMOTE_USER="lunidex-deploy"/);
+  assert.match(admin, /REMOTE_TARGET="\$\{REMOTE_USER\}@\$\{REMOTE_HOST\}"/);
+  assert.match(admin, /\/home\/lunidex-deploy\/\.cache\/lunidex-cron-admin/);
+  assert.match(admin, /stat -c "%u" "\$path"/);
+  assert.match(admin, /id -u lunidex-deploy/);
+  assert.match(admin, /LUNIDEX_OVH_SSH_KEY/);
+  assert.match(admin, /scp -q "\$\{REMOTE_SSH_OPTIONS\[@\]\}"/);
+  assert.doesNotMatch(admin, /\bubuntu\b/);
+  assert.match(documentation, /SSH `lunidex-deploy@51\.255\.40\.19`/);
+  assert.match(documentation, /LUNIDEX_OVH_SSH_KEY/);
+  assert.doesNotMatch(documentation, /\bubuntu\b/);
 });
 
 test('production Caddyfile enforces rotated anonymized access logging without telemetry gates', () => {

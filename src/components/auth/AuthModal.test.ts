@@ -11,13 +11,14 @@ const mocks = vi.hoisted(() => ({
     signUp: vi.fn().mockResolvedValue({ error: null }),
     resetPassword: vi.fn().mockResolvedValue({ error: null }),
   },
+  toastSuccess: vi.fn(),
 }));
 
-vi.mock('@/lib/neon/AuthProvider', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key }),
 }));
-vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn(), success: mocks.toastSuccess } }));
 vi.mock('@/lib/posthog-client', () => ({ capturePostHogEvent: vi.fn() }));
 vi.mock('@/components/ui/LunidexLogo', () => ({ default: () => null }));
 
@@ -70,6 +71,8 @@ describe('AuthModal', () => {
   beforeEach(() => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     mocks.auth.user = null;
+    mocks.auth.signIn.mockReset().mockResolvedValue({ error: null });
+    mocks.auth.signUp.mockReset().mockResolvedValue({ error: null });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -101,6 +104,55 @@ describe('AuthModal', () => {
     await act(async () => root.render(createElement(AuthModal, { open: true, initialMode: 'signup', onOpenChange: vi.fn() })));
     expect(container.textContent).toContain('Create your account');
     expect(container.textContent).toContain('Name');
+  });
+
+  it('tells new users to check their inbox after signup', async () => {
+    mocks.toastSuccess.mockReset();
+    const onOpenChange = vi.fn();
+    await act(async () => root.render(createElement(AuthModal, { open: true, initialMode: 'signup', onOpenChange })));
+
+    const fields = [
+      container.querySelector<HTMLInputElement>('input[autocomplete="name"]'),
+      container.querySelector<HTMLInputElement>('input[type="email"]'),
+      container.querySelector<HTMLInputElement>('input[type="password"]'),
+    ];
+    const setInputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setInputValue?.call(fields[0], 'QA trainer');
+      fields[0]?.dispatchEvent(new Event('input', { bubbles: true }));
+      setInputValue?.call(fields[1], 'qa@lunidex.invalid');
+      fields[1]?.dispatchEvent(new Event('input', { bubbles: true }));
+      setInputValue?.call(fields[2], 'synthetic-only-password');
+      fields[2]?.dispatchEvent(new Event('input', { bubbles: true }));
+      container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(mocks.auth.signUp).toHaveBeenCalledWith('qa@lunidex.invalid', 'synthetic-only-password', 'QA trainer');
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Account created — check your inbox to confirm your email.');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('explains that an unverified email must be confirmed before signing in', async () => {
+    mocks.auth.signIn.mockResolvedValueOnce({
+      error: { name: 'EMAIL_NOT_VERIFIED', message: 'Verify your email address before signing in.' },
+    });
+    const onOpenChange = vi.fn();
+    await act(async () => root.render(createElement(AuthModal, { open: true, onOpenChange })));
+
+    const email = container.querySelector<HTMLInputElement>('input[type="email"]');
+    const password = container.querySelector<HTMLInputElement>('input[type="password"]');
+    const setInputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setInputValue?.call(email, 'qa@lunidex.invalid');
+      email?.dispatchEvent(new Event('input', { bubbles: true }));
+      setInputValue?.call(password, 'synthetic-only-password');
+      password?.dispatchEvent(new Event('input', { bubbles: true }));
+      container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(container.querySelector('[role="alert"]')?.textContent)
+      .toBe('Verify your email address and check your inbox before signing in.');
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('layers authentication above an open card detail modal', async () => {

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-helpers';
-import { ensureNeonUser, getNeonUserFromRequest } from '@/lib/neon/auth';
-import { isInactiveAccountError } from '@/lib/neon/errors';
-import { getNeonClient } from '@/lib/neon/server';
+import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
+import { isInactiveAccountError } from '@/lib/database/errors';
+import { getPostgresClient } from '@/lib/database/postgres';
 import { ipKey, rateLimit } from '@/lib/rate-limit';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import {
@@ -72,17 +72,17 @@ async function postQuizAttempt(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: noStoreHeaders() });
   }
 
-  const sql = getNeonClient();
+  const sql = getPostgresClient();
   if (!sql) {
     return NextResponse.json({ error: 'Quiz leaderboard unavailable' }, { status: 503, headers: noStoreHeaders() });
   }
 
-  const user = await getNeonUserFromRequest(request);
+  const user = await getAuthUserFromRequest(request);
   if (!user) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401, headers: noStoreHeaders() });
   }
 
-  if (await ensureNeonUser(sql, user) === false) {
+  if (await ensureAppUser(sql, user) === false) {
     return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: noStoreHeaders() });
   }
 
