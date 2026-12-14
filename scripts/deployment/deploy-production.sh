@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-readonly rollback_image_ref='ghcr.io/teefloo/lunidex@sha256:9ca8f66d0b5f79a984358d12fe1c382319df7364388ec2d5df78fe3c5afc318a'
+readonly rollback_image_ref='ghcr.io/teefloo/lunidex@sha256:87bbdb7983c3aa7cb0ef75fe6a4440bf318c65221c903b198f1753ed768dc175'
 new_image_ref="${1:-}"
 expected_commit="${2:-}"
 mode="${3:-deploy}"

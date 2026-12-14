@@ -23,8 +23,8 @@ const currentMasterCheckPath = path.join(repositoryRoot, 'scripts/deployment/che
 const rollbackCandidatesPath = path.join(repositoryRoot, 'scripts/deployment/rollback-candidates.sh');
 const cronActivationValidationPath = path.join(repositoryRoot, 'scripts/deployment/validate-production-cron-activation.sh');
 const caddyfilePath = path.join(repositoryRoot, 'deploy/production/Caddyfile.production');
-const rollbackCommit = 'd0f5e1af2cf95dd43eb046069c0d37f0a2add93e';
-const rollbackImageRef = 'ghcr.io/teefloo/lunidex@sha256:9ca8f66d0b5f79a984358d12fe1c382319df7364388ec2d5df78fe3c5afc318a';
+const rollbackCommit = 'f343f5eab7b19e6377e8e3a22362bdd574652b16';
+const rollbackImageRef = 'ghcr.io/teefloo/lunidex@sha256:87bbdb7983c3aa7cb0ef75fe6a4440bf318c65221c903b198f1753ed768dc175';
 
 function read(filePath) {
   return readFileSync(filePath, 'utf8');
@@ -63,7 +63,7 @@ test('candidate and rollback images are verified in isolated no-network containe
   assert.match(validator, /docker compose[\s\S]*config --format json/);
   assert.match(validator, /validate-compose-runtime-contract\.mjs/);
   assert.match(validator, /docker run --detach[\s\S]*--network none[\s\S]*--read-only[\s\S]*--memory 2560m/);
-  assert.match(workflow, /Verify the pinned d0f5 rollback image in isolation/);
+  assert.match(workflow, /Verify the pinned f343 rollback image in isolation/);
   assert.match(workflow, /Validate the candidate Compose contract and app health in isolation/);
   assert.match(workflow, /containerimage\.digest/);
   assert.match(workflow, /image_ref=%s/);
@@ -181,7 +181,7 @@ test('private rollback image authentication happens before the first GHCR pull',
   const parsed = yaml.load(read(workflowPath));
   const steps = parsed.jobs.deploy.steps;
   const authIndex = steps.findIndex((step) => step.name === 'Authenticate to GHCR before pulling the private rollback image');
-  const rollbackIndex = steps.findIndex((step) => step.name === 'Verify the pinned d0f5 rollback image in isolation');
+  const rollbackIndex = steps.findIndex((step) => step.name === 'Verify the pinned f343 rollback image in isolation');
   const candidateIndex = steps.findIndex((step) => step.name === 'Build and publish the candidate image');
   const auth = stepByName(steps, 'Authenticate to GHCR before pulling the private rollback image');
 
@@ -383,10 +383,10 @@ test('current-master SHA guard accepts only the exact current master and fails c
   }
 });
 
-test('rollback candidate order prefers only the currently running healthy immutable image, then d0f5', () => {
+test('rollback candidate order prefers only the currently running healthy immutable image, then f343', () => {
   const tempDir = mkdtempSync(path.join(os.tmpdir(), 'lunidex-rollback-candidates-test-'));
   try {
-    const d0f5 = rollbackImageRef;
+    const f343 = rollbackImageRef;
     const prior = `ghcr.io/teefloo/lunidex@sha256:${'a'.repeat(64)}`;
     const script = `source ${JSON.stringify(rollbackCandidatesPath)}; production_rollback_candidates "$@"`;
     const run = (...args) => spawnSync('bash', ['-c', script, 'rollback-test', ...args], {
@@ -394,35 +394,35 @@ test('rollback candidate order prefers only the currently running healthy immuta
       encoding: 'utf8',
     });
 
-    const healthy = run(prior, prior, 'true', 'healthy', d0f5);
+    const healthy = run(prior, prior, 'true', 'healthy', f343);
     assert.equal(healthy.status, 0);
-    assert.deepEqual(healthy.stdout.trim().split('\n'), [prior, d0f5]);
+    assert.deepEqual(healthy.stdout.trim().split('\n'), [prior, f343]);
 
-    const unhealthy = run(prior, prior, 'true', 'unhealthy', d0f5);
+    const unhealthy = run(prior, prior, 'true', 'unhealthy', f343);
     assert.equal(unhealthy.status, 0);
-    assert.deepEqual(unhealthy.stdout.trim().split('\n'), [d0f5]);
+    assert.deepEqual(unhealthy.stdout.trim().split('\n'), [f343]);
 
-    const mismatchedContainer = run(prior, d0f5, 'true', 'healthy', d0f5);
+    const mismatchedContainer = run(prior, f343, 'true', 'healthy', f343);
     assert.equal(mismatchedContainer.status, 0);
-    assert.deepEqual(mismatchedContainer.stdout.trim().split('\n'), [d0f5]);
+    assert.deepEqual(mismatchedContainer.stdout.trim().split('\n'), [f343]);
 
     const invalidFallback = run(prior, prior, 'true', 'healthy', 'latest');
     assert.equal(invalidFallback.status, 64);
 
     const lastStableScript = `source ${JSON.stringify(rollbackCandidatesPath)}; production_last_stable_candidates "$@"`;
-    const lastStable = spawnSync('bash', ['-c', lastStableScript, 'rollback-test', prior, d0f5], {
+    const lastStable = spawnSync('bash', ['-c', lastStableScript, 'rollback-test', prior, f343], {
       cwd: tempDir,
       encoding: 'utf8',
     });
     assert.equal(lastStable.status, 0);
-    assert.deepEqual(lastStable.stdout.trim().split('\n'), [prior, d0f5]);
+    assert.deepEqual(lastStable.stdout.trim().split('\n'), [prior, f343]);
 
-    const missingPrevious = spawnSync('bash', ['-c', lastStableScript, 'rollback-test', 'mutable:latest', d0f5], {
+    const missingPrevious = spawnSync('bash', ['-c', lastStableScript, 'rollback-test', 'mutable:latest', f343], {
       cwd: tempDir,
       encoding: 'utf8',
     });
     assert.equal(missingPrevious.status, 0);
-    assert.deepEqual(missingPrevious.stdout.trim().split('\n'), [d0f5]);
+    assert.deepEqual(missingPrevious.stdout.trim().split('\n'), [f343]);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
@@ -591,4 +591,53 @@ test('production Caddyfile enforces rotated anonymized access logging without te
     assert.match(line, /\{lunidex_(?:route_family|method|traffic_class)\}/);
     assert.doesNotMatch(line, /\{http\.request\.uri\b|\{http\.request\.client_ip\b|\{http\.request\.header\.Cookie\b/);
   }
+});
+
+test('Coolify deployment is opt-in and preserves the existing SSH deployment path by default', () => {
+  const workflow = yaml.load(read(workflowPath));
+  const job = workflow.jobs.deploy;
+  const steps = job.steps;
+
+  assert.equal(job.env.COOLIFY_DEPLOY_ENABLED, "${{ vars.COOLIFY_DEPLOY_ENABLED || 'false' }}");
+  assert.equal(job.env.COOLIFY_BASE_URL, "${{ vars.COOLIFY_BASE_URL || 'https://coolify.teeflo.me' }}");
+  assert.equal(job.env.COOLIFY_APP_UUID, '${{ vars.COOLIFY_APP_UUID }}');
+
+  const sshStepNames = [
+    'Prepare the server-only production environment',
+    'Configure the separate production SSH connection',
+    'Bootstrap the isolated production root through Docker',
+    'Prune dangling images for production deploys',
+    'Transfer isolated production files and environment',
+    'Stop preproduction before durable production deployment',
+    'Deploy the production image by immutable digest',
+    'Verify the production deployment health',
+    'Verify public HTTPS smoke routes',
+    'Prewarm and validate production sitemap snapshots',
+    'Report production sitemap volume and memory usage',
+    'Roll back after a post-deploy health failure',
+    'Probe standalone Better Auth separately from application health',
+    'Report Better Auth availability independently of Node health',
+    'Retrieve optional sanitized heap allocation summary',
+    'Retrieve the exact-run sanitized heap memory series',
+  ];
+
+  for (const name of sshStepNames) {
+    const step = stepByName(steps, name);
+    assert.match(step.if ?? '', /env\.DEPLOYMENT_MODE == 'deploy'/, `${name} must require deploy mode`);
+    assert.match(step.if ?? '', /env\.COOLIFY_DEPLOY_ENABLED != 'true'/, `${name} must stay active when Coolify is disabled`);
+  }
+
+  const coolifyStep = stepByName(steps, 'Deploy validated immutable image via Coolify');
+  assert.equal(coolifyStep.if, "env.DEPLOYMENT_MODE == 'deploy' && env.COOLIFY_DEPLOY_ENABLED == 'true'");
+  assert.equal(coolifyStep.env.COOLIFY_API_TOKEN, '${{ secrets.COOLIFY_API_TOKEN }}');
+  assert.match(coolifyStep.env.IMAGE_REF, /steps\.reused_candidate_image\.outputs\.image_ref \|\| steps\.candidate_image\.outputs\.image_ref/);
+  assert.match(coolifyStep.run, /COOLIFY_API_TOKEN/);
+  assert.match(coolifyStep.run, /COOLIFY_APP_UUID/);
+  assert.match(coolifyStep.run, /docker_registry_image_name/);
+  assert.match(coolifyStep.run, /docker_registry_image_tag/);
+  assert.match(coolifyStep.run, /\/api\/v1\/applications\/\$\{COOLIFY_APP_UUID\}/);
+  assert.match(coolifyStep.run, /\/api\/v1\/deploy\?uuid=\$\{COOLIFY_APP_UUID\}&force=true/);
+  assert.match(coolifyStep.run, /\/api\/v1\/deployments\/\$\{deploy_uuid\}/);
+  assert.match(coolifyStep.run, /check-public-production-health\.sh/);
+  assert.match(coolifyStep.run, /https:\/\/lunidex\.app\/api\/auth\/get-session/);
 });
