@@ -14,10 +14,11 @@ interface TCGCardImageProps {
   sizes?: string;
   className?: string;
   language?: TCGCardLanguage;
+  quality?: 'low' | 'high';
 }
 
-export function TCGCardImage({ card, alt, fill = true, priority = false, sizes, className, language = 'en' }: TCGCardImageProps) {
-  const imageSourceKey = `${card.id}\u0000${language}\u0000${card.image ?? ''}\u0000${card.imageUrl ?? ''}`;
+export function TCGCardImage({ card, alt, fill = true, priority = false, sizes, className, language = 'en', quality = 'high' }: TCGCardImageProps) {
+  const imageSourceKey = `${card.id}\u0000${language}\u0000${quality}\u0000${card.image ?? ''}\u0000${card.imageUrl ?? ''}`;
   const [fallbackState, setFallbackState] = useState<{
     sourceKey: string;
     imageIndex: number;
@@ -37,8 +38,8 @@ export function TCGCardImage({ card, alt, fill = true, priority = false, sizes, 
       }
     : card, [activeFallbackState.enrichedCard, card]);
   const imageCandidates = useMemo(
-    () => getTCGCardImageCandidates(displayCard, 'high', { language }),
-    [displayCard, language],
+    () => getTCGCardImageCandidates(displayCard, quality, { language }),
+    [displayCard, language, quality],
   );
 
   const src = imageCandidates[imageIndex] ?? imageCandidates.at(-1) ?? TCG_CARD_PLACEHOLDER;
@@ -70,7 +71,7 @@ export function TCGCardImage({ card, alt, fill = true, priority = false, sizes, 
                 imageUrl: card.imageUrl ?? details.imageUrl,
                 set: card.set ?? details.set,
               };
-              const detailCandidates = getTCGCardImageCandidates(candidateCard, 'high', { language });
+              const detailCandidates = getTCGCardImageCandidates(candidateCard, quality, { language });
               const hasAdditionalImage = detailCandidates.some((candidate) => (
                 candidate !== TCG_CARD_PLACEHOLDER && !imageCandidates.includes(candidate)
               ));

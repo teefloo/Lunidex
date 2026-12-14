@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
@@ -10,6 +11,7 @@ import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { normalizeNavigationPath, resolveNavigationDestination, NAVIGATION_DESTINATIONS } from '@/lib/navigation-registry';
 import { TCGLanguageSelector } from './TCGLanguageSelector';
 import { resolveRequestedTCGCardLanguage } from '@/lib/tcg-language';
+import { fetchCollectionSetCatalog } from '@/lib/api/tcg';
 import { usePrimeDexStore } from '@/store/primedex';
 
 interface TCGPageTabsProps {
@@ -21,6 +23,7 @@ interface TCGPageTabsProps {
 export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector = true }: TCGPageTabsProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { t } = useTranslation();
   const localizedHref = useLocaleHref();
   const normalizedPathname = normalizeNavigationPath(pathname);
@@ -33,6 +36,14 @@ export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector 
     : hasHydrated
       ? browseLanguage
       : null;
+  const effectiveLang = tcgLanguage ?? browseLanguage;
+  const prefetchCollection = () => {
+    void queryClient.prefetchQuery({
+      queryKey: ['tcg', 'collection-sets', effectiveLang],
+      queryFn: ({ signal }) => fetchCollectionSetCatalog(effectiveLang, signal),
+      staleTime: 60 * 60 * 1000,
+    });
+  };
   const destination = resolveNavigationDestination(pathname);
   const isPersonalCollection = context === 'collection';
   const visibleTabs = isPersonalCollection
@@ -94,6 +105,8 @@ export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector 
                 aria-current={isExactPage ? 'page' : isActive ? 'location' : undefined}
                 data-active={isActive ? 'true' : undefined}
                 className="tcg-local-navigation-link"
+                onMouseEnter={item.id === 'collection' ? prefetchCollection : undefined}
+                onFocus={item.id === 'collection' ? prefetchCollection : undefined}
               >
                 <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
                 <span>{itemLabel}</span>

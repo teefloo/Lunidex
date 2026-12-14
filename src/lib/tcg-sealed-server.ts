@@ -928,18 +928,50 @@ export async function getSealedOverview(
   const today = new Date().toISOString().slice(0, 10);
   const current = summarizeSealedPortfolio(transactions, products, prices, today);
   const atEnd = summarizeSealedPortfolio(transactions, products, prices, to);
-  const priceDays = sealedHistoryDays(prices, from, to);
-  const historyDays = priceDays.length <= 366
-    ? priceDays
-    : priceDays.filter((_, index) => index % Math.ceil(priceDays.length / 366) === 0 || index === priceDays.length - 1);
-  const computedPoints = historyDays.map((day) => ({
-    day,
-    ...summarizeSealedPortfolio(transactions, products, prices, day).totals,
-  }));
-  const currentPoint = { day: today, ...current.totals };
-  const pointsForCache = mergeSealedPortfolioHistory([], [...computedPoints, currentPoint], '0000-01-01', today);
-  const pointsForResponse = mergeSealedPortfolioHistory([], pointsForCache, from, to);
-  let historyPoints = pointsForResponse;
+  let historyPoints: SealedPortfolioPoint[] | null = null;
+  try {
+    type CachedDailyRow = SealedPortfolioDailyRow & {
+      transaction_revision?: number;
+      price_revision?: number;
+    };
+    const cachedDailyRows = (from === '0000-01-01'
+      ? await sql`
+        select day::text, data, transaction_revision, price_revision
+        from public.tcg_sealed_portfolio_daily
+        where user_id = ${userId}::uuid
+          and (day <= ${to}::date or day = ${today}::date)
+        order by day asc
+      `
+      : await sql`
+        select day::text, data, transaction_revision, price_revision
+        from public.tcg_sealed_portfolio_daily
+        where user_id = ${userId}::uuid
+          and ((day >= ${from}::date and day <= ${to}::date) or day = ${today}::date)
+        order by day asc
+      `) as unknown as CachedDailyRow[];
+    const hasTodayHit = cachedDailyRows.some(
+      (row) =>
+        row.day === today
+        && row.transaction_revision === revision
+        && row.price_revision === priceRevision
+        && parseSealedPortfolioDailyPoint(row) !== null,
+    );
+    if (
+      hasTodayHit
+      && cachedDailyRows.every(
+        (row) => row.transaction_revision === revision && row.price_revision === priceRevision,
+      )
+    ) {
+      const inRangePoints = cachedDailyRows.flatMap((row) => {
+        const point = parseSealedPortfolioDailyPoint(row);
+        return point && point.day >= from && point.day <= to ? [point] : [];
+      });
+      historyPoints = mergeSealedPortfolioHistory(inRangePoints, [], from, to);
+    }
+  } catch {
+    // The cache is an optimization. A failed read falls back to deterministic replay.
+  }
+
   const cashflow = calculateSealedCashflow(transactions, from, to, group);
   const selected = transactions.filter((transaction) => !transaction.voided && transaction.date >= from && transaction.date <= to);
   const periodSales = current.sales.filter((sale) => sale.transaction.date >= from && sale.transaction.date <= to);
@@ -975,31 +1007,45 @@ export async function getSealedOverview(
   const syncRows = syncResult as unknown as SyncRunRow[];
   const settingRows = settingResult as unknown as SettingRow[];
   const lastSync = settingRows[0] ? jsonObject(settingRows[0].value) : null;
-  try {
-    if (pointsForCache.length > 0) {
-      await sql`
-        insert into public.tcg_sealed_portfolio_daily
-          (user_id, day, transaction_revision, price_revision, data)
-        select
-          ${userId}::uuid,
-          (point->>'day')::date,
-          ${revision},
-          ${priceRevision},
-          point
-        from jsonb_array_elements(${JSON.stringify(pointsForCache)}::jsonb) as point
-        on conflict (user_id, day) do update set
-          transaction_revision = excluded.transaction_revision,
-          price_revision = excluded.price_revision,
-          data = excluded.data
-        where public.tcg_sealed_portfolio_daily.transaction_revision <> excluded.transaction_revision
-          or public.tcg_sealed_portfolio_daily.price_revision <> excluded.price_revision
-      `;
+  if (historyPoints === null) {
+    const priceDays = sealedHistoryDays(prices, from, to);
+    const historyDays = priceDays.length <= 366
+      ? priceDays
+      : priceDays.filter((_, index) => index % Math.ceil(priceDays.length / 366) === 0 || index === priceDays.length - 1);
+    const computedPoints = historyDays.map((day) => ({
+      day,
+      ...summarizeSealedPortfolio(transactions, products, prices, day).totals,
+    }));
+    const currentPoint = { day: today, ...current.totals };
+    const pointsForCache = mergeSealedPortfolioHistory([], [...computedPoints, currentPoint], '0000-01-01', today);
+    const pointsForResponse = mergeSealedPortfolioHistory([], pointsForCache, from, to);
+    historyPoints = pointsForResponse;
+    try {
+      if (pointsForCache.length > 0) {
+        await sql`
+          insert into public.tcg_sealed_portfolio_daily
+            (user_id, day, transaction_revision, price_revision, data)
+          select
+            ${userId}::uuid,
+            (point->>'day')::date,
+            ${revision},
+            ${priceRevision},
+            point
+          from jsonb_array_elements(${JSON.stringify(pointsForCache)}::jsonb) as point
+          on conflict (user_id, day) do update set
+            transaction_revision = excluded.transaction_revision,
+            price_revision = excluded.price_revision,
+            data = excluded.data
+          where public.tcg_sealed_portfolio_daily.transaction_revision <> excluded.transaction_revision
+            or public.tcg_sealed_portfolio_daily.price_revision <> excluded.price_revision
+        `;
+      }
+      const cachedRows = await getSealedPortfolioDaily(sql, userId, from, to);
+      historyPoints = mergeSealedPortfolioHistory(cachedRows, pointsForResponse, from, to);
+    } catch {
+      // The cache is an optimization. A failed read or write must never hide
+      // the deterministic replay result returned above.
     }
-    const cachedRows = await getSealedPortfolioDaily(sql, userId, from, to);
-    historyPoints = mergeSealedPortfolioHistory(cachedRows, pointsForResponse, from, to);
-  } catch {
-    // The cache is an optimization. A failed read or write must never hide
-    // the deterministic replay result returned above.
   }
   return {
     revision,

@@ -5,6 +5,7 @@ import { getLanguageId as getResolvedLanguageId, isSupportedLanguage } from '@/l
 import {
   adjustTCGCollectionVariantQuantity as adjustCollectionVariantQuantity,
   assignLegacyTCGSetToCollection,
+  copyTCGLegacyOwnedCards,
   countPhysicalTCGCards,
   createTCGCollection,
   decodeTCGCollectionCardKey,
@@ -20,6 +21,7 @@ import {
   removeTCGCollectionCard,
   setTCGCollectionVariantQuantity,
   transferTCGCollectionCards as transferCollectionCards,
+  type TCGCollectionVariant,
   MAX_TCG_COLLECTION_PHYSICAL_CARDS,
   TCG_COLLECTION_MODEL_VERSION,
 } from '@/lib/tcg-collections';
@@ -427,6 +429,177 @@ const SYNCED_KEY_SET = new Set<string>(SYNCED_KEYS);
 // Theme is also a display preference: it works before authentication.
 const UNGATED_KEY_SET = new Set<string>([...LOCAL_PREFERENCE_KEYS, 'theme']);
 const ONLINE_STATE_STORAGE_KEY = 'primedex-online-session';
+
+function updateTCGCollectionVariantQuantity(
+  state: PrimeDexStore,
+  collectionKey: string,
+  cardId: string,
+  variant: TCGCollectionVariant,
+  mode: 'set' | 'adjust',
+  value: number,
+): PrimeDexStore | Partial<PrimeDexStore> {
+  if (!isValidTCGCollectionKey(collectionKey) || typeof cardId !== 'string' || !Number.isInteger(value)) return state;
+  const identity = getTCGCollectionCardIdentity(collectionKey, cardId, variant);
+  if (!identity) return state;
+  if (mode === 'set' && (value < 0 || value > MAX_TCG_COLLECTION_PHYSICAL_CARDS)) return state;
+
+  const normalizedCardId = cardId.trim().toLowerCase();
+  const targetCardId = identity.slice(collectionKey.length + 1, identity.lastIndexOf('|'));
+
+  // Fast single-pass path when all persisted entries are already canonical
+  // `tcg2:<lang>:<setId>|<cardId>|<variant>|<qty>` tokens. Falls back to the
+  // full core normalizer if any legacy or unnormalized entry is encountered.
+  let isCanonical = true;
+  const seenIdentities = new Set<string>();
+  let targetIndex = -1;
+  let currentQuantity = 0;
+  let totalCollectionCount = 0;
+  let collectionHasOtherCards = false;
+  const ownedSet = new Set<string>();
+  const ownedCards: string[] = [];
+
+  for (let i = 0; i < state.tcgCollectionCards.length; i += 1) {
+    const entry = state.tcgCollectionCards[i];
+    if (typeof entry !== 'string' || !entry.startsWith('tcg2:') || entry !== entry.toLowerCase()) {
+      isCanonical = false;
+      break;
+    }
+    const p1 = entry.indexOf('|');
+    if (p1 <= 5) { isCanonical = false; break; }
+    const p2 = entry.indexOf('|', p1 + 1);
+    if (p2 <= p1 + 1) { isCanonical = false; break; }
+    const p3 = entry.indexOf('|', p2 + 1);
+    if (p3 <= p2 + 1 || entry.indexOf('|', p3 + 1) !== -1) { isCanonical = false; break; }
+    const variantPart = entry.slice(p2 + 1, p3);
+    if (variantPart !== 'normal' && variantPart !== 'reverse' && variantPart !== 'holo' && variantPart !== 'unspecified') {
+      isCanonical = false;
+      break;
+    }
+    const qtyStr = entry.slice(p3 + 1);
+    const qty = Number(qtyStr);
+    if (!Number.isInteger(qty) || qty <= 0 || qty > MAX_TCG_COLLECTION_PHYSICAL_CARDS || String(qty) !== qtyStr) {
+      isCanonical = false;
+      break;
+    }
+    const entryIdentity = entry.slice(0, p3);
+    if (seenIdentities.has(entryIdentity)) {
+      isCanonical = false;
+      break;
+    }
+    seenIdentities.add(entryIdentity);
+    totalCollectionCount += qty;
+    if (totalCollectionCount > MAX_TCG_COLLECTION_PHYSICAL_CARDS) {
+      isCanonical = false;
+      break;
+    }
+
+    if (entryIdentity === identity) {
+      targetIndex = i;
+      currentQuantity = qty;
+    } else {
+      if (entry.slice(0, p1) === collectionKey) collectionHasOtherCards = true;
+      const entryCardId = entry.slice(p1 + 1, p2);
+      if (!ownedSet.has(entryCardId)) {
+        ownedSet.add(entryCardId);
+        ownedCards.push(entryCardId);
+      }
+    }
+  }
+
+  if (isCanonical) {
+    const nextQuantity = mode === 'set' ? value : currentQuantity + value;
+    if (nextQuantity < 0 || nextQuantity > MAX_TCG_COLLECTION_PHYSICAL_CARDS) return state;
+    if (mode === 'set' && nextQuantity === 0 && currentQuantity === 0) return state;
+    if (mode === 'adjust' && nextQuantity === currentQuantity) return state;
+
+    const copiedLegacy = state.tcgLegacyOwnedCards.length > 0
+      ? copyTCGLegacyOwnedCards(state.tcgLegacyOwnedCards)
+      : [];
+    const hasLegacyMatch = copiedLegacy.some((id) => id.toLowerCase() === normalizedCardId);
+    const removedLegacyQuantity = nextQuantity > 0 && hasLegacyMatch ? 1 : 0;
+    const otherQuantity = totalCollectionCount + copiedLegacy.length - currentQuantity - removedLegacyQuantity;
+    if (otherQuantity + nextQuantity > MAX_TCG_COLLECTION_PHYSICAL_CARDS) return state;
+
+    let collectionCards: string[];
+    if (nextQuantity === 0) {
+      collectionCards = state.tcgCollectionCards.slice();
+      collectionCards.splice(targetIndex, 1);
+    } else {
+      const nextToken = `${identity}|${nextQuantity}`;
+      if (targetIndex !== -1) {
+        collectionCards = state.tcgCollectionCards.slice();
+        collectionCards[targetIndex] = nextToken;
+      } else {
+        collectionCards = [...state.tcgCollectionCards, nextToken];
+      }
+      if (!ownedSet.has(targetCardId)) {
+        ownedSet.add(targetCardId);
+        ownedCards.push(targetCardId);
+      }
+    }
+
+    const legacyOwnedCards = nextQuantity > 0 && hasLegacyMatch
+      ? state.tcgLegacyOwnedCards.filter((id) => id.trim().toLowerCase() !== normalizedCardId)
+      : state.tcgLegacyOwnedCards;
+    if (legacyOwnedCards.length > 0) {
+      for (const legacyEntry of copiedLegacy) {
+        const lower = legacyEntry.toLowerCase();
+        if (nextQuantity > 0 && lower === normalizedCardId) continue;
+        if (!ownedSet.has(lower)) {
+          ownedSet.add(lower);
+          ownedCards.push(lower);
+        }
+      }
+    }
+
+    const collectionHasCards = collectionHasOtherCards || nextQuantity > 0;
+    return {
+      tcgCollections: state.tcgCollections.includes(collectionKey) ? state.tcgCollections : [...state.tcgCollections, collectionKey],
+      tcgActiveCollections: collectionHasCards
+        ? state.tcgActiveCollections.includes(collectionKey) ? state.tcgActiveCollections : [...state.tcgActiveCollections, collectionKey]
+        : state.tcgActiveCollections.filter((key) => key !== collectionKey),
+      tcgCollectionCards: collectionCards,
+      tcgLegacyOwnedCards: legacyOwnedCards,
+      tcgOwnedCards: ownedCards,
+      tcgCollectionModelVersion: TCG_COLLECTION_MODEL_VERSION,
+    };
+  }
+
+  const slowCurrentQuantity = getTCGCollectionCardQuantity(collectionKey, cardId, variant, state.tcgCollectionCards);
+  const nextQuantity = mode === 'set' ? value : slowCurrentQuantity + value;
+  if (nextQuantity < 0 || nextQuantity > MAX_TCG_COLLECTION_PHYSICAL_CARDS) return state;
+  if (mode === 'set' && nextQuantity === 0 && slowCurrentQuantity === 0) return state;
+  const legacyQuantity = state.tcgLegacyOwnedCards.some((id) => id.trim().toLowerCase() === normalizedCardId) ? 1 : 0;
+  const removedLegacyQuantity = nextQuantity > 0 ? legacyQuantity : 0;
+  const otherQuantity = countPhysicalTCGCards(state.tcgCollectionCards, state.tcgLegacyOwnedCards)
+    - slowCurrentQuantity
+    - removedLegacyQuantity;
+  if (otherQuantity + nextQuantity > MAX_TCG_COLLECTION_PHYSICAL_CARDS) return state;
+
+  const collectionCards = mode === 'set'
+    ? setTCGCollectionVariantQuantity(collectionKey, cardId, variant, value, state.tcgCollectionCards)
+    : adjustCollectionVariantQuantity(collectionKey, cardId, variant, value, state.tcgCollectionCards);
+  if (mode === 'adjust'
+    && collectionCards.length === state.tcgCollectionCards.length
+    && collectionCards.every((entry, index) => entry === state.tcgCollectionCards[index])) {
+    return state;
+  }
+
+  const legacyOwnedCards = nextQuantity > 0
+    ? state.tcgLegacyOwnedCards.filter((id) => id.trim().toLowerCase() !== normalizedCardId)
+    : state.tcgLegacyOwnedCards;
+  const collectionHasCards = getTCGCollectionCardOwnerships(collectionKey, collectionCards).length > 0;
+  return {
+    tcgCollections: state.tcgCollections.includes(collectionKey) ? state.tcgCollections : [...state.tcgCollections, collectionKey],
+    tcgActiveCollections: collectionHasCards
+      ? state.tcgActiveCollections.includes(collectionKey) ? state.tcgActiveCollections : [...state.tcgActiveCollections, collectionKey]
+      : state.tcgActiveCollections.filter((key) => key !== collectionKey),
+    tcgCollectionCards: collectionCards,
+    tcgLegacyOwnedCards: legacyOwnedCards,
+    tcgOwnedCards: deriveTCGOwnedCardIds(collectionCards, legacyOwnedCards),
+    tcgCollectionModelVersion: TCG_COLLECTION_MODEL_VERSION,
+  };
+}
 
 export const usePrimeDexStore = create<PrimeDexStore>()(
   persist(
@@ -963,41 +1136,9 @@ export const usePrimeDexStore = create<PrimeDexStore>()(
         });
         return true;
       },
-      setTCGCollectionVariantQuantity: (collectionKey, cardId, variant, quantity) => set((state) => {
-        if (!isValidTCGCollectionKey(collectionKey)) return state;
-        if (typeof cardId !== 'string' || !getTCGCollectionCardIdentity(collectionKey, cardId, variant)) return state;
-        if (!Number.isInteger(quantity) || quantity < 0 || quantity > MAX_TCG_COLLECTION_PHYSICAL_CARDS) return state;
-        const currentQuantity = getTCGCollectionCardQuantity(collectionKey, cardId, variant, state.tcgCollectionCards);
-        const normalizedCardId = cardId.trim().toLowerCase();
-        const legacyQuantity = state.tcgLegacyOwnedCards.some((id) => id.trim().toLowerCase() === normalizedCardId) ? 1 : 0;
-        if (quantity === 0 && currentQuantity === 0) return state;
-        const removedLegacyQuantity = quantity > 0 ? legacyQuantity : 0;
-        const otherQuantity = countPhysicalTCGCards(state.tcgCollectionCards, state.tcgLegacyOwnedCards)
-          - currentQuantity
-          - removedLegacyQuantity;
-        if (otherQuantity + quantity > MAX_TCG_COLLECTION_PHYSICAL_CARDS) return state;
-        const collectionCards = setTCGCollectionVariantQuantity(
-          collectionKey,
-          cardId,
-          variant,
-          quantity,
-          state.tcgCollectionCards,
-        );
-        const legacyOwnedCards = quantity > 0
-          ? state.tcgLegacyOwnedCards.filter((id) => id.trim().toLowerCase() !== normalizedCardId)
-          : state.tcgLegacyOwnedCards;
-        const collectionHasCards = getTCGCollectionCardOwnerships(collectionKey, collectionCards).length > 0;
-        return {
-          tcgCollections: state.tcgCollections.includes(collectionKey) ? state.tcgCollections : [...state.tcgCollections, collectionKey],
-          tcgActiveCollections: collectionHasCards
-            ? state.tcgActiveCollections.includes(collectionKey) ? state.tcgActiveCollections : [...state.tcgActiveCollections, collectionKey]
-            : state.tcgActiveCollections.filter((key) => key !== collectionKey),
-          tcgCollectionCards: collectionCards,
-          tcgLegacyOwnedCards: legacyOwnedCards,
-          tcgOwnedCards: deriveTCGOwnedCardIds(collectionCards, legacyOwnedCards),
-          tcgCollectionModelVersion: TCG_COLLECTION_MODEL_VERSION,
-        };
-      }),
+      setTCGCollectionVariantQuantity: (collectionKey, cardId, variant, quantity) => set((state) => (
+        updateTCGCollectionVariantQuantity(state, collectionKey, cardId, variant, 'set', quantity)
+      )),
       addTCGCollectionVariantQuantities: (collectionKey, additions) => {
         if (!isValidTCGCollectionKey(collectionKey) || !Array.isArray(additions) || additions.length === 0) return false;
         const state = get();
@@ -1088,42 +1229,9 @@ export const usePrimeDexStore = create<PrimeDexStore>()(
           getTCGCollectionCardQuantity(collectionKey, change.cardId, change.variant, saved) === change.previousQuantity
         ));
       },
-      adjustTCGCollectionVariantQuantity: (collectionKey, cardId, variant, delta) => set((state) => {
-        if (!isValidTCGCollectionKey(collectionKey) || typeof cardId !== 'string' || !Number.isInteger(delta)) return state;
-        const currentQuantity = getTCGCollectionCardQuantity(collectionKey, cardId, variant, state.tcgCollectionCards);
-        const nextQuantity = currentQuantity + delta;
-        if (nextQuantity < 0 || nextQuantity > MAX_TCG_COLLECTION_PHYSICAL_CARDS) return state;
-        const normalizedCardId = cardId.trim().toLowerCase();
-        const legacyQuantity = state.tcgLegacyOwnedCards.some((id) => id.trim().toLowerCase() === normalizedCardId) ? 1 : 0;
-        const removedLegacyQuantity = nextQuantity > 0 ? legacyQuantity : 0;
-        const otherQuantity = countPhysicalTCGCards(state.tcgCollectionCards, state.tcgLegacyOwnedCards)
-          - currentQuantity
-          - removedLegacyQuantity;
-        if (otherQuantity + nextQuantity > MAX_TCG_COLLECTION_PHYSICAL_CARDS) return state;
-        const collectionCards = adjustCollectionVariantQuantity(
-          collectionKey,
-          cardId,
-          variant,
-          delta,
-          state.tcgCollectionCards,
-        );
-        if (collectionCards.length === state.tcgCollectionCards.length
-          && collectionCards.every((entry, index) => entry === state.tcgCollectionCards[index])) return state;
-        const legacyOwnedCards = nextQuantity > 0
-          ? state.tcgLegacyOwnedCards.filter((id) => id.trim().toLowerCase() !== normalizedCardId)
-          : state.tcgLegacyOwnedCards;
-        const collectionHasCards = getTCGCollectionCardOwnerships(collectionKey, collectionCards).length > 0;
-        return {
-          tcgCollections: state.tcgCollections.includes(collectionKey) ? state.tcgCollections : [...state.tcgCollections, collectionKey],
-          tcgActiveCollections: collectionHasCards
-            ? state.tcgActiveCollections.includes(collectionKey) ? state.tcgActiveCollections : [...state.tcgActiveCollections, collectionKey]
-            : state.tcgActiveCollections.filter((key) => key !== collectionKey),
-          tcgCollectionCards: collectionCards,
-          tcgLegacyOwnedCards: legacyOwnedCards,
-          tcgOwnedCards: deriveTCGOwnedCardIds(collectionCards, legacyOwnedCards),
-          tcgCollectionModelVersion: TCG_COLLECTION_MODEL_VERSION,
-        };
-      }),
+      adjustTCGCollectionVariantQuantity: (collectionKey, cardId, variant, delta) => set((state) => (
+        updateTCGCollectionVariantQuantity(state, collectionKey, cardId, variant, 'adjust', delta)
+      )),
       qualifyTCGCollectionCardVariant: (collectionKey, cardId, variant) => set((state) => {
         if (!isValidTCGCollectionKey(collectionKey) || typeof cardId !== 'string') return state;
         const unspecifiedQuantity = getTCGCollectionCardQuantity(collectionKey, cardId, 'unspecified', state.tcgCollectionCards);

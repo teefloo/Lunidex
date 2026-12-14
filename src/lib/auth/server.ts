@@ -358,15 +358,28 @@ export async function ensureAppUser(sql: PostgresSql, user: AuthenticatedUser): 
     return false;
   }
 
+  interface AccountStateRow {
+    deletion_state: 'active' | 'pending' | 'deleted';
+  }
+
+  // Fast-path for already-initialized users: avoid a 4-statement write
+  // transaction + row lock on every authenticated API request.
+  const existing = await sql`
+    select u.deletion_state
+    from app.users u
+    join public.profiles p on p.id = u.id
+    where u.id = ${user.id}::uuid
+    limit 1
+  ` as unknown as AccountStateRow[];
+  if (existing.length > 0) {
+    return existing[0].deletion_state === 'active';
+  }
+
   const rawName = typeof user.user_metadata.name === 'string'
     ? user.user_metadata.name
     : typeof user.user_metadata.display_name === 'string' ? user.user_metadata.display_name : null;
   const name = rawName?.trim().slice(0, 120) || null;
   const email = user.email.trim().slice(0, 320) || null;
-
-  interface AccountStateRow {
-    deletion_state: 'active' | 'pending' | 'deleted';
-  }
 
   const [, stateRows, , profileRows] = await sql.transaction((tx) => [
     tx`
