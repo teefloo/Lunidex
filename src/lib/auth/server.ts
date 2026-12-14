@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { headers } from 'next/headers';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
@@ -26,6 +27,45 @@ interface BetterAuthUser {
 }
 
 const BETTER_AUTH_BASE_PATH = '/api/auth';
+const DEFAULT_TRUSTED_PROXIES = [
+  '127.0.0.1/32',
+  '::1/128',
+  '10.0.0.0/8',
+  '172.16.0.0/12',
+  '192.168.0.0/16',
+] as const;
+
+function isValidIpOrCidr(entry: string): boolean {
+  const slashIndex = entry.indexOf('/');
+  if (slashIndex === -1) return isIP(entry) !== 0;
+
+  const ip = entry.slice(0, slashIndex);
+  const prefixPart = entry.slice(slashIndex + 1);
+  if (!/^\d+$/.test(prefixPart)) return false;
+
+  const family = isIP(ip);
+  if (family === 0) return false;
+
+  const prefix = Number(prefixPart);
+  return family === 4 ? prefix <= 32 : prefix <= 128;
+}
+
+export function getBetterAuthIpAddressConfig(): {
+  ipAddressHeaders: string[];
+  trustedProxies: string[];
+  ipv6Subnet: number;
+} {
+  const configuredProxies = (process.env.BETTER_AUTH_TRUSTED_PROXIES ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0 && isValidIpOrCidr(entry));
+
+  return {
+    ipAddressHeaders: ['x-forwarded-for'],
+    trustedProxies: [...new Set([...DEFAULT_TRUSTED_PROXIES, ...configuredProxies])],
+    ipv6Subnet: 64,
+  };
+}
 
 function toBetterAuthEndpointUrl(url: string): string {
   const parsedUrl = new URL(url);
@@ -230,6 +270,7 @@ function createBetterAuthInstance(
         secure: process.env.NODE_ENV === 'production',
         path: '/',
       },
+      ipAddress: getBetterAuthIpAddressConfig(),
     },
   });
 }

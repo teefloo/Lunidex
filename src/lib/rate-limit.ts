@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import type { NextRequest } from 'next/server';
 
 const WINDOW_MS = 60_000;
@@ -64,15 +65,51 @@ export function getRateLimitEntryCount(): number {
   return store.size;
 }
 
+function isInternalIpv4(ip: string): boolean {
+  const octets = ip.split('.').map(Number);
+  if (octets.length !== 4) return false;
+  const [first, second] = octets;
+  return (
+    first === 127 ||
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168)
+  );
+}
+
+function isInternalProxyIp(ip: string): boolean {
+  const family = isIP(ip);
+  if (family === 4) return isInternalIpv4(ip);
+  if (family !== 6) return false;
+
+  const lower = ip.toLowerCase();
+  if (lower.startsWith('::ffff:')) {
+    const mappedIpv4 = lower.slice(7);
+    if (isIP(mappedIpv4) === 4) return isInternalIpv4(mappedIpv4);
+  }
+
+  return lower === '::1' || /^(0{1,4}:){7}0{0,3}1$/.test(lower);
+}
+
 /**
  * The trusted edge proxy must overwrite or append its observed client address
  * at the right side of `x-forwarded-for`. The left side and `x-real-ip` can be
  * supplied by callers, so they must not be used as an identity for rate limits.
+ * Walks from the right, skipping internal/loopback proxy hops when a public
+ * client IP precedes them, and rejects forged non-IP values.
  */
 export function trustedClientIp(request: NextRequest): string {
   const forwarded = request.headers.get('x-forwarded-for');
-  const addresses = forwarded?.split(',').map((address) => address.trim()).filter(Boolean);
-  return addresses?.at(-1) || 'unknown';
+  const addresses = forwarded?.split(',').map((address) => address.trim()).filter(Boolean) ?? [];
+  if (addresses.length === 0) return 'unknown';
+
+  for (let index = addresses.length - 1; index >= 0; index -= 1) {
+    const candidate = addresses[index];
+    if (isIP(candidate) === 0) return 'unknown';
+    if (!isInternalProxyIp(candidate)) return candidate;
+  }
+
+  return addresses.at(-1) ?? 'unknown';
 }
 
 export function ipKey(request: NextRequest): string {
