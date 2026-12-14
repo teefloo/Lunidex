@@ -14,6 +14,7 @@ const yaml = require('js-yaml');
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const workflowPath = path.join(repositoryRoot, '.github/workflows/deploy-ovh-production.yml');
 const composePath = path.join(repositoryRoot, 'compose.production.yaml');
+const coolifyComposePath = path.join(repositoryRoot, 'compose.coolify.yaml');
 const deployPath = path.join(repositoryRoot, 'scripts/deployment/deploy-production.sh');
 const rollbackPath = path.join(repositoryRoot, 'scripts/deployment/rollback-production.sh');
 const appHealthPath = path.join(repositoryRoot, 'scripts/deployment/healthcheck-production.sh');
@@ -647,4 +648,28 @@ test('Coolify deployment is opt-in and preserves the existing SSH deployment pat
   assert.match(coolifyStep.run, /\/api\/v1\/deployments\/\$\{deploy_uuid\}/);
   assert.match(coolifyStep.run, /check-public-production-health\.sh/);
   assert.match(coolifyStep.run, /https:\/\/lunidex\.app\/api\/auth\/get-session/);
+});
+
+test('compose.coolify.yaml preserves the compose.production.yaml runtime contract with Coolify env_file and external volume', () => {
+  const productionCompose = yaml.load(read(composePath));
+  const coolifyCompose = yaml.load(read(coolifyComposePath));
+
+  assert.equal(coolifyCompose.name, productionCompose.name);
+  assert.deepEqual(coolifyCompose.networks, productionCompose.networks);
+
+  assert.deepEqual(coolifyCompose.volumes, {
+    ...productionCompose.volumes,
+    'next-cache': {
+      ...productionCompose.volumes['next-cache'],
+      external: true,
+    },
+  });
+  assert.equal(coolifyCompose.volumes['next-cache'].name, 'lunidex-production-next-cache');
+  assert.equal(coolifyCompose.volumes['next-cache'].external, true);
+
+  assert.deepEqual(coolifyCompose.services.app.env_file, ['.env']);
+
+  const { env_file: _prodEnvFile, ...prodAppRest } = productionCompose.services.app;
+  const { env_file: _coolifyEnvFile, ...coolifyAppRest } = coolifyCompose.services.app;
+  assert.deepEqual(coolifyAppRest, prodAppRest);
 });
