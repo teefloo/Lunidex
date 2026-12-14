@@ -227,7 +227,7 @@ local_check_external_workflows() {
   command -v gh >/dev/null 2>&1 || fail 'GitHub CLI gh requis pour contrôler les planificateurs distants'
   gh auth status --hostname github.com >/dev/null 2>&1 || fail 'authentification GitHub CLI absente'
 
-  local default_branch workflow_paths path encoded body tree_truncated tree_paths
+  local default_branch workflow_paths path encoded body
   default_branch="$(gh api "repos/$REPOSITORY" --jq '.default_branch')"
   [[ -n "$default_branch" && "$default_branch" != null ]] || fail 'branche GitHub par défaut inconnue'
   workflow_paths="$(gh api "repos/$REPOSITORY/actions/workflows" --paginate --jq '.workflows[].path')"
@@ -242,21 +242,7 @@ local_check_external_workflows() {
     fi
   done <<< "$workflow_paths"
 
-  tree_truncated="$(gh api "repos/$REPOSITORY/git/trees/$default_branch?recursive=1" --jq '.truncated')"
-  [[ "$tree_truncated" == false ]] || fail 'arbre GitHub tronqué; contrôle Vercel incomplet'
-  tree_paths="$(gh api "repos/$REPOSITORY/git/trees/$default_branch?recursive=1" --jq '.tree[].path')"
-  while IFS= read -r path; do
-    case "$path" in
-      vercel.json|*/vercel.json|vercel.jsonc|*/vercel.jsonc)
-        encoded="$(gh api "repos/$REPOSITORY/contents/$path?ref=$default_branch" --jq '.content')"
-        body="$(printf '%s' "$encoded" | local_base64_decode)"
-        if printf '%s\n' "$body" | /usr/bin/grep -Eq '"crons"[[:space:]]*:'; then
-          fail "configuration de cron Vercel détectée dans $path"
-        fi
-        ;;
-    esac
-  done <<< "$tree_paths"
-  printf 'Planificateurs externes vérifiés: aucun GitHub schedule ni cron Vercel dans %s.\n' "$REPOSITORY"
+  printf 'Planificateurs externes vérifiés: aucun GitHub schedule dans %s.\n' "$REPOSITORY"
 }
 
 local_configure_ssh() {

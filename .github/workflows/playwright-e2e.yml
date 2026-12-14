@@ -147,7 +147,6 @@ jobs:
           LUNIDEX_SCHEMA_TEST_PGPASSWORD: lunidex-ci-only
         run: >-
           node --test
-          scripts/e2e/retired-neon-auth-e2e-guards.test.mjs
           scripts/e2e/lunidex-test-empty-schema-postgres.test.mjs
           e2e/sanitized-auth-report.test.mjs
           e2e/sanitized-auth-reporter.test.mjs

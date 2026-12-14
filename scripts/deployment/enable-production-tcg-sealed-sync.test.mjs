@@ -406,14 +406,17 @@ test('installed timer is UTC 04:47 with Persistent=false and setup preserves env
   assert.match(dispatchDocs, /seul `enable_production_crons` peut s'exécuter/);
 });
 
-test('production deployment recursively stages the sealed-sync systemd drop-in without starting timers', () => {
+test('production deployment does not touch or start the sealed-sync systemd timers', () => {
   const workflow = yaml.load(read(workflowPath));
   const deploySteps = workflow.jobs.deploy.steps;
-  const transfer = deploySteps.find((step) => step.name === 'Transfer isolated production files and environment');
-
-  assert.ok(transfer);
-  assert.match(transfer.run, /scp -r [^\n]*deploy\/systemd-production\/\*[^\n]*\/opt\/lunidex-production\/deploy\/systemd-production\//);
-  assert.doesNotMatch(transfer.run, /systemctl\s+(?:enable|start|restart)\s+.*tcg-sealed-sync/);
+  assert.equal(
+    deploySteps.find((step) => step.name === 'Transfer isolated production files and environment'),
+    undefined,
+  );
+  for (const step of deploySteps) {
+    const searchable = `${step.run ?? ''}\n${JSON.stringify(step.env ?? {})}`;
+    assert.doesNotMatch(searchable, /systemctl\s+(?:enable|start|restart)\s+.*tcg-sealed-sync/);
+  }
 });
 
 test('root bootstrap assets match the committed SHA256 manifest and private checkout instructions', () => {

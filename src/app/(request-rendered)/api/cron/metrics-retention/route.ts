@@ -34,7 +34,7 @@ function unauthorized(): NextResponse {
 }
 
 async function getMetricsRetention(request: NextRequest): Promise<NextResponse> {
-  const secret = process.env.LUNIDEX_CRON_SECRET ?? process.env.CRON_SECRET;
+  const secret = process.env.LUNIDEX_CRON_SECRET;
   // No secret configured: the job is disabled rather than open to anyone.
   if (!secret) return NextResponse.json({ error: 'Retention job unavailable' }, { status: 503, headers: NO_STORE_HEADERS });
 
