@@ -346,9 +346,11 @@ jobs:
         shell: bash
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_POOL_MAX: ${{ vars.DATABASE_POOL_MAX || '10' }}
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           BETTER_AUTH_URL: ${{ vars.BETTER_AUTH_URL }}
           BETTER_AUTH_TRUSTED_ORIGINS: ${{ vars.BETTER_AUTH_TRUSTED_ORIGINS }}
+          BETTER_AUTH_EMAIL_VERIFICATION_CUTOFF: ${{ vars.BETTER_AUTH_EMAIL_VERIFICATION_CUTOFF || '2026-12-14T00:00:00Z' }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GITHUB_CLIENT_ID: ${{ secrets.GITHUB_CLIENT_ID }}
@@ -357,6 +359,7 @@ jobs:
           LUNIDEX_VAPID_PRIVATE_KEY: ${{ secrets.LUNIDEX_VAPID_PRIVATE_KEY }}
           LUNIDEX_VAPID_SUBJECT: ${{ vars.LUNIDEX_VAPID_SUBJECT }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          AUTH_FROM_EMAIL: ${{ vars.AUTH_FROM_EMAIL || 'noreply@lunidex.app' }}
           CONTACT_TO_EMAIL: ${{ vars.CONTACT_TO_EMAIL }}
           CONTACT_FROM_EMAIL: ${{ vars.CONTACT_FROM_EMAIL }}
         run: |
@@ -381,9 +384,11 @@ jobs:
           }
 
           append_env DATABASE_URL "$DATABASE_URL" yes
+          append_env DATABASE_POOL_MAX "$DATABASE_POOL_MAX" no
           append_env BETTER_AUTH_SECRET "$BETTER_AUTH_SECRET" yes
           append_env BETTER_AUTH_URL "$BETTER_AUTH_URL" yes
           append_env BETTER_AUTH_TRUSTED_ORIGINS "$BETTER_AUTH_TRUSTED_ORIGINS" no
+          append_env BETTER_AUTH_EMAIL_VERIFICATION_CUTOFF "$BETTER_AUTH_EMAIL_VERIFICATION_CUTOFF" no
           append_env GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID" no
           append_env GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET" no
           append_env GITHUB_CLIENT_ID "$GITHUB_CLIENT_ID" no
@@ -392,6 +397,7 @@ jobs:
           append_env LUNIDEX_VAPID_PRIVATE_KEY "$LUNIDEX_VAPID_PRIVATE_KEY" no
           append_env LUNIDEX_VAPID_SUBJECT "$LUNIDEX_VAPID_SUBJECT" no
           append_env RESEND_API_KEY "$RESEND_API_KEY" no
+          append_env AUTH_FROM_EMAIL "$AUTH_FROM_EMAIL" no
           append_env CONTACT_TO_EMAIL "$CONTACT_TO_EMAIL" no
           append_env CONTACT_FROM_EMAIL "$CONTACT_FROM_EMAIL" no
           if [[ "$HEAP_SAMPLING_DIAGNOSTIC" == 'true' ]]; then
