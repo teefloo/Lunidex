@@ -35,7 +35,28 @@ vi.mock('@/hooks/useMounted', () => ({ useMounted: () => true }));
 vi.mock('@/hooks/useLocaleHref', () => ({ useClientLanguage: () => 'en', useLocaleHref: () => (path: string) => `/en${path}` }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }), usePathname: () => '/en/tcg/start', useSearchParams: () => new URLSearchParams(mocks.search) }));
 vi.mock('next/link', () => ({ default: ({ children, href, className }: AnchorHTMLAttributes<HTMLAnchorElement>) => createElement('a', { href, className }, children) }));
-vi.mock('next/dynamic', () => ({ default: () => ({ initialMode, onOpenChange }: { initialMode?: string; onOpenChange?: (open: boolean) => void }) => initialMode ? createElement('div', { role: 'dialog', 'data-mode': initialMode }, createElement('button', { onClick: () => onOpenChange?.(false) }, 'Close signup')) : null }));
+vi.mock('next/dynamic', async () => {
+  const { lazy, Suspense } = await import('react');
+  return {
+    default: (loader: () => Promise<React.ComponentType<Record<string, unknown>> | { default: React.ComponentType<Record<string, unknown>> }>) => {
+      if (loader.toString().includes('AuthModal')) {
+        return function AuthModalMock({ initialMode, onOpenChange }: { initialMode?: string; onOpenChange?: (open: boolean) => void }) {
+          return initialMode ? createElement('div', { role: 'dialog', 'data-mode': initialMode }, createElement('button', { onClick: () => onOpenChange?.(false) }, 'Close signup')) : null;
+        };
+      }
+      let Resolved: React.ComponentType<Record<string, unknown>> | null = null;
+      const promise = loader().then((mod) => {
+        Resolved = typeof mod === 'function' ? mod : mod.default;
+        return { default: Resolved };
+      });
+      const LazyComponent = lazy(() => promise);
+      return function DynamicMock(props: Record<string, unknown>) {
+        if (Resolved) return createElement(Resolved, props);
+        return createElement(Suspense, { fallback: null }, createElement(LazyComponent, props));
+      };
+    },
+  };
+});
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ getQueryData: () => undefined }), useQueries: () => [], useQuery: (options: { queryKey: readonly unknown[]; queryFn?: (context?: { signal?: AbortSignal }) => Promise<unknown>; enabled?: boolean; retry?: boolean }) => {
   mocks.queryOptions.push(options);
   mocks.queryEnabled.push(Boolean(options.enabled));

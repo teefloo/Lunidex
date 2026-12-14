@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ListChecks, Search } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMounted } from '@/hooks/useMounted';
@@ -27,9 +28,21 @@ import { TCGDemoNotice } from './TCGDemoNotice';
 import { TCGProgressBar } from './TCGProgressBar';
 import { TCGImageWithFallback } from './TCGImageWithFallback';
 import { getTCGSetImageCandidates } from '@/lib/tcg-images';
-import { TCGCardDetailModal } from './TCGCardDetailModal';
-import { TCGCollectionVariantSheet } from './TCGCollectionVariantSheet';
-import { TCGBulkCollectionAddSheet } from './TCGBulkCollectionAddSheet';
+
+const TCGCardDetailModal = dynamic(
+  () => import('./TCGCardDetailModal').then((mod) => mod.TCGCardDetailModal),
+  { ssr: false },
+);
+
+const TCGCollectionVariantSheet = dynamic(
+  () => import('./TCGCollectionVariantSheet').then((mod) => mod.TCGCollectionVariantSheet),
+  { ssr: false },
+);
+
+const TCGBulkCollectionAddSheet = dynamic(
+  () => import('./TCGBulkCollectionAddSheet').then((mod) => mod.TCGBulkCollectionAddSheet),
+  { ssr: false },
+);
 import { getProductConsent, getServerProductConsent, subscribeProductConsent, setProductTrackingIdentity, trackProductEvent, trackReturnAfterActivation } from '@/lib/product-measurement';
 import { encodeTCGCollectionKey, getTCGCollectionCardOwnerships, type TCGCollectionCardOwnership } from '@/lib/tcg-collections';
 import type { TCGCardLanguage } from '@/lib/tcg-language';
