@@ -100,7 +100,7 @@ test('reused digest skips only image build and preserves SHA, platform, and heal
   const sourceHistory = stepByName(steps, 'Verify the image source commit belongs to selected master');
   const validator = read(isolatedValidatorPath);
   const validate = stepByName(steps, 'Validate the candidate Compose contract and app health in isolation');
-  const deploy = stepByName(steps, 'Deploy the production image by immutable digest');
+  const deploy = stepByName(steps, 'Deploy validated immutable image via Coolify');
   const report = stepByName(steps, 'Report isolated preflight boundary');
   const selectedImageRef = /steps\.reused_candidate_image\.outputs\.image_ref \|\| steps\.candidate_image\.outputs\.image_ref/;
 
@@ -192,10 +192,10 @@ test('private rollback image authentication happens before the first GHCR pull',
   assert.equal(parsed.jobs.deploy.permissions.packages, 'write');
 });
 
-test('preflight performs no SSH or production file/container mutation', () => {
+test('preflight performs no SSH, Coolify deploy, or production file/container mutation', () => {
   const workflow = yaml.load(read(workflowPath));
   const steps = workflow.jobs.deploy.steps;
-  const sideEffectPatterns = /\bssh\s+(?:-|["'])|\bscp\s+(?:-|["'])|OVH_PRODUCTION_DEPLOY_SSH_KEY|\/opt\/lunidex-production|docker (?:stop|compose (?:pull|up)|image prune)/i;
+  const sideEffectPatterns = /\bssh\s+(?:-|["'])|\bscp\s+(?:-|["'])|OVH_PRODUCTION_DEPLOY_SSH_KEY|\/opt\/lunidex-production|COOLIFY_API_TOKEN|docker (?:stop|compose (?:pull|up)|image prune)/i;
 
   for (const step of steps) {
     const searchable = `${step.run ?? ''}\n${JSON.stringify(step.env ?? {})}`;
@@ -204,8 +204,7 @@ test('preflight performs no SSH or production file/container mutation', () => {
     }
   }
 
-  assert.match(stepByName(steps, 'Prepare the server-only production environment').if, /env\.DEPLOYMENT_MODE == 'deploy'/);
-  assert.match(stepByName(steps, 'Configure the separate production SSH connection').if, /env\.DEPLOYMENT_MODE == 'deploy'/);
+  assert.equal(stepByName(steps, 'Deploy validated immutable image via Coolify').if, "env.DEPLOYMENT_MODE == 'deploy'");
   assert.match(stepByName(steps, 'Report isolated preflight boundary').if, /env\.DEPLOYMENT_MODE == 'preflight'/);
   assert.match(stepByName(steps, 'Report isolated preflight boundary').run, /No SSH key was configured/);
 });
@@ -324,28 +323,21 @@ test('automatic deployment requires successful CI from a master push and stays d
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
 });
 
-test('automatic deployment rejects a stale master SHA before build and before production SSH/mutations', () => {
+test('automatic deployment rejects a stale master SHA before build and before Coolify deployment', () => {
   const workflow = yaml.load(read(workflowPath));
   const steps = workflow.jobs.deploy.steps;
   const names = steps.map((step) => step.name);
   const buildIndex = names.indexOf('Build and publish the candidate image');
   const checkBeforeBuild = names.indexOf('Reject stale automatic deployment before build');
   const candidateBuildIndex = names.indexOf('Build and publish the candidate image');
-  const bootstrapIndex = names.indexOf('Bootstrap the isolated production root through Docker');
-  const transferIndex = names.indexOf('Transfer isolated production files and environment');
-  const stopIndex = names.indexOf('Stop preproduction before durable production deployment');
-  const deployIndex = names.indexOf('Deploy the production image by immutable digest');
+  const coolifyDeployIndex = names.indexOf('Deploy validated immutable image via Coolify');
 
   assert.ok(checkBeforeBuild >= 0 && checkBeforeBuild < buildIndex);
   assert.match(steps[checkBeforeBuild].if, /workflow_run/);
   assert.match(steps[candidateBuildIndex].run, /check-current-master-sha\.sh/);
-  for (const index of [bootstrapIndex, transferIndex, stopIndex, deployIndex]) {
-    assert.match(steps[index].run, /check-current-master-sha\.sh/);
-    assert.match(steps[index].run, /GITHUB_EVENT_NAME.*workflow_run/);
-  }
-  assert.match(steps[bootstrapIndex].run, /check-current-master-sha\.sh[\s\S]*ssh/);
-  assert.match(steps[transferIndex].run, /check-current-master-sha\.sh[\s\S]*scp/);
-  assert.match(steps[deployIndex].run, /check-current-master-sha\.sh[\s\S]*deploy-production\.sh/);
+  assert.match(steps[coolifyDeployIndex].run, /check-current-master-sha\.sh/);
+  assert.match(steps[coolifyDeployIndex].run, /GITHUB_EVENT_NAME.*workflow_run/);
+  assert.match(steps[coolifyDeployIndex].run, /check-current-master-sha\.sh[\s\S]*\/api\/v1\/deploy/);
 });
 
 test('current-master SHA guard accepts only the exact current master and fails closed', () => {
@@ -429,18 +421,12 @@ test('rollback candidate order prefers only the currently running healthy immuta
   }
 });
 
-test('application failures roll back while Better Auth availability remains an independent signal', () => {
+test('application rollback scripts remain intact and Coolify deployment verifies public health and Better Auth', () => {
   const deploy = read(deployPath);
   const rollback = read(rollbackPath);
   const workflow = yaml.load(read(workflowPath));
   const steps = workflow.jobs.deploy.steps;
-  const postDeployRollback = stepByName(steps, 'Roll back after a post-deploy health failure');
-  const health = stepByName(steps, 'Verify the production deployment health');
-  const publicHealth = stepByName(steps, 'Verify public HTTPS smoke routes');
-  const sitemapWarmup = stepByName(steps, 'Prewarm and validate production sitemap snapshots');
-  const sitemapCacheReport = stepByName(steps, 'Report production sitemap volume and memory usage');
-  const authProbe = stepByName(steps, 'Probe standalone Better Auth separately from application health');
-  const authReport = stepByName(steps, 'Report Better Auth availability independently of Node health');
+  const coolifyStep = stepByName(steps, 'Deploy validated immutable image via Coolify');
   const healthScript = read(appHealthPath);
 
   assert.match(deploy, /rollback_candidates\[@\]/);
@@ -456,28 +442,8 @@ test('application failures roll back while Better Auth availability remains an i
   assert.match(rollback, /docker compose -f compose\.production\.yaml pull app[\s\S]*healthcheck-production\.sh/);
   assert.match(rollback, /if \(\(\$\{#candidates\[@\]\} == 0\)\); then[\s\S]*candidates\+=\("\$rollback_image_ref"\)/);
   assert.match(rollback, /healthcheck-production\.sh/);
-  assert.equal(health.id, 'production_health');
-  assert.equal(publicHealth.id, 'public_health');
-  assert.equal(sitemapWarmup.id, 'sitemap_warmup');
-  assert.ok(steps.indexOf(sitemapWarmup) > steps.indexOf(publicHealth));
-  assert.match(sitemapWarmup.if, /env\.DEPLOYMENT_MODE == 'deploy'/);
-  assert.match(sitemapWarmup.run, /warm-production-sitemaps\.mjs/);
-  assert.equal(sitemapCacheReport.id, 'sitemap_cache_report');
-  assert.ok(steps.indexOf(sitemapCacheReport) > steps.indexOf(sitemapWarmup));
-  assert.match(sitemapCacheReport.run, /report-production-sitemap-cache\.sh/);
-  assert.match(postDeployRollback.if, /failure\(\)/);
-  assert.match(postDeployRollback.if, /steps\.deploy_production\.outcome == 'success'/);
-  assert.match(postDeployRollback.if, /steps\.production_health\.outcome == 'failure'/);
-  assert.match(postDeployRollback.if, /steps\.public_health\.outcome == 'failure'/);
-  assert.match(postDeployRollback.if, /steps\.sitemap_warmup\.outcome == 'failure'/);
-  assert.match(postDeployRollback.if, /steps\.sitemap_cache_report\.outcome == 'failure'/);
-  assert.match(postDeployRollback.run, /rollback-production\.sh --last-stable/);
-  assert.doesNotMatch(postDeployRollback.if, /better_auth_probe/);
-  assert.equal(authProbe['continue-on-error'], true);
-  assert.match(authProbe.if, /success\(\)/);
-  assert.match(authReport.run, /INCOMPLETE/);
-  assert.match(authReport.run, /case "\$BETTER_AUTH_PROBE_OUTCOME"/);
-  assert.match(authReport.if, /always\(\)/);
+  assert.match(coolifyStep.run, /check-public-production-health\.sh/);
+  assert.match(coolifyStep.run, /https:\/\/lunidex\.app\/api\/auth\/get-session/);
 });
 
 test('preflight explicitly publishes its candidate image to GHCR', () => {
@@ -492,22 +458,6 @@ test('preflight explicitly publishes its candidate image to GHCR', () => {
   assert.match(report.if, /env\.DEPLOYMENT_MODE == 'preflight'/);
 });
 
-test('the deploy-only disk cleanup prunes dangling images only and keeps the pinned rollback image', () => {
-  const workflow = yaml.load(read(workflowPath));
-  const steps = workflow.jobs.deploy.steps;
-  const bootstrapIndex = steps.findIndex((step) => step.name === 'Bootstrap the isolated production root through Docker');
-  const pruneIndex = steps.findIndex((step) => step.name === 'Prune dangling images for production deploys');
-  const transferIndex = steps.findIndex((step) => step.name === 'Transfer isolated production files and environment');
-  const prune = stepByName(steps, 'Prune dangling images for production deploys');
-
-  assert.ok(bootstrapIndex >= 0 && bootstrapIndex < pruneIndex && pruneIndex < transferIndex);
-  assert.match(prune.if, /env\.DEPLOYMENT_MODE == 'deploy'/);
-  assert.match(prune.run, /docker image prune --force --filter dangling=true/);
-  assert.doesNotMatch(prune.run, /--all|\s-a\b|until=/);
-  assert.doesNotMatch(prune.run, /docker system prune|docker container prune|docker volume prune/);
-  assert.doesNotMatch(prune.run, /sha256:|Deleted Images|IMAGE ID/);
-});
-
 test('preflight scripts fail closed before touching production paths', () => {
   const deploy = read(deployPath);
   const preflight = read(path.join(repositoryRoot, 'scripts/deployment/preflight-production.sh'));
@@ -515,15 +465,15 @@ test('preflight scripts fail closed before touching production paths', () => {
   assert.match(preflight, /retired and performs no reads or writes/);
 });
 
-test('application health and standalone Better Auth availability are reported separately', () => {
+test('application health and standalone Better Auth availability are probed after Coolify deployment', () => {
   const appHealth = read(appHealthPath);
-  const workflow = read(workflowPath);
+  const workflow = yaml.load(read(workflowPath));
+  const coolifyStep = stepByName(workflow.jobs.deploy.steps, 'Deploy validated immutable image via Coolify');
 
   assert.match(appHealth, /api\/healthz/);
   assert.doesNotMatch(appHealth, /NEON_AUTH|NEON_DATABASE_URL|check-neon-production/);
-  assert.match(workflow, /Probe standalone Better Auth separately from application health/);
-  assert.match(workflow, /curl --fail --silent --show-error --max-time 10 https:\/\/lunidex\.app\/api\/auth\/get-session/);
-  assert.match(workflow, /does not cause an app rollback/);
+  assert.match(coolifyStep.run, /https:\/\/lunidex\.app\/api\/healthz/);
+  assert.match(coolifyStep.run, /https:\/\/lunidex\.app\/api\/auth\/get-session/);
 });
 
 test('OVH deployment and cron contracts require PostgreSQL and standalone Better Auth only', () => {
@@ -532,9 +482,6 @@ test('OVH deployment and cron contracts require PostgreSQL and standalone Better
   const cron = read(path.join(repositoryRoot, 'scripts/deployment/production-cron-lib.sh'));
   const admin = read(path.join(repositoryRoot, 'scripts/deployment/admin-activate-tcg-sealed-sync.sh'));
 
-  assert.match(workflow, /secrets\.DATABASE_URL/);
-  assert.match(workflow, /secrets\.BETTER_AUTH_SECRET/);
-  assert.match(workflow, /vars\.BETTER_AUTH_URL/);
   assert.match(deploy, /DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET/);
   assert.match(cron, /DATABASE_URL BETTER_AUTH_SECRET BETTER_AUTH_URL LUNIDEX_CRON_SECRET/);
   assert.match(admin, /SELECT 1 AS connectivity_check/);
@@ -594,16 +541,19 @@ test('production Caddyfile enforces rotated anonymized access logging without te
   }
 });
 
-test('Coolify deployment is opt-in and preserves the existing SSH deployment path by default', () => {
+test('Coolify is the sole production deployment mechanism with no SSH deploy steps', () => {
   const workflow = yaml.load(read(workflowPath));
   const job = workflow.jobs.deploy;
   const steps = job.steps;
 
-  assert.equal(job.env.COOLIFY_DEPLOY_ENABLED, "${{ vars.COOLIFY_DEPLOY_ENABLED || 'false' }}");
+  assert.equal(job.env.COOLIFY_DEPLOY_ENABLED, undefined);
+  assert.equal(job.env.OVH_PRODUCTION_DEPLOY_HOST, undefined);
+  assert.equal(job.env.OVH_PRODUCTION_DEPLOY_USER, undefined);
+  assert.equal(job.env.OVH_PRODUCTION_DEPLOY_KNOWN_HOSTS, undefined);
   assert.equal(job.env.COOLIFY_BASE_URL, "${{ vars.COOLIFY_BASE_URL || 'https://coolify.teeflo.me' }}");
   assert.equal(job.env.COOLIFY_APP_UUID, '${{ vars.COOLIFY_APP_UUID }}');
 
-  const sshStepNames = [
+  const removedSshStepNames = [
     'Prepare the server-only production environment',
     'Configure the separate production SSH connection',
     'Bootstrap the isolated production root through Docker',
@@ -622,14 +572,12 @@ test('Coolify deployment is opt-in and preserves the existing SSH deployment pat
     'Retrieve the exact-run sanitized heap memory series',
   ];
 
-  for (const name of sshStepNames) {
-    const step = stepByName(steps, name);
-    assert.match(step.if ?? '', /env\.DEPLOYMENT_MODE == 'deploy'/, `${name} must require deploy mode`);
-    assert.match(step.if ?? '', /env\.COOLIFY_DEPLOY_ENABLED != 'true'/, `${name} must stay active when Coolify is disabled`);
+  for (const name of removedSshStepNames) {
+    assert.equal(steps.find((step) => step.name === name), undefined, `${name} must be removed`);
   }
 
   const coolifyStep = stepByName(steps, 'Deploy validated immutable image via Coolify');
-  assert.equal(coolifyStep.if, "env.DEPLOYMENT_MODE == 'deploy' && env.COOLIFY_DEPLOY_ENABLED == 'true'");
+  assert.equal(coolifyStep.if, "env.DEPLOYMENT_MODE == 'deploy'");
   assert.equal(coolifyStep.env.COOLIFY_API_TOKEN, '${{ secrets.COOLIFY_API_TOKEN }}');
   assert.match(coolifyStep.env.IMAGE_REF, /steps\.reused_candidate_image\.outputs\.image_ref \|\| steps\.candidate_image\.outputs\.image_ref/);
   assert.match(coolifyStep.env.IMAGE_DIGEST, /steps\.reused_candidate_image\.outputs\.image_digest \|\| steps\.candidate_image\.outputs\.image_digest/);

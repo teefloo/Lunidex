@@ -240,20 +240,13 @@ test('bounds aggregated points to 60 slots and rejects malformed exact-run lines
   assert.equal(aggregateHeapMemoryPointLines('secret=must-not-leak', runId), null);
 });
 
-test('keeps audit memory-series retrieval supplementary while deploy sampling remains required', () => {
+test('keeps audit memory-series retrieval supplementary while preserving bounded validation', () => {
   const workflows = [
     {
       path: '../../.github/workflows/audit-ovh-resources.yml',
       summaryName: 'Retrieve one matching allowlisted heap memory sample',
       seriesName: 'Retrieve restart-safe memory points for the exact diagnostic run',
       condition: "if: inputs.expected_heap_sample_run_id != ''",
-    },
-    {
-      path: '../../.github/workflows/deploy-ovh-production.yml',
-      summaryName: 'Retrieve optional sanitized heap allocation summary',
-      seriesName: 'Retrieve the exact-run sanitized heap memory series',
-      condition: "if: success() && env.DEPLOYMENT_MODE == 'deploy' && env.COOLIFY_DEPLOY_ENABLED != 'true' && env.HEAP_SAMPLING_DIAGNOSTIC == 'true'",
-      preserveWindowWait: true,
     },
   ];
 
@@ -262,19 +255,12 @@ test('keeps audit memory-series retrieval supplementary while deploy sampling re
     const summaryStep = readWorkflowStep(workflow.path, workflow.summaryName);
     const seriesStep = readWorkflowStep(workflow.path, workflow.seriesName);
     assert.match(summaryStep, /^        continue-on-error: true$/m);
-    if (workflow.path.includes('audit-ovh-resources')) {
-      assert.match(summaryStep, /validate-heap-sample-summary\.mjs --memory-only/);
-    }
+    assert.match(summaryStep, /validate-heap-sample-summary\.mjs --memory-only/);
     assert.ok(workflowText.indexOf(`- name: ${workflow.seriesName}`) > workflowText.indexOf(`- name: ${workflow.summaryName}`));
     assert.match(seriesStep, new RegExp(workflow.condition.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.match(seriesStep, /validate-heap-sample-summary\.mjs --memory-series/);
-    if (workflow.path.includes('audit-ovh-resources')) {
-      assert.match(seriesStep, /^        continue-on-error: true$/m);
-      assert.ok(workflowText.includes('memory_series_result: ${{ steps.memory_points.outcome }}'));
-    } else {
-      assert.doesNotMatch(seriesStep, /^        continue-on-error: true$/m);
-    }
+    assert.match(seriesStep, /^        continue-on-error: true$/m);
+    assert.ok(workflowText.includes('memory_series_result: ${{ steps.memory_points.outcome }}'));
     assert.ok(seriesStep.includes('HEAP_SAMPLING_RUN_ID') || seriesStep.includes('EXPECTED_HEAP_SAMPLE_RUN_ID'));
-    if (workflow.preserveWindowWait) assert.match(summaryStep, /timeout 980s/);
   }
 });
