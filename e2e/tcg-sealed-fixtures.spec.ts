@@ -230,7 +230,7 @@ test('sealed transaction form searches and saves using local fixtures on a short
 
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Annuler la transaction', exact: true }).tap();
-  await expect(page.getByText('Transaction annulée')).toBeVisible();
+  await expect(page.locator('#main-content').getByText('Transaction annulée.')).toBeVisible();
   expect(fixture.getCreatedTransaction()).toMatchObject({ voided: true });
   expect(fixture.mutationRequests.map(({ method }) => method)).toEqual(['POST', 'PATCH', 'POST']);
   expect(pageErrors).toEqual([]);
