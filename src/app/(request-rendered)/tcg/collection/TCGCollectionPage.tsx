@@ -45,7 +45,7 @@ export function TCGCollectionPage() {
     queryFn: ({ signal }) => fetchCollectionSetCatalog(collectionLanguage, signal),
     staleTime: 60 * 60 * 1000,
     retry: false,
-    enabled: mounted && activeView === 'series',
+    enabled: activeView === 'series',
   });
   const sets = useMemo(
     () => buildTCGCollectionOverviewEntries(catalogQuery.data ?? [], collectionLanguage),
@@ -167,11 +167,22 @@ export function TCGCollectionPage() {
               </>
             )}
           </>
-        ) : syncStatus !== 'ready' ? (
+        ) : syncStatus !== 'ready' && !(Boolean(user) && syncStatus === 'checking' && activeView === 'series') ? (
           <SyncStatusPanel status={syncStatus} headingLevel={2} />
         ) : (
           <>
-            {viewTabs}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {viewTabs}
+              {Boolean(user) && syncStatus === 'checking' && (
+                <span
+                  className="mb-6 inline-flex items-center gap-2 rounded-sm border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs font-bold text-foreground/70"
+                  aria-live="polite"
+                >
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
+                  {t('auth.sync_checking')}
+                </span>
+              )}
+            </div>
             {activeView === 'custom' ? <TCGCustomCollectionOverview /> : setsError && sets.length === 0 ? (
               <div className="rounded-sm border border-destructive/30 bg-destructive/10 p-5" role="alert">
                 <p className="text-sm text-foreground/75">
@@ -189,7 +200,7 @@ export function TCGCollectionPage() {
             ) : setsLoading ? (
               <div className="space-y-8" aria-busy="true" aria-live="polite">
                 <span className="sr-only">{t('tcg.collection_loading')}</span>
-                <div className="rounded-sm border border-primary/20 bg-gradient-to-br from-primary/10 via-card/40 to-card/20 p-5 shadow-[var(--shadow-pixel)]">
+                <div className="min-h-[220px] rounded-sm border border-primary/20 bg-gradient-to-br from-primary/10 via-card/40 to-card/20 p-5 shadow-[var(--shadow-pixel)]">
                   <div className="h-3 w-32 animate-pulse rounded-sm bg-primary/20" />
                   <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {Array.from({ length: 4 }, (_, index) => (

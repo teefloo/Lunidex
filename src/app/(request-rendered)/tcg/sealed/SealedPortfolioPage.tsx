@@ -280,7 +280,7 @@ export function SealedPortfolioPage({ view: rawView, productId }: { view: string
     ? 'product'
     : (['dashboard', 'collection', 'journal', 'sales', 'cashflow', 'analytics', 'catalogue', 'market', 'sources'].includes(rawView) ? rawView as SealedView : 'dashboard');
   const hasProductId = productId !== undefined && Number.isFinite(productId);
-  const ready = mounted && !authLoading && Boolean(user) && syncStatus === 'ready';
+  const ready = mounted && !authLoading && Boolean(user);
   const overview = useQuery<SealedOverviewResponse>({
     queryKey: ['tcg-sealed', 'overview', rangeGroup, periodFrom, periodTo],
     queryFn: ({ signal }) => fetchSealedOverview({ from: periodFrom || undefined, to: periodTo, group: rangeGroup, signal }),
@@ -763,22 +763,25 @@ function CollectionView({ data, language, t, localizedHref, onAdd }: { data: Sea
   const [query, setQuery] = useState('');
   const [includeSold, setIncludeSold] = useState(false);
   const [sort, setSort] = useState<'cost' | 'value' | 'latent' | 'quantity'>('cost');
-  const positions = data.positions
-    .filter((position) => {
-      if (!includeSold && position.quantity <= 0) return false;
-      const haystack = [position.product.name, position.product.alias, position.product.categoryName, position.product.expansionId, position.cardmarketProductId, position.language].join(' ').toLocaleLowerCase();
-      return haystack.includes(query.trim().toLocaleLowerCase());
-    })
-    .sort((left, right) => {
-      const sortValue = (position: SealedOverviewResponse['positions'][number]) => sort === 'cost'
-        ? position.costCents
-        : sort === 'value'
-          ? position.valueCents ?? -Infinity
-          : sort === 'latent'
-            ? position.latentCents ?? -Infinity
-            : position.quantity;
-      return sortValue(right) - sortValue(left) || left.product.name.localeCompare(right.product.name);
-    });
+  const positions = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    return data.positions
+      .filter((position) => {
+        if (!includeSold && position.quantity <= 0) return false;
+        const haystack = [position.product.name, position.product.alias, position.product.categoryName, position.product.expansionId, position.cardmarketProductId, position.language].join(' ').toLocaleLowerCase();
+        return haystack.includes(normalizedQuery);
+      })
+      .sort((left, right) => {
+        const sortValue = (position: SealedOverviewResponse['positions'][number]) => sort === 'cost'
+          ? position.costCents
+          : sort === 'value'
+            ? position.valueCents ?? -Infinity
+            : sort === 'latent'
+              ? position.latentCents ?? -Infinity
+              : position.quantity;
+        return sortValue(right) - sortValue(left) || left.product.name.localeCompare(right.product.name);
+      });
+  }, [data.positions, includeSold, query, sort]);
   return (
     <div>
       <div className="mb-5 flex flex-col gap-3 rounded-sm border border-border/50 bg-background/20 p-3 sm:flex-row sm:items-end">
@@ -833,19 +836,25 @@ function CollectionView({ data, language, t, localizedHref, onAdd }: { data: Sea
 
 function JournalView({ data, transactions, products, loading, error, language, t, onAdd, onEdit, onVoid, onRetry, voidingTransactionId, voidFailureTransactionId, voidError, onRetryVoid }: { data: SealedOverviewResponse; transactions: SealedTransaction[]; products: ReadonlyMap<number, SealedProduct>; loading: boolean; error: unknown; language: string; t: SealedTranslateFn; onAdd: () => void; onEdit: (transaction: SealedTransaction) => void; onVoid: (transaction: SealedTransaction) => void; onRetry: () => void } & VoidFeedbackProps) {
   const [query, setQuery] = useState('');
+  const byId = useMemo(
+    () => new Map(data.positions.map((position) => [position.cardmarketProductId, position.product])),
+    [data.positions],
+  );
+  const visibleTransactions = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    return transactions.filter((transaction) => {
+      if (transaction.date < data.period.from || transaction.date > data.period.to) return false;
+      const product = byId.get(transaction.cardmarketProductId);
+      const giveDetails = transactionGiveLegs(transaction).flatMap((give) => {
+        const giveProduct = products.get(give.cardmarketProductId) ?? byId.get(give.cardmarketProductId);
+        return [giveProduct?.name, giveProduct?.alias, give.cardmarketProductId, give.language, give.quantity];
+      });
+      const haystack = [product?.name, product?.alias, ...giveDetails, transaction.platform, transaction.counterparty, transaction.notes, transaction.cardmarketProductId, transaction.language].join(' ').toLocaleLowerCase();
+      return haystack.includes(normalizedQuery);
+    });
+  }, [byId, data.period.from, data.period.to, products, query, transactions]);
   if (loading) return <LoadingState label={t('tcg.sealed.loading')} />;
   if (error) return <ErrorPanel error={error} onRetry={onRetry} t={t} />;
-  const byId = new Map(data.positions.map((position) => [position.cardmarketProductId, position.product]));
-  const visibleTransactions = transactions.filter((transaction) => {
-    if (transaction.date < data.period.from || transaction.date > data.period.to) return false;
-    const product = byId.get(transaction.cardmarketProductId);
-    const giveDetails = transactionGiveLegs(transaction).flatMap((give) => {
-      const giveProduct = products.get(give.cardmarketProductId) ?? byId.get(give.cardmarketProductId);
-      return [giveProduct?.name, giveProduct?.alias, give.cardmarketProductId, give.language, give.quantity];
-    });
-    const haystack = [product?.name, product?.alias, ...giveDetails, transaction.platform, transaction.counterparty, transaction.notes, transaction.cardmarketProductId, transaction.language].join(' ').toLocaleLowerCase();
-    return haystack.includes(query.trim().toLocaleLowerCase());
-  });
   return (
     <Card>
       <CardHeader>
@@ -881,9 +890,18 @@ function JournalView({ data, transactions, products, loading, error, language, t
 }
 
 function SalesView({ data, language, t, onEdit, onVoid, voidingTransactionId, voidFailureTransactionId, voidError, onRetryVoid }: { data: SealedOverviewResponse; language: string; t: SealedTranslateFn; onEdit: (transaction: SealedTransaction) => void; onVoid: (transaction: SealedTransaction) => void } & VoidFeedbackProps) {
-  const productById = new Map(data.positions.map((position) => [position.cardmarketProductId, position.product]));
-  const sales = data.sales.filter((sale) => sale.transaction.date >= data.period.from && sale.transaction.date <= data.period.to);
-  const soldUnits = sales.reduce((total, sale) => total + sale.transaction.quantity, 0);
+  const productById = useMemo(
+    () => new Map(data.positions.map((position) => [position.cardmarketProductId, position.product])),
+    [data.positions],
+  );
+  const sales = useMemo(
+    () => data.sales.filter((sale) => sale.transaction.date >= data.period.from && sale.transaction.date <= data.period.to),
+    [data.period.from, data.period.to, data.sales],
+  );
+  const soldUnits = useMemo(
+    () => sales.reduce((total, sale) => total + sale.transaction.quantity, 0),
+    [sales],
+  );
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-3">

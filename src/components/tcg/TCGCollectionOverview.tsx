@@ -12,9 +12,9 @@ import { useTranslation } from '@/lib/i18n';
 import { fetchCollectionValue } from '@/lib/api/tcg';
 import {
   countPhysicalTCGCards,
+  decodeTCGCollectionCardKey,
   encodeTCGCollectionKey,
-  getTCGCollectionCardIds,
-  getTCGCollectionCardOwnerships,
+  normalizeTCGCollectionCardKeys,
 } from '@/lib/tcg-collections';
 import type { TCGCardLanguage } from '@/lib/tcg-language';
 import {
@@ -67,6 +67,46 @@ function withQuery(path: string, query: string): string {
   return query ? `${path}?${query}` : path;
 }
 
+const EMPTY_OWNED_IDS = new Set<string>();
+const EMPTY_OWNED_VARIANTS: TCGOwnedVariant[] = [];
+const MAX_CONCURRENT_VALUATIONS = 4;
+let activeValuationRequests = 0;
+const valuationWaitQueue: Array<() => void> = [];
+
+async function runWithValuationSemaphore<T>(
+  signal: AbortSignal | undefined,
+  task: () => Promise<T>,
+): Promise<T> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+  }
+
+  if (activeValuationRequests >= MAX_CONCURRENT_VALUATIONS) {
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        const index = valuationWaitQueue.indexOf(releaseAndRun);
+        if (index !== -1) valuationWaitQueue.splice(index, 1);
+        reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+      };
+      const releaseAndRun = () => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      valuationWaitQueue.push(releaseAndRun);
+    });
+  }
+
+  activeValuationRequests += 1;
+  try {
+    return await task();
+  } finally {
+    activeValuationRequests -= 1;
+    const next = valuationWaitQueue.shift();
+    if (next) next();
+  }
+}
+
 export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TCGCollectionOverviewProps) {
   const { t } = useTranslation();
   const mounted = useMounted();
@@ -113,30 +153,55 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
     () => countPhysicalTCGCards(collectionCards, effectiveLegacyCards),
     [collectionCards, effectiveLegacyCards],
   );
+  const ownershipByCollectionKey = useMemo(() => {
+    const byCollection = new Map<string, { ownedIds: Set<string>; ownedVariants: TCGOwnedVariant[] }>();
+    for (const key of normalizeTCGCollectionCardKeys(collectionCards) ?? []) {
+      const decoded = decodeTCGCollectionCardKey(key);
+      if (!decoded) continue;
+      let bucket = byCollection.get(decoded.collectionKey);
+      if (!bucket) {
+        bucket = { ownedIds: new Set<string>(), ownedVariants: [] };
+        byCollection.set(decoded.collectionKey, bucket);
+      }
+      bucket.ownedIds.add(decoded.cardId);
+      bucket.ownedVariants.push({
+        cardId: decoded.cardId,
+        variant: decoded.variant,
+        quantity: decoded.quantity,
+      });
+    }
+    return byCollection;
+  }, [collectionCards]);
   const entries = useMemo<TCGCollectionOverviewEntryWithProgress[]>(() => collections.map((entry) => {
-    const ownedIds = new Set(getTCGCollectionCardIds(entry.collectionKey, collectionCards));
-    const ownedVariants: TCGOwnedVariant[] = getTCGCollectionCardOwnerships(entry.collectionKey, collectionCards)
-      .map(({ cardId, variant, quantity }) => ({ cardId, variant, quantity }));
+    const ownership = ownershipByCollectionKey.get(entry.collectionKey);
+    const ownedIds = ownership?.ownedIds ?? EMPTY_OWNED_IDS;
+    const ownedVariants = ownership?.ownedVariants ?? EMPTY_OWNED_VARIANTS;
     return {
       ...entry,
       ownedIds,
       ownedVariants,
       completion: getSetCompletionFromSet(entry.set, ownedIds),
     };
-  }), [collectionCards, collections]);
+  }), [collections, ownershipByCollectionKey]);
   const startedEntries = useMemo(
     () => entries.filter((entry) => entry.ownedVariants.length > 0),
     [entries],
   );
   const collectionValueQueries = useQueries({
     queries: startedEntries.map((entry) => ({
-      queryKey: ['tcg', 'collection-value-v7', entry.collectionKey, entry.ownedVariants, displayCurrency],
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchCollectionValue(
+      queryKey: [
+        'tcg',
+        'collection-value-v7',
+        entry.collectionKey,
+        entry.ownedVariants.map((variant) => `${variant.cardId}:${variant.variant}:${variant.quantity}`).join(','),
+        displayCurrency,
+      ],
+      queryFn: ({ signal }: { signal: AbortSignal }) => runWithValuationSemaphore(signal, () => fetchCollectionValue(
         entry.ownedVariants,
         entry.language,
         signal,
         displayCurrency,
-      ),
+      )),
       staleTime: 60 * 60 * 1000,
       retry: false,
       enabled: mounted && entry.ownedVariants.length > 0,
@@ -293,7 +358,7 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
   const openCollectionInLanguage = useCallback((entry: TCGCollectionOverviewEntryWithProgress, language: TCGCardLanguage): boolean => {
     const targetCollectionKey = encodeTCGCollectionKey(language, entry.set.id);
     if (!targetCollectionKey) return false;
-    const sourceHasCards = getTCGCollectionCardOwnerships(entry.collectionKey, collectionCards).length > 0;
+    const sourceHasCards = (ownershipByCollectionKey.get(entry.collectionKey)?.ownedVariants.length ?? 0) > 0;
     if (sourceHasCards && !transferCollectionCards(entry.collectionKey, targetCollectionKey)) return false;
     setBrowseLanguage(language);
     const params = new URLSearchParams();
@@ -305,9 +370,7 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
     rememberCollectionReturnTarget(albumHref);
     router.push(albumHref);
     return true;
-  }, [collectionCards, localeHref, rememberCollectionReturnTarget, returnQuery, router, setBrowseLanguage, transferCollectionCards]);
-
-  if (!mounted) return null;
+  }, [localeHref, ownershipByCollectionKey, rememberCollectionReturnTarget, returnQuery, router, setBrowseLanguage, transferCollectionCards]);
 
   const changeView = (view: TCGCollectionView) => replaceUrlState({ ...urlState, view });
   const changeSort = (sort: TCGCollectionSortMode) => replaceUrlState({ ...urlState, sort });
@@ -317,7 +380,7 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
 
   return (
     <div className="space-y-8">
-      <section className="tcg-collection-summary p-5" aria-labelledby="tcg-collection-summary-title">
+      <section className="tcg-collection-summary min-h-[220px] p-5" aria-labelledby="tcg-collection-summary-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />

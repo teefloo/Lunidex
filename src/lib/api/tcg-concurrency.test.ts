@@ -100,13 +100,13 @@ describe('TCG cancellation and shared requests', () => {
     const controller = new AbortController();
     const independent = getTCGCard('base1-4', 'en', controller.signal);
     const rejection = expect(independent).rejects.toMatchObject({ name: 'AbortError' });
-    await vi.waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(1));
     controller.abort();
     await rejection;
     finishShared({ data: { id: 'base1-4', localId: '4', name: 'Charizard', image: 'https://assets.tcgdex.net/en/base/base1/4' } });
     expect(await sharedA).toMatchObject({ id: 'base1-4' });
     expect(await sharedB).toMatchObject({ id: 'base1-4' });
-    expect(mocks.get).toHaveBeenCalledTimes(2);
+    expect(mocks.get).toHaveBeenCalledTimes(1);
   });
   it('does not start a fallback after a request was cancelled', async () => {
     const { getTCGCard } = await import('./tcg');

@@ -4,7 +4,14 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ search: 'tcgLang=ja' }));
+const mocks = vi.hoisted(() => ({
+  search: 'tcgLang=ja',
+  prefetchQuery: vi.fn(),
+}));
+
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ prefetchQuery: mocks.prefetchQuery }),
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/fr/tcg/sealed/market',

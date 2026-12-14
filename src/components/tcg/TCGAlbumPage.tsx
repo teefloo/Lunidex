@@ -31,7 +31,7 @@ import { TCGCardDetailModal } from './TCGCardDetailModal';
 import { TCGCollectionVariantSheet } from './TCGCollectionVariantSheet';
 import { TCGBulkCollectionAddSheet } from './TCGBulkCollectionAddSheet';
 import { getProductConsent, getServerProductConsent, subscribeProductConsent, setProductTrackingIdentity, trackProductEvent, trackReturnAfterActivation } from '@/lib/product-measurement';
-import { encodeTCGCollectionKey, getTCGCollectionCardIds, getTCGCollectionCardOwnerships } from '@/lib/tcg-collections';
+import { encodeTCGCollectionKey, getTCGCollectionCardOwnerships, type TCGCollectionCardOwnership } from '@/lib/tcg-collections';
 import type { TCGCardLanguage } from '@/lib/tcg-language';
 import { getTCGRarityLabel } from '@/lib/tcg-labels';
 import { isSameTcgRarity } from '@/lib/tcg-rarity';
@@ -43,6 +43,8 @@ import {
   TCG_COLLECTION_SCROLL_RESTORE_KEY,
   type TCGCollectionScrollPosition,
 } from '@/lib/tcg-collection-navigation';
+
+const EMPTY_OWNERSHIPS: TCGCollectionCardOwnership[] = [];
 
 interface TCGAlbumPageProps {
   set: TCGSet;
@@ -80,16 +82,9 @@ export function TCGAlbumPage({
   const displayCurrency = usePrimeDexStore((s) => s.tcgDisplayCurrency);
   const selectedLanguage = language ?? browseLanguage;
   const resolvedCollectionKey = collectionKey ?? encodeTCGCollectionKey(selectedLanguage, set.id) ?? undefined;
-  const persistentOwnedIds = useMemo(() => new Set(
-    resolvedCollectionKey
-      ? getTCGCollectionCardIds(resolvedCollectionKey, collectionCards)
-      : ownedList,
-  ), [collectionCards, ownedList, resolvedCollectionKey]);
-  const demoOwnedIds = demoOwnership?.ownedIds;
-  const ownedIds = useMemo(() => demoOwnedIds ? new Set(demoOwnedIds) : persistentOwnedIds, [demoOwnedIds, persistentOwnedIds]);
   const ownershipByCard = useMemo(() => {
-    if (demoOwnership || !resolvedCollectionKey) return new Map<string, ReturnType<typeof getTCGCollectionCardOwnerships>>();
-    const byCard = new Map<string, ReturnType<typeof getTCGCollectionCardOwnerships>>();
+    if (demoOwnership || !resolvedCollectionKey) return new Map<string, TCGCollectionCardOwnership[]>();
+    const byCard = new Map<string, TCGCollectionCardOwnership[]>();
     for (const ownership of getTCGCollectionCardOwnerships(resolvedCollectionKey, collectionCards)) {
       const current = byCard.get(ownership.cardId) ?? [];
       current.push(ownership);
@@ -97,6 +92,13 @@ export function TCGAlbumPage({
     }
     return byCard;
   }, [collectionCards, resolvedCollectionKey, demoOwnership]);
+  const persistentOwnedIds = useMemo(() => (
+    resolvedCollectionKey
+      ? new Set(ownershipByCard.keys())
+      : new Set(ownedList)
+  ), [ownershipByCard, ownedList, resolvedCollectionKey]);
+  const demoOwnedIds = demoOwnership?.ownedIds;
+  const ownedIds = useMemo(() => demoOwnedIds ? new Set(demoOwnedIds) : persistentOwnedIds, [demoOwnedIds, persistentOwnedIds]);
 
   const [search, setSearch] = useState('');
   const [rarityFilter, setRarityFilter] = useState<string | null>(null);
@@ -451,7 +453,7 @@ export function TCGAlbumPage({
               onManage={openVariantSheet}
               collectionKey={resolvedCollectionKey}
               language={selectedLanguage}
-              ownerships={ownershipByCard.get(card.id) ?? []}
+              ownerships={ownershipByCard.get(card.id) ?? EMPTY_OWNERSHIPS}
               onOwnershipChange={handleOwnershipChange}
               onToggleOwned={demoOwnership ? toggleDemoOwned : undefined}
               selectionMode={bulkSelectionMode && canUseBulkSelection}

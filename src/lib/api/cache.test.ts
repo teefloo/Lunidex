@@ -105,6 +105,7 @@ describe('API cache resilience', () => {
     }
 
     await cache.setCachedData('fresh', 'latest');
+    await vi.advanceTimersByTimeAsync(2_000);
 
     const cacheKeys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
       .filter((key) => key?.startsWith(CACHE_PREFIX));
@@ -140,7 +141,7 @@ describe('API cache resilience', () => {
     vi.mocked(idbKeyval.keys).mockResolvedValue(['primedex-preferences', ...existing]);
     vi.mocked(idbKeyval.getMany).mockResolvedValue(existing.map((_, index) => ({ timestamp: index, data: index })));
     await Promise.all(Array.from({ length: 100 }, (_, index) => cache.setCachedData(`new-${index}`, index)));
-    expect(idbKeyval.getMany).toHaveBeenCalledWith(existing);
+    expect(idbKeyval.getMany).not.toHaveBeenCalled();
     expect(idbKeyval.delMany).toHaveBeenCalledWith(existing.slice(0, 100));
     expect(idbKeyval.keys).toHaveBeenCalledTimes(1);
     expect(idbKeyval.setMany).toHaveBeenCalledTimes(1);

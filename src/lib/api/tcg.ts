@@ -119,7 +119,7 @@ const COLLECTION_VALUE_BATCH_BUDGET_MS = 1_500;
 const TCG_MEMORY_CACHE_TTL_MS = 10 * 60 * 1000;
 const TCG_FAILURE_CACHE_TTL_MS = 30 * 1000;
 const TCG_SET_FAILURE_CACHE_TTL_MS = TCG_FAILURE_CACHE_TTL_MS;
-const tcgCardMemoryCache = createMemoryCache<TCGCard>({ maxEntries: 1024, ttlMs: TCG_MEMORY_CACHE_TTL_MS });
+const tcgCardMemoryCache = createMemoryCache<TCGCard>({ maxEntries: 4096, ttlMs: TCG_MEMORY_CACHE_TTL_MS });
 // Only the validated direct card-detail endpoint writes to this namespace.
 // It must never share entries with interactive set-card summary fallbacks.
 const TCG_CARD_PAGE_DETAIL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -159,6 +159,7 @@ const pendingTcgSetCardsRequests = new Map<string, Promise<TCGCard[]>>();
 const pendingTcgSetRequests = new Map<string, Promise<TCGSet | null>>();
 const pendingTcgIllustratorIndexRequests = new Map<string, Promise<string[]>>();
 const pendingTcgIllustratorCardsRequests = new Map<string, Promise<TCGCard[]>>();
+const pendingSetCollectionCardsRequests = new Map<string, Promise<TCGCollectionCard[]>>();
 export const TCG_COLLECTION_VALUATION_MAX_UNIQUE_CARDS = 600;
 
 function getWithOptionalSignal<T>(url: string, signal?: AbortSignal) {
@@ -191,6 +192,27 @@ function dedupeTcgRequest<T>(
     },
   );
   return pending;
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 function getTcgCardCacheKey(
@@ -591,13 +613,39 @@ async function getTCGCardUncached(
   }
 }
 
+function raceWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 export const getTCGCard = async (
   cardId: string,
   lang = 'en',
   signal?: AbortSignal,
   options: GetTCGCardOptions = {},
 ): Promise<TCGCard | null> => {
-  if (!isValidTcgCardId(cardId) || signal) {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+  }
+  if (!isValidTcgCardId(cardId)) {
     return getTCGCardUncached(cardId, lang, signal, options);
   }
 
@@ -610,8 +658,9 @@ export const getTCGCard = async (
     options.forceRefresh ? 'refresh' : 'cached',
   ].join(':');
 
-  return dedupeTcgRequest(pendingTcgCardRequests, requestKey, () =>
+  const pending = dedupeTcgRequest(pendingTcgCardRequests, requestKey, () =>
     getTCGCardUncached(cardId, lang, undefined, options));
+  return raceWithAbortSignal(pending, signal);
 };
 
 class IncompleteTcgCardDetailResponseError extends Error {
@@ -1732,19 +1781,23 @@ export const buildSetCollectionCards = async (
   displayCurrency?: TCGDisplayCurrency,
 ): Promise<TCGCollectionCard[]> => {
   const tcgLang = resolveTcgLang(lang);
-  const summaries = await getCardsBySet(setId, tcgLang, signal);
-  if (summaries.length === 0) return [];
+  const requestKey = `${setId}:${tcgLang}:${maxCards}:${displayCurrency ?? 'default'}`;
 
-  const limited = summaries.slice(0, Math.max(0, maxCards));
-  const hydrated = await mapWithConcurrency(limited, VISUAL_METADATA_CONCURRENCY, async (card) => {
-    const full = await getTCGCard(card.id, tcgLang, signal, { requirePricing: true }).catch((error) => {
-      if (signal?.aborted) throw error;
-      return null;
+  // Share a single in-flight build per (setId, lang, maxCards, currency) so
+  // concurrent /api/tcg/collection/set-cards requests do not duplicate upstream
+  // hydration work, while still letting each caller abort independently.
+  const pending = dedupeTcgRequest(pendingSetCollectionCardsRequests, requestKey, async () => {
+    const summaries = await getCardsBySet(setId, tcgLang);
+    if (summaries.length === 0) return [];
+
+    const limited = summaries.slice(0, Math.max(0, maxCards));
+    return mapWithConcurrency(limited, VISUAL_METADATA_CONCURRENCY, async (card) => {
+      const full = await getTCGCard(card.id, tcgLang, undefined, { requirePricing: true }).catch(() => null);
+      return toCollectionCard(full ?? card, setId, displayCurrency);
     });
-    return toCollectionCard(full ?? card, setId, displayCurrency);
   });
 
-  return hydrated;
+  return raceWithAbort(pending, signal);
 };
 
 /**

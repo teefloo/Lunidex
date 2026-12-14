@@ -172,6 +172,22 @@ describe('sealed portfolio daily overview', () => {
     expect(overview.history.map((point) => point.day)).toEqual(['2026-09-19', '2026-09-20']);
     expect(overview.history.find((point) => point.day === '2026-09-20')?.valueCents).toBe(0);
   });
+
+  it('short-circuits replay and skips cache writes when today is already cached for the current revisions', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-20T12:00:00.000Z'));
+    const cachedToday = { ...validDailyPoint, day: '2026-09-20', valueCents: 0 };
+    const { sql, statements } = createOverviewSql([
+      { day: '2026-09-19', data: validDailyPoint, transaction_revision: 0, price_revision: 0 },
+      { day: '2026-09-20', data: cachedToday, transaction_revision: 0, price_revision: 0 },
+    ]);
+
+    const overview = await getSealedOverview(sql, '00000000-0000-4000-8000-000000000001');
+
+    expect(overview.history).toEqual([validDailyPoint, cachedToday]);
+    expect(statements.some((statement) => statement.includes('insert into public.tcg_sealed_portfolio_daily'))).toBe(false);
+    expect(statements.filter((statement) => statement.includes('from public.tcg_sealed_portfolio_daily'))).toHaveLength(1);
+  });
 });
 
 describe('public sealed catalogue search', () => {

@@ -3,7 +3,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { toast } from '@/lib/toast';
 import { useTranslation } from '@/lib/i18n';
-import { usePrimeDexStore } from '@/store/primedex';
+import { SYNCED_KEYS, usePrimeDexStore } from '@/store/primedex';
 import { onSyncAccessRetry, setSyncAccessStatus } from '@/store/sync-access';
 import { fetchAppApi } from '@/lib/app-api';
 import { isLikelyNetworkError, reportFallback } from '@/lib/sentry-observability';
@@ -53,6 +53,10 @@ const SYNC_DEBOUNCE_MS = 100;
 const REMOTE_STATE_REQUEST_TIMEOUT_MS = 5_000;
 
 type Snapshot = ReturnType<typeof pickSyncState>;
+
+function areSyncSnapshotsEqual(a: Snapshot, b: Snapshot): boolean {
+  return SYNCED_KEYS.every((key) => Object.is(a[key], b[key]));
+}
 
 interface RemoteState {
   data: unknown;
@@ -221,6 +225,7 @@ export function useSupabaseSync(): void {
   const [onlineVersion, setOnlineVersion] = useState(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousSnapshotRef = useRef<Snapshot | null>(null);
+  const previousLayoutsRef = useRef<Snapshot['tcgCustomCollectionLayouts'] | null>(null);
   const acceptedSnapshotRef = useRef<Snapshot | null>(null);
   const acceptedMetadataRef = useRef<SyncMetadata | null>(null);
   const metadataRef = useRef<SyncMetadata | null>(null);
@@ -249,6 +254,7 @@ export function useSupabaseSync(): void {
       acceptedSnapshotRef.current = state;
       acceptedMetadataRef.current = metadata;
       previousSnapshotRef.current = pickSyncState();
+      previousLayoutsRef.current = state.tcgCustomCollectionLayouts;
     };
 
     const persistLayoutCache = (state: Snapshot, metadata: SyncMetadata): void => {
@@ -280,6 +286,7 @@ export function useSupabaseSync(): void {
       applySyncState(resetState);
       applyingRemoteRef.current = false;
       previousSnapshotRef.current = pickSyncState();
+      previousLayoutsRef.current = resetState.tcgCustomCollectionLayouts;
       acceptedSnapshotRef.current = resetState;
       acceptedMetadataRef.current = normalizeSyncMetadata(undefined, resetState);
       metadataRef.current = acceptedMetadataRef.current;
@@ -423,7 +430,7 @@ export function useSupabaseSync(): void {
           // it will be sent by the next scheduled push.
           const current = pickSyncState();
           confirmPendingSyncChanges(confirmed);
-          if (JSON.stringify(current) === JSON.stringify(local)) {
+          if (areSyncSnapshotsEqual(current, local)) {
             applyAcceptedState(confirmed, accepted.metadata);
             persistLayoutCache(confirmed, accepted.metadata);
             reportSyncWriteSaved(writeVersion);
@@ -490,7 +497,10 @@ export function useSupabaseSync(): void {
       rejectSupersededSyncChanges();
       hasPendingLocalChangesRef.current = true;
       const current = pickSyncState();
-      persistLayoutCache(current, metadataRef.current ?? normalizeSyncMetadata(undefined, current));
+      if (current.tcgCustomCollectionLayouts !== previousLayoutsRef.current) {
+        previousLayoutsRef.current = current.tcgCustomCollectionLayouts;
+        persistLayoutCache(current, metadataRef.current ?? normalizeSyncMetadata(undefined, current));
+      }
       syncWriteVersionRef.current = queueSyncWrite();
       pushRequestedRef.current = true;
       if (pushInFlightRef.current) return;
@@ -537,7 +547,7 @@ export function useSupabaseSync(): void {
         unsubscribe = usePrimeDexStore.subscribe(() => {
           const next = pickSyncState();
           const previous = previousSnapshotRef.current;
-          if (applyingRemoteRef.current || !previous || JSON.stringify(previous) === JSON.stringify(next)) {
+          if (applyingRemoteRef.current || !previous || areSyncSnapshotsEqual(previous, next)) {
             previousSnapshotRef.current = next;
             return;
           }

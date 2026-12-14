@@ -143,7 +143,7 @@ export function TCGSetAlbumPage({
           homeLabel={t('common.home', { defaultValue: 'Home' })}
           className="!px-0 !pt-0 mb-6"
         />
-        {(user && authLoading) || (!isDemo && syncStatus !== 'ready') || albumQuery.isPending || (albumQuery.isError && !albumQuery.data) ? (
+        {(user && authLoading) || (!isDemo && syncStatus !== 'ready' && !(syncStatus === 'checking' && albumQuery.data)) || albumQuery.isPending || (albumQuery.isError && !albumQuery.data) ? (
           <div className="mb-6">
             <Link
               href={isDemo ? localeHref(`/tcg/start?${startQuery}`) : collectionHref}
@@ -165,7 +165,7 @@ export function TCGSetAlbumPage({
           </div>
         ) : !isDemo && syncStatus === 'unauthenticated' ? (
           <SyncRequiredPanel headingLevel={2} />
-        ) : !isDemo && syncStatus !== 'ready' && syncStatus !== 'unauthenticated' ? (
+        ) : !isDemo && syncStatus !== 'ready' && syncStatus !== 'unauthenticated' && !(syncStatus === 'checking' && albumQuery.data) ? (
           <SyncStatusPanel status={syncStatus} headingLevel={2} />
         ) : albumQuery.isPending ? (
           <div className="flex items-center justify-center py-20" aria-busy="true">

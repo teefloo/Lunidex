@@ -1,4 +1,4 @@
-import { get, getMany, setMany, keys, delMany } from 'idb-keyval';
+import { get, setMany, keys, delMany } from 'idb-keyval';
 import { featureFromCacheKey, reportFallback } from '@/lib/sentry-observability';
 
 const CACHE_PREFIX = 'poke-cache-v3-';
@@ -22,6 +22,7 @@ interface PendingCacheWrite {
 }
 
 const pendingWrites: PendingCacheWrite[] = [];
+const cacheTimestamps = new Map<string, number>();
 let flushingWrites = false;
 
 function getCacheKey(key: string): string {
@@ -146,12 +147,12 @@ async function writeCacheBatch(batch: PendingCacheWrite[]): Promise<void> {
   const overflow = cacheKeys.length + newCount - MAX_CACHE_ITEMS;
 
   if (overflow > 0) {
-    const items = await runIndexedDbOperation(() => getMany<CacheItem<unknown>>(cacheKeys));
     const oldest = cacheKeys
-      .map((key, index) => ({ key, timestamp: items[index]?.timestamp ?? 0 }))
-      .filter(({ key }) => !incomingKeys.has(key))
+      .filter((key) => !incomingKeys.has(key))
+      .map((key) => ({ key, timestamp: cacheTimestamps.get(key) ?? 0 }))
       .sort((left, right) => left.timestamp - right.timestamp);
     const evictedKeys = oldest.slice(0, Math.max(overflow, Math.ceil(MAX_CACHE_ITEMS * 0.2)));
+    for (const { key } of evictedKeys) cacheTimestamps.delete(key);
     await runIndexedDbOperation(() => delMany(evictedKeys.map(({ key }) => key)));
 
     // localStorage is only a fallback mirror of IndexedDB. Keep the mirror
@@ -210,22 +211,39 @@ export async function getCachedData<T>(key: string, allowExpired = false): Promi
   return readLocalCache<T>(key, allowExpired);
 }
 
+function scheduleIdleLocalCachePrune(): void {
+  if (typeof window === 'undefined') return;
+  const win = window as Window & {
+    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+  };
+  if (typeof win.requestIdleCallback === 'function') {
+    win.requestIdleCallback(() => pruneLocalCache(), { timeout: 2_000 });
+    return;
+  }
+  setTimeout(() => pruneLocalCache(), 2_000);
+}
+
 export async function setCachedData<T>(key: string, data: T): Promise<void> {
   const item: CacheItem<T> = { data, timestamp: Date.now() };
+  const cacheKey = getCacheKey(key);
+  cacheTimestamps.set(cacheKey, item.timestamp);
 
   if (!indexedDbUnavailable && isIndexedDbAvailable()) {
-    await enqueueCacheWrite(getCacheKey(key), item);
+    await enqueueCacheWrite(cacheKey, item);
   }
 
   try {
-    getLocalStorage()?.setItem(getCacheKey(key), JSON.stringify(item));
+    getLocalStorage()?.setItem(cacheKey, JSON.stringify(item));
   } catch {
     // LocalStorage can be unavailable or over quota; the in-memory response
     // remains usable and the IndexedDB copy, when available, is still valid.
   }
 
-  if (indexedDbUnavailable || !isIndexedDbAvailable() || !localCachePrunedThisPage) {
+  if (indexedDbUnavailable || !isIndexedDbAvailable()) {
     pruneLocalCache();
     localCachePrunedThisPage = true;
+  } else if (!localCachePrunedThisPage) {
+    localCachePrunedThisPage = true;
+    scheduleIdleLocalCachePrune();
   }
 }
