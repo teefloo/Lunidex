@@ -1,4 +1,9 @@
-import { expect, test, type BrowserContext, type Route } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import {
+  PRODUCT_CONSENT_POLICY_VERSION,
+  PRODUCT_CONSENT_VERSION,
+  PRODUCT_MEASUREMENT_CONSENT_STORAGE_KEY,
+} from '../src/lib/posthog-consent';
 
 const fixtureSessionEnabled = process.env.E2E_CUSTOM_COLLECTIONS === '1' && !process.env.E2E_BASE_URL;
 const userId = '00000000-0000-4000-8000-000000000001';
@@ -38,6 +43,25 @@ function emptyOverview() {
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+}
+
+async function seedRejectedConsent(page: Page) {
+  await page.addInitScript(
+    ({ storageKey, version, policyVersion }) => {
+      window.localStorage.setItem(storageKey, JSON.stringify({
+        version,
+        policyVersion,
+        chosenAt: new Date().toISOString(),
+        audiencePerformance: 'denied',
+        productMeasurement: 'denied',
+      }));
+    },
+    {
+      storageKey: PRODUCT_MEASUREMENT_CONSENT_STORAGE_KEY,
+      version: PRODUCT_CONSENT_VERSION,
+      policyVersion: PRODUCT_CONSENT_POLICY_VERSION,
+    },
+  );
 }
 
 async function mockPrivateSession(context: BrowserContext) {
@@ -143,6 +167,7 @@ test('sealed transaction form searches and saves using local fixtures on a short
   const page = await context.newPage();
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  await seedRejectedConsent(page);
 
   const userStateRead = page.waitForResponse((response) => (
     new URL(response.url()).pathname === '/api/user-state'
@@ -221,6 +246,7 @@ test('public sealed market filters preserve their query and product detail offer
   const page = await context.newPage();
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  await seedRejectedConsent(page);
 
   await page.goto('/fr/tcg/sealed/market', { waitUntil: 'domcontentloaded' });
   const main = page.locator('main');
@@ -239,7 +265,10 @@ test('public sealed market filters preserve their query and product detail offer
 
   const expansionInput = filters.getByLabel('Nom de l’extension');
   await expect(expansionInput).toBeVisible();
-  const expansionOptionValue = await page.locator('#sealed-market-expansion-options option').first().getAttribute('value').catch(() => null);
+  const expansionOptions = page.locator('#sealed-market-expansion-options option');
+  const expansionOptionValue = (await expansionOptions.count()) > 0
+    ? await expansionOptions.first().getAttribute('value')
+    : null;
   if (expansionOptionValue) {
     await expansionInput.fill(expansionOptionValue);
   }

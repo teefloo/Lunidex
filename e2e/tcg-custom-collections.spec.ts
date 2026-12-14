@@ -1402,6 +1402,11 @@ for (const viewport of [
     await quantityInput.press('Enter');
     await expect.poll(() => (app.getState().tcgCustomCollectionCards as { cardId: string; quantity: number }[])
       .find((entry) => entry.cardId === 'base1-001')?.quantity).toBe(3);
+    const actionsDialog = page.getByRole('dialog');
+    if (await actionsDialog.isVisible()) {
+      await actionsDialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(actionsDialog).toBeHidden();
+    }
     await expect(binderList.locator('[data-sortable-id^="binder-card:base1-001:en:"]')).toHaveCount(3);
     await expect(page.locator('main')).toContainText('4 cards');
 
