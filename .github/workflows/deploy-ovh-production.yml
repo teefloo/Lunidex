@@ -777,6 +777,19 @@ jobs:
             exit 1
           fi
 
+          app_ready='false'
+          for ((attempt = 1; attempt <= 20; attempt += 1)); do
+            if curl --fail --silent --max-time 5 https://lunidex.app/api/healthz >/dev/null; then
+              app_ready='true'
+              break
+            fi
+            sleep 3
+          done
+          if [[ "$app_ready" != 'true' ]]; then
+            echo 'Timed out waiting for https://lunidex.app/api/healthz after Coolify deployment finished.' >&2
+            exit 1
+          fi
+
           bash scripts/deployment/check-public-production-health.sh
           curl --fail --silent --show-error --max-time 10 https://lunidex.app/api/auth/get-session --output /dev/null
 
