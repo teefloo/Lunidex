@@ -700,6 +700,7 @@ jobs:
         env:
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
           IMAGE_REF: ${{ steps.reused_candidate_image.outputs.image_ref || steps.candidate_image.outputs.image_ref }}
+          IMAGE_DIGEST: ${{ steps.reused_candidate_image.outputs.image_digest || steps.candidate_image.outputs.image_digest }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
@@ -723,19 +724,21 @@ jobs:
             echo "Unexpected candidate image reference for Coolify deployment: $IMAGE_REF" >&2
             exit 78
           fi
-          image_name="${BASH_REMATCH[1]}"
-          image_digest="${BASH_REMATCH[2]}"
-          image_tag="sha256-${image_digest}"
+          resolved_digest="sha256:${BASH_REMATCH[2]}"
+          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ || "$resolved_digest" != "$IMAGE_DIGEST" ]]; then
+            echo "Coolify candidate image_ref digest ($resolved_digest) does not match validated digest ($IMAGE_DIGEST)." >&2
+            exit 78
+          fi
 
-          patch_payload="$(jq -nc --arg name "$image_name" --arg tag "$image_tag" \
-            '{docker_registry_image_name: $name, docker_registry_image_tag: $tag}')"
+          env_payload="$(jq -nc --arg value "$IMAGE_REF" \
+            '{key: "APP_IMAGE_REF", value: $value, is_literal: true, is_preview: false}')"
           curl --fail --silent --show-error --max-time 30 \
             -X PATCH \
             -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" \
             -H "Content-Type: application/json" \
             -H "Accept: application/json" \
-            -d "$patch_payload" \
-            "${base_url}/api/v1/applications/${COOLIFY_APP_UUID}" >/dev/null
+            -d "$env_payload" \
+            "${base_url}/api/v1/applications/${COOLIFY_APP_UUID}/envs" >/dev/null
 
           deploy_response="$(curl --fail --silent --show-error --max-time 30 \
             -X POST \
