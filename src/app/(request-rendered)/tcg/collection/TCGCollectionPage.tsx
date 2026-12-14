@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -20,8 +21,16 @@ import { RefreshCw } from 'lucide-react';
 import { resolveRequestedTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 import type { TCGCollectionSetSummary } from '@/types/tcg';
 import { buildTCGCollectionOverviewEntries } from '@/lib/tcg-collection-overview';
-import { TCGCustomCollectionOverview } from '@/components/tcg/TCGCustomCollectionOverview';
-import { TCGCustomCollectionFormDialog } from '@/components/tcg/TCGCustomCollectionFormDialog';
+
+const TCGCustomCollectionOverview = dynamic(
+  () => import('@/components/tcg/TCGCustomCollectionOverview').then((mod) => mod.TCGCustomCollectionOverview),
+  { ssr: false },
+);
+
+const TCGCustomCollectionFormDialog = dynamic(
+  () => import('@/components/tcg/TCGCustomCollectionFormDialog').then((mod) => mod.TCGCustomCollectionFormDialog),
+  { ssr: false },
+);
 
 interface TCGCollectionPageProps {
   initialCatalog?: TCGCollectionSetSummary[];
