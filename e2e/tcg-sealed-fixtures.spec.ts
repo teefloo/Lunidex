@@ -23,6 +23,8 @@ const product = {
 };
 
 function emptyOverview() {
+  const today = new Date().toISOString().slice(0, 10);
+  const yearStart = `${today.slice(0, 4)}-01-01`;
   return {
     revision: 1,
     priceRevision: 1,
@@ -35,7 +37,7 @@ function emptyOverview() {
     },
     positions: [], lots: [], sales: [], exchanges: [], history: [], recent: [], cashflow: [], sync: [], lastSync: null,
     period: {
-      from: '2026-01-01', to: '2026-10-19', buysCents: 0, netSalesCents: 0, realizedCents: 0,
+      from: yearStart, to: today, buysCents: 0, netSalesCents: 0, realizedCents: 0,
       cashFlowCents: 0, endStockCostCents: 0, valueChangeCents: null,
     },
   };
@@ -212,7 +214,7 @@ test('sealed transaction form searches and saves using local fixtures on a short
     .getByRole('link', { name: 'Journal', exact: true });
   await journal.tap();
   await page.waitForURL('**/fr/tcg/sealed/journal');
-  await expect(page.getByText('Booster de test', { exact: true })).toBeVisible();
+  await expect(page.getByText('#600001', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Modifier', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Modifier', exact: true }).tap();
