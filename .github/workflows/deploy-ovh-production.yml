@@ -719,14 +719,15 @@ jobs:
             echo 'Missing required variable: COOLIFY_BASE_URL' >&2
             exit 78
           }
-          if [[ ! "$IMAGE_REF" =~ ^(ghcr\.io/teefloo/lunidex)@(sha256:[0-9a-f]{64})$ ]]; then
+          if [[ ! "$IMAGE_REF" =~ ^(ghcr\.io/teefloo/lunidex)@sha256:([0-9a-f]{64})$ ]]; then
             echo "Unexpected candidate image reference for Coolify deployment: $IMAGE_REF" >&2
             exit 78
           fi
           image_name="${BASH_REMATCH[1]}"
           image_digest="${BASH_REMATCH[2]}"
+          image_tag="sha256-${image_digest}"
 
-          patch_payload="$(jq -nc --arg name "$image_name" --arg tag "$image_digest" \
+          patch_payload="$(jq -nc --arg name "$image_name" --arg tag "$image_tag" \
             '{docker_registry_image_name: $name, docker_registry_image_tag: $tag}')"
           curl --fail --silent --show-error --max-time 30 \
             -X PATCH \

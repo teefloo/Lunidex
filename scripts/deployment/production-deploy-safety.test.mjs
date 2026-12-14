@@ -635,6 +635,7 @@ test('Coolify deployment is opt-in and preserves the existing SSH deployment pat
   assert.match(coolifyStep.run, /COOLIFY_APP_UUID/);
   assert.match(coolifyStep.run, /docker_registry_image_name/);
   assert.match(coolifyStep.run, /docker_registry_image_tag/);
+  assert.match(coolifyStep.run, /image_tag="sha256-\$\{image_digest\}"/);
   assert.match(coolifyStep.run, /\/api\/v1\/applications\/\$\{COOLIFY_APP_UUID\}/);
   assert.match(coolifyStep.run, /\/api\/v1\/deploy\?uuid=\$\{COOLIFY_APP_UUID\}&force=true/);
   assert.match(coolifyStep.run, /\/api\/v1\/deployments\/\$\{deploy_uuid\}/);
