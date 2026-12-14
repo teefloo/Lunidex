@@ -16,7 +16,7 @@ exec /usr/bin/flock --wait 300 /run/lunidex-cron/shared.lock \
     };
     const job = process.argv[1];
     const route = routes[job];
-    const secret = process.env.LUNIDEX_CRON_SECRET ?? process.env.CRON_SECRET;
+    const secret = process.env.LUNIDEX_CRON_SECRET;
     if (!route || !secret) {
       console.error("Lunidex cron configuration is unavailable.");
       process.exit(1);
