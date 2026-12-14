@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -17,12 +18,29 @@ import { SyncRequiredPanel } from '@/components/auth/SyncRequiredPanel';
 import { SyncStatusPanel } from '@/components/auth/SyncStatusPanel';
 import { useSyncAccessStatus } from '@/hooks/useSyncAccessStatus';
 import { RefreshCw } from 'lucide-react';
-import { resolveRequestedTCGCardLanguage } from '@/lib/tcg-language';
+import { resolveRequestedTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
+import type { TCGCollectionSetSummary } from '@/types/tcg';
 import { buildTCGCollectionOverviewEntries } from '@/lib/tcg-collection-overview';
-import { TCGCustomCollectionOverview } from '@/components/tcg/TCGCustomCollectionOverview';
-import { TCGCustomCollectionFormDialog } from '@/components/tcg/TCGCustomCollectionFormDialog';
 
-export function TCGCollectionPage() {
+const TCGCustomCollectionOverview = dynamic(
+  () => import('@/components/tcg/TCGCustomCollectionOverview').then((mod) => mod.TCGCustomCollectionOverview),
+  { ssr: false },
+);
+
+const TCGCustomCollectionFormDialog = dynamic(
+  () => import('@/components/tcg/TCGCustomCollectionFormDialog').then((mod) => mod.TCGCustomCollectionFormDialog),
+  { ssr: false },
+);
+
+interface TCGCollectionPageProps {
+  initialCatalog?: TCGCollectionSetSummary[];
+  initialCatalogLanguage?: TCGCardLanguage;
+}
+
+export function TCGCollectionPage({
+  initialCatalog,
+  initialCatalogLanguage,
+}: TCGCollectionPageProps = {}) {
   const { t } = useTranslation();
   const mounted = useMounted();
   const localeHref = useLocaleHref();
@@ -38,11 +56,14 @@ export function TCGCollectionPage() {
   const legacyOwnedCards = usePrimeDexStore((state) => state.tcgLegacyOwnedCards);
   const requestedLanguage = searchParams.get('tcgLang');
   const collectionLanguage = requestedLanguage === null
-    ? browseLanguage
+    ? (hasHydrated ? browseLanguage : (initialCatalogLanguage ?? browseLanguage))
     : resolveRequestedTCGCardLanguage(requestedLanguage) ?? 'en';
   const catalogQuery = useQuery({
     queryKey: ['tcg', 'collection-sets', collectionLanguage],
     queryFn: ({ signal }) => fetchCollectionSetCatalog(collectionLanguage, signal),
+    initialData: collectionLanguage === initialCatalogLanguage && initialCatalog && initialCatalog.length > 0
+      ? initialCatalog
+      : undefined,
     staleTime: 60 * 60 * 1000,
     retry: false,
     enabled: activeView === 'series',

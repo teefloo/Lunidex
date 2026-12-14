@@ -10,8 +10,17 @@ const mocks = vi.hoisted(() => ({
   writeLayoutCache: vi.fn(),
   pruneLayoutCache: vi.fn(),
   i18n: { t: (key: string) => key },
+  idbStore: new Map<string, unknown>(),
+  idbGet: vi.fn(),
+  idbSet: vi.fn(),
+  idbDel: vi.fn(),
 }));
 
+vi.mock('idb-keyval', () => ({
+  get: mocks.idbGet,
+  set: mocks.idbSet,
+  del: mocks.idbDel,
+}));
 vi.mock('@/lib/app-api', () => ({ fetchAppApi: mocks.fetchAppApi }));
 vi.mock('@/lib/i18n', () => ({ useTranslation: () => ({ i18n: mocks.i18n }) }));
 vi.mock('@/lib/auth/AuthProvider', async () => {
@@ -76,6 +85,15 @@ describe('account sync initialization', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    mocks.idbStore.clear();
+    mocks.idbGet.mockImplementation(async (key: string) => mocks.idbStore.get(key));
+    mocks.idbSet.mockImplementation(async (key: string, value: unknown) => {
+      mocks.idbStore.set(key, value);
+    });
+    mocks.idbDel.mockImplementation(async (key: string) => {
+      mocks.idbStore.delete(key);
+    });
+    vi.stubGlobal('indexedDB', {});
     resetSyncWriteStatus();
     mocks.readLayoutCache.mockResolvedValue(null);
     mocks.writeLayoutCache.mockResolvedValue(true);
@@ -102,6 +120,7 @@ describe('account sync initialization', () => {
     });
     setSyncAccessStatus('checking');
     resetSyncWriteStatus();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
@@ -709,5 +728,139 @@ describe('account sync initialization', () => {
       if (onLineDescriptor) Object.defineProperty(window.navigator, 'onLine', onLineDescriptor);
       else delete (window.navigator as { onLine?: boolean }).onLine;
     }
+  });
+
+  it('hydrates optimistically from IndexedDB while /api/user-state is pending and reconciles newer multi-device changes', async () => {
+    const cacheKey = 'lunidex-user-state-v1:account-a';
+    mocks.idbStore.set(cacheKey, {
+      data: {
+        favorites: [25],
+        tcgWishlistCards: ['base1-4'],
+        __sync: {
+          version: 3,
+          clock: 4,
+          collections: {
+            favorites: { '25': { clock: 4, deviceId: 'device-a', present: true } },
+            tcgWishlistCards: { 'base1-4': { clock: 4, deviceId: 'device-a', present: true } },
+          },
+        },
+      },
+      updatedAt: '2026-10-20T09:00:00.000Z',
+    });
+
+    let resolveRemote!: (value: Response) => void;
+    mocks.fetchAppApi.mockImplementationOnce(() => new Promise<Response>((resolve) => {
+      resolveRemote = resolve;
+    }));
+
+    await renderSync('account-a');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(usePrimeDexStore.getState().favorites).toEqual([25]);
+    expect(usePrimeDexStore.getState().tcgWishlistCards).toEqual(['base1-4']);
+
+    await act(async () => {
+      resolveRemote(response(200, {
+        data: {
+          favorites: [25, 150],
+          tcgWishlistCards: ['base1-4', 'base1-10'],
+          __sync: {
+            version: 3,
+            clock: 6,
+            collections: {
+              favorites: {
+                '25': { clock: 4, deviceId: 'device-a', present: true },
+                '150': { clock: 6, deviceId: 'device-b', present: true },
+              },
+              tcgWishlistCards: {
+                'base1-4': { clock: 4, deviceId: 'device-a', present: true },
+                'base1-10': { clock: 6, deviceId: 'device-b', present: true },
+              },
+            },
+          },
+        },
+        updatedAt: '2026-10-20T10:00:00.000Z',
+      }));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(usePrimeDexStore.getState().favorites).toEqual([150, 25]);
+    expect(usePrimeDexStore.getState().tcgWishlistCards).toEqual(['base1-10', 'base1-4']);
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({
+        favorites: [25, 150],
+        tcgWishlistCards: ['base1-4', 'base1-10'],
+      }),
+      updatedAt: '2026-10-20T10:00:00.000Z',
+    });
+  });
+
+  it('strictly isolates IndexedDB user-state caches across accounts', async () => {
+    mocks.idbStore.set('lunidex-user-state-v1:user-a', {
+      data: {
+        favorites: [25],
+        tcgWishlistCards: ['base1-4'],
+      },
+      updatedAt: '2026-10-20T09:00:00.000Z',
+    });
+
+    await renderSync('user-b');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.idbGet).toHaveBeenCalledWith('lunidex-user-state-v1:user-b');
+    expect(mocks.idbGet).not.toHaveBeenCalledWith('lunidex-user-state-v1:user-a');
+    expect(container.querySelector('output')?.textContent).toBe('checking');
+    expect(usePrimeDexStore.getState().favorites).toEqual([]);
+    expect(usePrimeDexStore.getState().tcgWishlistCards).toEqual([]);
+  });
+
+  it('deletes the user-scoped IndexedDB cache on sign-out or session expiration', async () => {
+    const cacheKey = 'lunidex-user-state-v1:user-a';
+    mocks.idbStore.set(cacheKey, {
+      data: { favorites: [25] },
+      updatedAt: '2026-10-20T09:00:00.000Z',
+    });
+    mocks.fetchAppApi.mockResolvedValueOnce(response(200, {
+      data: { favorites: [25] },
+      updatedAt: '2026-10-20T09:00:00.000Z',
+    }));
+
+    await renderSync('user-a');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(mocks.idbStore.has(cacheKey)).toBe(true);
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'resolved', user: null } as never },
+        createElement(SyncProbe),
+      ));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('unauthenticated');
+    expect(mocks.idbDel).toHaveBeenCalledWith(cacheKey);
+    expect(mocks.idbStore.has(cacheKey)).toBe(false);
+    expect(usePrimeDexStore.getState().favorites).toEqual([]);
   });
 });

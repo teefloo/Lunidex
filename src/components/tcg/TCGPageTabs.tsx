@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,7 @@ import { normalizeNavigationPath, resolveNavigationDestination, NAVIGATION_DESTI
 import { TCGLanguageSelector } from './TCGLanguageSelector';
 import { resolveRequestedTCGCardLanguage } from '@/lib/tcg-language';
 import { fetchCollectionSetCatalog } from '@/lib/api/tcg';
+import { scheduleIdleTask } from '@/lib/idle-scheduler';
 import { usePrimeDexStore } from '@/store/primedex';
 
 interface TCGPageTabsProps {
@@ -37,15 +38,20 @@ export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector 
       ? browseLanguage
       : null;
   const effectiveLang = tcgLanguage ?? browseLanguage;
-  const prefetchCollection = () => {
+  const prefetchCollection = useCallback(() => {
     void queryClient.prefetchQuery({
       queryKey: ['tcg', 'collection-sets', effectiveLang],
       queryFn: ({ signal }) => fetchCollectionSetCatalog(effectiveLang, signal),
       staleTime: 60 * 60 * 1000,
     });
-  };
+  }, [effectiveLang, queryClient]);
   const destination = resolveNavigationDestination(pathname);
   const isPersonalCollection = context === 'collection';
+
+  useEffect(() => {
+    if (!isPersonalCollection || destination?.id === 'collection') return;
+    return scheduleIdleTask(prefetchCollection);
+  }, [destination?.id, isPersonalCollection, prefetchCollection]);
   const visibleTabs = isPersonalCollection
     ? NAVIGATION_DESTINATIONS.filter((item) => ['collection', 'wishlist', 'investments', 'sealed-portfolio'].includes(item.id) && item.path !== null)
     : NAVIGATION_DESTINATIONS.filter((item) => (item.id === 'catalog' || item.id === 'sealed-market') && item.path !== null);
@@ -107,6 +113,7 @@ export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector 
                 className="tcg-local-navigation-link"
                 onMouseEnter={item.id === 'collection' ? prefetchCollection : undefined}
                 onFocus={item.id === 'collection' ? prefetchCollection : undefined}
+                onTouchStart={item.id === 'collection' ? prefetchCollection : undefined}
               >
                 <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
                 <span>{itemLabel}</span>

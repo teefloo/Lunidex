@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { createResilientStorage } from './persistence';
@@ -137,5 +139,144 @@ describe('createResilientStorage', () => {
     fail = true;
     await storage.setItem('session', persistedState);
     expect(onPersistenceError).toHaveBeenCalledTimes(2);
+  });
+
+  it('coalesces rapid setItem calls for the same key into a single deferred write', async () => {
+    const localStorage = createMemoryStorage();
+    const idbSet = vi.fn(async () => undefined);
+    const localSetItem = vi.spyOn(localStorage, 'setItem');
+    const storage = createResilientStorage({
+      getLocalStorage: () => localStorage,
+      idbAvailable: () => true,
+      idb: {
+        get: async () => undefined,
+        set: idbSet,
+        del: async () => undefined,
+      },
+    });
+
+    const first = JSON.stringify({ state: { tcgBrowseLanguage: 'en' }, version: 3 });
+    const second = JSON.stringify({ state: { tcgBrowseLanguage: 'fr' }, version: 3 });
+    const p1 = storage.setItem('session', first);
+    const p2 = storage.setItem('session', second);
+
+    // Neither storage backend should be written synchronously on the same tick.
+    expect(localSetItem).not.toHaveBeenCalled();
+    expect(idbSet).not.toHaveBeenCalled();
+
+    await Promise.all([p1, p2]);
+    expect(localSetItem).toHaveBeenCalledTimes(1);
+    expect(localSetItem).toHaveBeenCalledWith('session', second);
+    expect(idbSet).toHaveBeenCalledTimes(1);
+    expect(idbSet).toHaveBeenCalledWith('session', second);
+  });
+
+  it('flushes deferred setItem writes immediately when pagehide fires', async () => {
+    vi.useFakeTimers();
+    try {
+      const localStorage = createMemoryStorage();
+      const idbSet = vi.fn(async () => undefined);
+      const localSetItem = vi.spyOn(localStorage, 'setItem');
+      const storage = createResilientStorage({
+        getLocalStorage: () => localStorage,
+        idbAvailable: () => true,
+        idb: {
+          get: async () => undefined,
+          set: idbSet,
+          del: async () => undefined,
+        },
+      });
+
+      const writePromise = storage.setItem('session', persistedState);
+      expect(idbSet).not.toHaveBeenCalled();
+      expect(localSetItem).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new Event('pagehide'));
+      await writePromise;
+
+      expect(idbSet).toHaveBeenCalledTimes(1);
+      expect(idbSet).toHaveBeenCalledWith('session', persistedState);
+      expect(localSetItem).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem('session')).toBe(persistedState);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('flushes deferred setItem writes immediately when visibilitychange becomes hidden', async () => {
+    vi.useFakeTimers();
+    const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    try {
+      const localStorage = createMemoryStorage();
+      const idbSet = vi.fn(async () => undefined);
+      const localSetItem = vi.spyOn(localStorage, 'setItem');
+      const storage = createResilientStorage({
+        getLocalStorage: () => localStorage,
+        idbAvailable: () => true,
+        idb: {
+          get: async () => undefined,
+          set: idbSet,
+          del: async () => undefined,
+        },
+      });
+
+      const writePromise = storage.setItem('session', persistedState);
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(idbSet).not.toHaveBeenCalled();
+      expect(localSetItem).not.toHaveBeenCalled();
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await writePromise;
+
+      expect(idbSet).toHaveBeenCalledTimes(1);
+      expect(idbSet).toHaveBeenCalledWith('session', persistedState);
+      expect(localSetItem).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem('session')).toBe(persistedState);
+    } finally {
+      if (visibilityDescriptor) {
+        Object.defineProperty(document, 'visibilityState', visibilityDescriptor);
+      } else {
+        delete (document as { visibilityState?: DocumentVisibilityState }).visibilityState;
+      }
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels any pending deferred setItem write when removeItem is called for the same key', async () => {
+    vi.useFakeTimers();
+    try {
+      const localStorage = createMemoryStorage();
+      const idbSet = vi.fn(async () => undefined);
+      const idbDel = vi.fn(async () => undefined);
+      const localSetItem = vi.spyOn(localStorage, 'setItem');
+      const storage = createResilientStorage({
+        getLocalStorage: () => localStorage,
+        idbAvailable: () => true,
+        idb: {
+          get: async () => undefined,
+          set: idbSet,
+          del: idbDel,
+        },
+      });
+
+      const pendingSet = storage.setItem('session', persistedState);
+      expect(idbSet).not.toHaveBeenCalled();
+      expect(localSetItem).not.toHaveBeenCalled();
+
+      await storage.removeItem('session');
+      await pendingSet;
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(idbSet).not.toHaveBeenCalled();
+      expect(localSetItem).not.toHaveBeenCalled();
+      expect(idbDel).toHaveBeenCalledTimes(1);
+      expect(idbDel).toHaveBeenCalledWith('session');
+      expect(localStorage.getItem('session')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

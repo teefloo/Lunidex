@@ -447,8 +447,21 @@ export function getTCGCollectionCardOwnerships(
   cardKeys: readonly string[] = [],
 ): TCGCollectionCardOwnership[] {
   if (!isValidTCGCollectionKey(collectionKey)) return [];
+  const collectionPrefix = `${TCG_COLLECTION_KEY_PREFIX}:`;
+  const cardPrefix = `${collectionKey}${TCG_COLLECTION_CARD_SEPARATOR}`;
+  const matchingEntries: string[] = [];
+  for (const entry of cardKeys) {
+    if (
+      typeof entry === 'string'
+      && entry.startsWith(collectionPrefix)
+      && !entry.startsWith(cardPrefix)
+    ) {
+      continue;
+    }
+    matchingEntries.push(entry);
+  }
   const result: TCGCollectionCardOwnership[] = [];
-  for (const entry of normalizeTCGCollectionCardKeys(cardKeys) ?? []) {
+  for (const entry of normalizeTCGCollectionCardKeys(matchingEntries) ?? []) {
     const decoded = decodeTCGCollectionCardKey(entry);
     if (decoded?.collectionKey === collectionKey) result.push(decoded);
   }

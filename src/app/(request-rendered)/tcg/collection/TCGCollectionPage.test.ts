@@ -107,7 +107,20 @@ vi.mock('@/components/tcg/TCGCustomCollectionFormDialog', async () => {
     },
   };
 });
-vi.mock('next/dynamic', () => ({ default: () => () => null }));
+vi.mock('next/dynamic', async () => {
+  const { createElement, lazy, Suspense } = await import('react');
+  return {
+    default: (loader: () => Promise<React.ComponentType<Record<string, unknown>> | { default: React.ComponentType<Record<string, unknown>> }>) => {
+      const LazyComponent = lazy(async () => {
+        const mod = await loader();
+        return typeof mod === 'function' ? { default: mod } : mod;
+      });
+      return function DynamicMock(props: Record<string, unknown>) {
+        return createElement(Suspense, { fallback: null }, createElement(LazyComponent, props));
+      };
+    },
+  };
+});
 vi.mock('@/components/auth/AuthModalBoundary', () => ({ AuthModalBoundary: () => null }));
 
 import { TCGCollectionPage } from './TCGCollectionPage';
