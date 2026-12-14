@@ -38,6 +38,7 @@ import {
 import {
   DEFAULT_TCG_CARD_LANGUAGE,
   normalizeTCGCardLanguage,
+  persistTCGBrowseLanguageCookie,
   type TCGCardLanguage,
 } from '@/lib/tcg-language';
 import {
@@ -1009,7 +1010,10 @@ export const usePrimeDexStore = create<PrimeDexStore>()(
         // public catalogue screens before authentication/sync is available.
         // The sync bridge observes the updated state and persists it when it
         // can access the account.
-        if (normalized) baseSet({ tcgBrowseLanguage: normalized });
+        if (normalized) {
+          baseSet({ tcgBrowseLanguage: normalized });
+          persistTCGBrowseLanguageCookie(normalized);
+        }
       },
       createTCGCollection: (setId, language = get().tcgBrowseLanguage) => {
         const collection = createTCGCollection(setId, language);

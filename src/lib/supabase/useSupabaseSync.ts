@@ -1,8 +1,10 @@
 'use client';
 
 import { useContext, useEffect, useRef, useState } from 'react';
+import { del as idbDel, get as idbGet, set as idbSet } from 'idb-keyval';
 import { toast } from '@/lib/toast';
 import { useTranslation } from '@/lib/i18n';
+import { persistTCGBrowseLanguageCookie } from '@/lib/tcg-language';
 import { SYNCED_KEYS, usePrimeDexStore } from '@/store/primedex';
 import { onSyncAccessRetry, setSyncAccessStatus } from '@/store/sync-access';
 import { fetchAppApi } from '@/lib/app-api';
@@ -51,6 +53,7 @@ import {
 // remote version is cached between writes so the normal path is one PUT.
 const SYNC_DEBOUNCE_MS = 100;
 const REMOTE_STATE_REQUEST_TIMEOUT_MS = 5_000;
+const USER_STATE_CACHE_PREFIX = 'lunidex-user-state-v1:';
 
 type Snapshot = ReturnType<typeof pickSyncState>;
 
@@ -61,6 +64,52 @@ function areSyncSnapshotsEqual(a: Snapshot, b: Snapshot): boolean {
 interface RemoteState {
   data: unknown;
   updatedAt: string | null;
+}
+
+function getUserStateCacheKey(userId: string): string {
+  return `${USER_STATE_CACHE_PREFIX}${userId}`;
+}
+
+function isValidCachedRemoteState(value: unknown): value is RemoteState {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const candidate = value as { data?: unknown; updatedAt?: unknown };
+  return (
+    typeof candidate.data === 'object'
+    && candidate.data !== null
+    && !Array.isArray(candidate.data)
+    && (candidate.updatedAt === null || typeof candidate.updatedAt === 'string')
+  );
+}
+
+async function readCachedRemoteState(userId: string): Promise<RemoteState | null> {
+  if (!userId || typeof indexedDB === 'undefined') return null;
+  try {
+    const cached = await idbGet(getUserStateCacheKey(userId));
+    return isValidCachedRemoteState(cached) ? cached : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCachedRemoteState(userId: string, state: RemoteState): Promise<void> {
+  if (!userId || typeof indexedDB === 'undefined') return;
+  try {
+    await idbSet(getUserStateCacheKey(userId), {
+      data: state.data,
+      updatedAt: state.updatedAt,
+    });
+  } catch {
+    // IndexedDB cache writes are best effort.
+  }
+}
+
+async function deleteCachedRemoteState(userId: string): Promise<void> {
+  if (!userId || typeof indexedDB === 'undefined') return;
+  try {
+    await idbDel(getUserStateCacheKey(userId));
+  } catch {
+    // IndexedDB cache cleanup is best effort.
+  }
 }
 
 class RemoteStateError extends Error {
@@ -237,6 +286,7 @@ export function useSupabaseSync(): void {
   const applyingRemoteRef = useRef(false);
   const syncWriteVersionRef = useRef(0);
   const layoutCacheWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const lastAuthenticatedUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!hasHydrated) return;
@@ -250,6 +300,7 @@ export function useSupabaseSync(): void {
       applyingRemoteRef.current = true;
       applySyncState(state);
       applyingRemoteRef.current = false;
+      persistTCGBrowseLanguageCookie(state.tcgBrowseLanguage);
       metadataRef.current = metadata;
       acceptedSnapshotRef.current = state;
       acceptedMetadataRef.current = metadata;
@@ -276,6 +327,11 @@ export function useSupabaseSync(): void {
     };
 
     const resetSession = (status: 'checking' | 'unauthenticated' | 'unavailable'): void => {
+      if (status === 'unauthenticated' && lastAuthenticatedUserIdRef.current) {
+        const previousUserId = lastAuthenticatedUserIdRef.current;
+        lastAuthenticatedUserIdRef.current = null;
+        void deleteCachedRemoteState(previousUserId);
+      }
       resetSyncWriteStatus();
       rejectPendingSyncChanges(status === 'unauthenticated' ? 'session' : 'unavailable');
       rejectPendingTCGInvestmentSaves(status === 'unavailable' ? 'unavailable' : 'session-changed');
@@ -362,6 +418,7 @@ export function useSupabaseSync(): void {
       };
     }
 
+    lastAuthenticatedUserIdRef.current = userId;
     resetSession('checking');
     const deviceId = getDeviceId();
     const push = async (): Promise<void> => {
@@ -426,6 +483,7 @@ export function useSupabaseSync(): void {
           }
           remoteSnapshotRef.current = savedRemote.data;
           remoteUpdatedAtRef.current = savedRemote.updatedAt;
+          void writeCachedRemoteState(userId, savedRemote);
           // Keep a newer in-memory edit made while the request was in flight;
           // it will be sent by the next scheduled push.
           const current = pickSyncState();
@@ -471,6 +529,7 @@ export function useSupabaseSync(): void {
           const remoteRow = await loadRemoteState();
           remoteSnapshotRef.current = remoteRow.data;
           remoteUpdatedAtRef.current = remoteRow.updatedAt;
+          void writeCachedRemoteState(userId, remoteRow);
         } catch {
           rollbackPendingChange('unavailable', true);
           return;
@@ -518,8 +577,25 @@ export function useSupabaseSync(): void {
 
     const init = async (): Promise<void> => {
       try {
+        let remoteCompleted = false;
+        const cachedStatePromise = readCachedRemoteState(userId).then((cached) => {
+          if (cancelled || remoteCompleted || !cached) return;
+          const cachedAccepted = reconcileRemoteState(
+            cached.data as Partial<Snapshot>,
+            extractSyncMetadata(cached.data),
+            deviceId,
+          );
+          remoteSnapshotRef.current = cached.data;
+          remoteUpdatedAtRef.current = cached.updatedAt;
+          applyAcceptedState(cachedAccepted.state, cachedAccepted.metadata);
+          setSyncAccessStatus('ready');
+        }).catch(() => undefined);
+
         const remoteRow = await loadRemoteState();
+        remoteCompleted = true;
+        void cachedStatePromise;
         if (cancelled) return;
+        void writeCachedRemoteState(userId, remoteRow);
 
         const remoteSnapshot = remoteRow.data;
         remoteSnapshotRef.current = remoteSnapshot;
