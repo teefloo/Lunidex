@@ -1,6 +1,15 @@
 # Sauvegarde et restauration PostgreSQL de Lunidex
 
-Ce guide prépare la sauvegarde PostgreSQL chiffrée hors VPS, une répétition de restauration PostgreSQL 17 et les contrôles requis avant la bascule vers Better Auth autonome. La cible visée est PostgreSQL 17 sur le VPS OVH. Aucun timer n’est installé ou activé, et le NAS n’est pas encore qualifié comme stockage de sauvegarde.
+## Architecture live de sauvegarde et reprise
+
+En production sur l'**OVH VPS-1** (`2 vCPU`, `4 GiB` RAM, `2 GiB` swap), **PostgreSQL 17** tourne dans le conteneur `lunidex-postgres` sur le réseau privé `lunidex_backend`, déployé aux côtés de l'application Coolify (`https://coolify.teeflo.me`, [`compose.coolify.yaml`](../../compose.coolify.yaml)) :
+
+- **Sauvegardes chiffrées hors VPS** : **Octo** exécute les sauvegardes PostgreSQL 17 chiffrées et les réplique hors hôte vers `gdrive:LunidexBackups/`.
+- **Reprise applicative indépendante (sans Coolify)** : `/opt/lunidex-production/compose.production.yaml` et `scripts/deployment/rollback-production.sh` restent disponibles sur le VPS pour restaurer la baseline PostgreSQL 17 ou la dernière image saine en dehors de Coolify.
+
+## Contexte historique de préparation (migration vers PG17)
+
+Ce guide documente également la préparation initiale de la sauvegarde PostgreSQL chiffrée hors VPS, la répétition de restauration PostgreSQL 17 et les contrôles exécutés avant la bascule vers Better Auth autonome.
 
 ## État observé avant la migration
 

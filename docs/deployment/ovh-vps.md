@@ -17,16 +17,19 @@ Ce guide décrit les environnements Lunidex hébergés sur le VPS OVHcloud : la 
 
 ## Architecture
 
+La production tourne sur un **OVH VPS-1** (`2 vCPU`, `4 GiB` RAM, `2 GiB` swap) géré via **Coolify** (`https://coolify.teeflo.me`, pack `Custom (None)`) avec [`compose.coolify.yaml`](../../compose.coolify.yaml). Le pipeline GitHub Actions publie l'image `linux/amd64` épinglée par digest sur GHCR et déclenche Coolify lorsque `COOLIFY_DEPLOY_ENABLED=true`.
+
 ```text
-Navigateur → Cloudflare → Caddy (HTTPS) → réseau Docker privé → Next.js 16 → PostgreSQL 17 (VPS)
-                                                                      ↘ Better Auth (intégré), PokéAPI, TCGdex, Resend
+Navigateur → Cloudflare → Caddy (HTTPS) → réseau Docker lunidex_backend → Next.js 16 (lunidex-production-app) → PostgreSQL 17 (lunidex-postgres)
+                                       ↘ mcp.lunidex.app → lunidex-mcp:3001                                   ↘ Better Auth (intégré), PokéAPI, TCGdex, Resend
 ```
 
-- Caddy écoute sur les ports 80 et 443. Il obtient et renouvelle les certificats TLS; ses données sont conservées dans les volumes `lunidex-caddy-data` et `lunidex-caddy-config`.
-- Le conteneur Next.js n’a aucun port publié. Seul Caddy l’atteint sur `backend`; le réseau privé applicatif le relie au PostgreSQL 17 du VPS, et le réseau d’egress sert uniquement les API externes nécessaires.
-- Le conteneur Next.js tourne avec l'utilisateur `nextjs`, sans capacités Linux, avec un système de fichiers en lecture seule, une limite de 2 Gio de RAM et 1,5 CPU. `NODE_OPTIONS` limite le heap JavaScript à 1 Gio. Caddy est limité à 256 Mio et 0,5 CPU.
-- L'image Next.js est compilée dans GitHub Actions avec Node 22.23.4 et publiée dans GHCR sous un SHA Git complet. Aucun build Next.js ne s'exécute sur le VPS.
-- PostgreSQL 17 doit persister sur le VPS et disposer de sauvegardes chiffrées hors hôte. Le conteneur Next.js garde son cache distinct; après bascule approuvée, les comptes et données synchronisés ne dépendent plus de Neon.
+- Caddy (`lunidex-caddy`) écoute sur les ports 80 et 443. Il obtient et renouvelle les certificats TLS (`lunidex-caddy-data`, `lunidex-caddy-config`) et expose également `mcp.lunidex.app` vers `lunidex-mcp:3001`.
+- Le conteneur Next.js (`lunidex-production-app`) n’a aucun port publié. Seul Caddy l’atteint sur `lunidex_backend` (qui le relie à `lunidex-postgres`), et `lunidex_egress` sert uniquement les API externes nécessaires (PokéAPI, TCGdex, Resend).
+- Le conteneur Next.js tourne avec l'utilisateur `nextjs`, sans capacités Linux, avec un système de fichiers en lecture seule, une limite de `2560m` de RAM et `1.0` CPU (`NODE_OPTIONS=--max-old-space-size=1408`). Caddy est limité à 256 Mio et 0,5 CPU.
+- L'image Next.js est compilée dans GitHub Actions avec Node 22 et publiée dans GHCR sous un digest immuable. Aucun build Next.js ne s'exécute sur le VPS.
+- **PostgreSQL 17** (`lunidex-postgres` sur `lunidex_backend`) héberge les données applicatives et Better Auth autonome. Les sauvegardes chiffrées hors VPS sont assurées par **Octo** vers `gdrive:LunidexBackups/`.
+- **Reprise indépendante (sans Coolify)** : `/opt/lunidex-production/compose.production.yaml` et `scripts/deployment/rollback-production.sh` permettent de restaurer la baseline PostgreSQL 17 ou l'image précédente directement sur le VPS.
 
 `next.config.ts` active `output: 'standalone'` pour le runtime Docker. Le tracing part de la racine du monorepo afin d'inclure `@primedex/core`. Le Dockerfile copie `public/` et `.next/static/` manuellement, comme requis par le serveur standalone. Le dossier `public/og/` et les polices OG sous `src/lib/og/fonts/` sont inclus par les règles de tracing existantes et le contexte de build. `sharp` est déjà une dépendance du projet, donc `next/image` reste optimisé dans le runtime Node.
 
@@ -164,7 +167,7 @@ Ne déclenchez pas ces services manuellement en production. Une validation fonct
 
 ## Sauvegardes et restauration
 
-Les collections locales restent dans le navigateur; les comptes et données synchronisés doivent être restaurés sur PostgreSQL 17 OVH. Avant bascule, vérifier les comptes, identifiants, hashes, relations, extensions, ACL, restauration chiffrée hors VPS et parcours authentifiés sur la copie isolée. Les sessions sont invalidées au cutover et tous les comptes doivent se reconnecter.
+Les collections locales restent dans le navigateur; les comptes et données synchronisés résident dans **PostgreSQL 17** (`lunidex-postgres` sur `lunidex_backend`). Les sauvegardes logiques chiffrées hors VPS sont assurées par **Octo** vers `gdrive:LunidexBackups/`. Pour une reprise indépendante sans Coolify, utiliser `/opt/lunidex-production/compose.production.yaml` et `scripts/deployment/rollback-production.sh` (avec la baseline PostgreSQL 17).
 
 Les certificats Caddy et sa configuration ACME méritent une copie hors du volume Docker. Après création de `/var/backups/lunidex` avec permissions minimales :
 

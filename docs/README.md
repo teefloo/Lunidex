@@ -1,6 +1,6 @@
 # Lunidex technical guides
 
-This directory contains implementation notes and reusable engineering guides extracted from the real architecture of [Lunidex](https://lunidex.app), an open-source Pokémon workspace built with Next.js, PokéAPI, TCGdex, Neon, and shared web/mobile packages.
+This directory contains implementation notes and reusable engineering guides extracted from the real architecture of [Lunidex](https://lunidex.app), an open-source Pokémon workspace built with Next.js, PokéAPI, TCGdex, PostgreSQL 17, Better Auth, and shared web/mobile packages.
 
 These guides are intentionally practical: they document decisions that are easy to get wrong when building Pokémon tools, especially around upstream API reliability, TCG image handling, localization, caching, and data normalization.
 

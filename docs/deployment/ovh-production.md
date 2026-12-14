@@ -1,6 +1,19 @@
 # Déploiement de production Lunidex sur OVH
 
-## État actuel
+## Architecture live (Coolify + PostgreSQL 17)
+
+La production Lunidex fonctionne sur un **OVH VPS-1** (`2 vCPU`, `4 GiB` RAM, `2 GiB` swap) orchestré par **Coolify** (`https://coolify.teeflo.me`, type `Custom (None)`) via [`compose.coolify.yaml`](../../compose.coolify.yaml) :
+
+- **Pipeline CI/CD** : GitHub Actions (`.github/workflows/deploy-ovh-production.yml`) construit une image immuable `linux/amd64` épinglée par digest (`ghcr.io/teefloo/lunidex@sha256:…`), la publie sur GHCR et déclenche le déploiement Coolify lorsque `COOLIFY_DEPLOY_ENABLED=true`.
+- **Services actifs** :
+  - `lunidex-production-app` (Next.js 16, `mem_limit: 2560m`, `cpus: 1.0`, `NODE_OPTIONS=--max-old-space-size=1408`) sur `lunidex_backend` et `lunidex_egress`.
+  - **PostgreSQL 17** (`lunidex-postgres` sur le réseau privé `lunidex_backend`), utilisé directement par **Better Auth** autonome et les Route Handlers via `DATABASE_URL`.
+  - **Resend** pour les e-mails transactionnels (vérification de compte, réinitialisation de mot de passe, formulaire de contact).
+  - **Caddy** (`lunidex-caddy`) en proxy inverse TLS avec journalisation anonymisée (`/data/lunidex-access.json`) et exposition du serveur **MCP Lunidex** (`mcp.lunidex.app` → `lunidex-mcp:3001`).
+- **Sauvegardes hors VPS** : sauvegardes PostgreSQL 17 chiffrées gérées par **Octo** vers `gdrive:LunidexBackups/`.
+- **Reprise indépendante (sans Coolify)** : `/opt/lunidex-production/compose.production.yaml` et `scripts/deployment/rollback-production.sh` restent opérationnels sur le VPS pour restaurer l'image précédente ou la baseline PostgreSQL 17 sans passer par Coolify.
+
+## État historique et journal de stabilisation (pré-bascule)
 
 - Production reste sur `d0f5e1af2cf95dd43eb046069c0d37f0a2add93e`. L'audit T+48 le plus récent rapportait 0 redémarrage et 0 OOM, avec RSS Node stable sur les dernières 25 heures. Il a aussi compté `memory.events:max=1315` : cela signale une pression à la limite cgroup, même sans OOM. Les limites Docker ne sont pas augmentées.
 - HTTPS public fonctionne dans l’image historique actuellement déployée. Elle utilise encore l’architecture précédente avec Neon Auth; le code Better Auth/PostgreSQL OVH préparé localement n’a pas été déployé. Aucun changement de production n’a été réalisé.
@@ -23,7 +36,7 @@ La candidate de ce futur changement n'a pas encore été construite ou publiée 
 
 `.github/workflows/deploy-ovh-production.yml` conserve son déclenchement manuel, limité à `master`, au SHA complet sélectionné et à la confirmation `DEPLOY_OVH_PRODUCTION`. Il accepte aussi le résultat `workflow_run` du workflow `CI`, uniquement pour une exécution réussie issue d'un événement `push` sur `master`. Le chemin automatique est ignoré tant que la variable de dépôt `AUTO_DEPLOY_ENABLED` n'a pas exactement la valeur `true`; l'absence de cette variable équivaut à `false`. Cette PR ne crée ni ne modifie cette variable.
 
-Le job construit la candidate sur le runner GitHub, publie un tag de traçabilité unique, lit le digest du manifeste Buildx, puis utilise uniquement la référence par digest. Il tire et valide d0f5 par son digest existant; il ne construit jamais l'ancienne image avec `Dockerfile.rollback-baseline`. Les deux images sont contrôlées sans réseau dans des conteneurs jetables. Le contrôle vérifie le label de révision, l'architecture, l'utilisateur, la commande, le rendu Compose et le endpoint local `/api/healthz`.
+Le job construit la candidate sur le runner GitHub, publie un tag de traçabilité unique, lit le digest du manifeste Buildx, puis utilise uniquement la référence par digest. Il tire et valide d0f5 par son digest existant sans reconstruire d'image de rollback locale. Les deux images sont contrôlées sans réseau dans des conteneurs jetables. Le contrôle vérifie le label de révision, l'architecture, l'utilisateur, la commande, le rendu Compose et le endpoint local `/api/healthz`.
 
 En mode `preflight`, les étapes autorisées s'arrêtent sur le runner GitHub : aucune clé SSH n'est configurée, aucune commande SSH/SCP n'est lancée, aucun fichier `app.env` n'est créé ou envoyé, aucun conteneur, Caddy, DNS ou service VPS n'est consulté ou modifié. `deploy-production.sh` et l'ancien script `preflight-production.sh` refusent aussi le mode preflight côté VPS.
 

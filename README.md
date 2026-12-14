@@ -36,7 +36,7 @@ Lunidex is open-source software distributed under the MIT License. See [`LICENSE
 
 The web app exposes Pokémon records from its configured PokéAPI data source and supports eight interface locales: English, French, Spanish, German, Italian, Japanese, Korean, and Simplified Chinese. Portuguese is available as a translated repository README, but is not a web UI locale.
 
-Public reference pages work without an account. The personal workspace—favorites, caught Pokémon, teams, quiz progress, TCG collections, wishlists, saved searches, notes, decks, and related features—uses Neon Auth and Neon PostgreSQL when configured and synchronized. Web display preferences use IndexedDB.
+Public reference pages work without an account. The personal workspace—favorites, caught Pokémon, teams, quiz progress, TCG collections, wishlists, saved searches, notes, decks, and related features—uses standalone Better Auth and PostgreSQL 17 when configured and synchronized. Web display preferences use IndexedDB.
 
 > [!NOTE]
 > Pokémon, Pokémon character names, trademarks, artwork, imagery, and related intellectual property belong to their respective rights holders. Lunidex is an independent fan project and is not affiliated with, endorsed by, sponsored by, or otherwise officially connected with Nintendo, Creatures Inc., GAME FREAK inc., or The Pokémon Company.
@@ -108,19 +108,21 @@ cp .env.example .env.local
 | Variable(s) | Scope | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_APP_URL` | Web / public | Canonical site and API base URL. Defaults to `https://lunidex.app`. |
-| `NEXT_PUBLIC_NEON_AUTH_URL` | Web / public | Neon Auth endpoint used by the browser client. |
-| `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL` | Server-only | Neon Auth proxy and JWT verification endpoints. |
-| `NEON_AUTH_COOKIE_SECRET`, `NEON_AUTH_JWT_ISSUER`, `NEON_AUTH_JWT_AUDIENCE` | Server-only | Auth cookie protection; set both exact JWT claims from Neon Auth whenever `NEON_AUTH_JWKS_URL` is configured, or bearer-token verification fails closed. |
-| `NEON_DATABASE_URL` | Server-only | Neon PostgreSQL connection used by the web runtime and local migration tooling. |
+| `NEXT_PUBLIC_BETTER_AUTH_ENABLED` | Web / public | Enables standalone Better Auth client UI when set to `true`. |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `BETTER_AUTH_TRUSTED_ORIGINS` | Server-only | Standalone Better Auth signing secret, canonical base URL, and trusted origins. |
+| `BETTER_AUTH_EMAIL_VERIFICATION_CUTOFF` | Server-only | UTC ISO timestamp cutoff distinguishing legacy accounts from new signups requiring email verification. |
+| `DATABASE_URL`, `DATABASE_POOL_MAX` | Server-only | PostgreSQL 17 connection string (`lunidex-postgres` on `lunidex_backend` in production) and pool size (`1–30`, default `10`). |
+| `NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Public flag + Server secret | Optional Google OAuth sign-in configuration. |
+| `NEXT_PUBLIC_GITHUB_OAUTH_ENABLED`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Public flag + Server secret | Optional GitHub OAuth sign-in configuration. |
 | `NEXT_PUBLIC_GOOGLE_VERIFICATION` | Web / public | Optional Google Search Console verification value. |
 | `NEXT_PUBLIC_ENABLE_AGENTATION` | Development | Enables the Agentation UI-review overlay when set to `true`. |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web / public | Optional browser push subscription key. |
-| `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Server-only | Optional server-side push delivery configuration. |
-| `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL` | Server-only | Optional contact-form email delivery through Resend. |
-| `SUPABASE_DB_URL` | Migration-only | Source connection for the retained Supabase-to-Neon export scripts; never a web runtime variable. |
+| `LUNIDEX_VAPID_PRIVATE_KEY`, `LUNIDEX_VAPID_SUBJECT` | Server-only | Optional server-side Web Push delivery configuration. |
+| `LUNIDEX_CRON_SECRET` | Server-only | Bearer secret authorizing self-hosted scheduled API routes. |
+| `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL`, `AUTH_FROM_EMAIL` | Server-only | Contact-form and auth verification/password-reset email delivery via Resend. |
 
 > [!WARNING]
-> Never expose connection strings, JWKS settings, cookie secrets, VAPID private material, Resend keys, or migration URLs through `NEXT_PUBLIC_*`, source files, logs, or commits.
+> Never expose connection strings, `BETTER_AUTH_SECRET`, OAuth client secrets, `LUNIDEX_CRON_SECRET`, VAPID private material, or Resend keys through `NEXT_PUBLIC_*`, source files, logs, or commits.
 
 <details>
 <summary><strong>Enable Agentation during development</strong></summary>
@@ -162,7 +164,7 @@ The CI workflow in `.github/workflows/ci.yml` installs dependencies, runs lint, 
 .
 ├── src/                 Next.js 16 / React 19 web application
 ├── packages/core/       `@primedex/core` portable domain types and TCG/sealed-product helpers
-├── neon/migrations/     Active Neon PostgreSQL application schema
+├── neon/migrations/     Historical source schema & migration history (reconciled to PostgreSQL 17)
 ├── supabase/            Archived Edge Function and historical security material
 ├── scripts/neon/        Controlled export, import, and verification scripts
 ├── public/              PWA icons, screenshots, card assets, and static files
@@ -174,7 +176,7 @@ Web (Next.js App Router)
   ├── Server and client route components
   ├── TanStack Query ──▶ shared API clients ──▶ PokéAPI + TCGdex
   ├── Zustand ──▶ IndexedDB display preferences
-  └── Route Handlers ──▶ Neon Auth + Neon PostgreSQL user workspace
+  └── Route Handlers ──▶ Better Auth + PostgreSQL 17 (OVH VPS)
 
 ```
 
@@ -183,7 +185,7 @@ Key boundaries:
 - **Web:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, Base UI, Framer Motion, TanStack Query, and the PWA layer.
 - **Shared core:** the web app uses portable domain types and pure TCG/sealed-product helpers.
 - **Data access:** web requests go through the centralized API façade in src/lib/api; presentational components do not add ad hoc API clients.
-- **Persistence:** web display preferences use IndexedDB with a browser fallback. Authenticated workspace data syncs through the Neon API and is stored in user_state.
+- **Persistence:** web display preferences use IndexedDB with a browser fallback. Authenticated workspace data syncs through the server API and is stored in PostgreSQL 17 (`user_state`).
 - **Localization:** locale-prefixed routes and translation bundles support `en`, `fr`, `es`, `de`, `it`, `ja`, `ko`, and `zh`.
 
 > [!IMPORTANT]
@@ -196,7 +198,7 @@ Key boundaries:
 | [PokéAPI](https://pokeapi.co/) REST and GraphQL | Pokémon, species text, stats, types, moves, abilities, evolutions, encounters, and localized names. |
 | [PokéAPI sprites](https://github.com/PokeAPI/sprites) | Pokémon and item sprites and related artwork assets. |
 | [TCGdex](https://www.tcgdex.net/) | Pokémon TCG cards, sets, rarities, images, catalog fields, and price fields when supplied upstream. |
-| [Neon](https://neon.com/) | Optional authentication, PostgreSQL user state, profiles, friends, leaderboards, battle rooms, and server-backed workspace features. |
+| PostgreSQL 17 + Better Auth | Standalone authentication, user state, profiles, friends, leaderboards, battle rooms, and server-backed workspace features on the OVH VPS (`lunidex-postgres` on `lunidex_backend`). |
 
 Upstream availability, localized coverage, images, and price fields can change. Lunidex is not a card marketplace and does not guarantee market valuations or price-history coverage.
 
@@ -204,9 +206,13 @@ The original Lunidex code is distributed under the MIT License in [`LICENSE`](./
 
 ## Deployment
 
-Lunidex production runs on the OVHcloud VPS with Docker and Caddy. GitHub Actions builds and deploys immutable images through the protected `ovh-production` environment.
+Lunidex production runs on an OVH VPS-1 (`2 vCPU`, `4 GiB` RAM, `2 GiB` swap) managed via Coolify (`https://coolify.teeflo.me`, `Custom (None)` build pack) using [`compose.coolify.yaml`](./compose.coolify.yaml):
 
-See the [OVH production runbook](./docs/deployment/ovh-production.md) for deployment, health checks, and rollback.
+- **CI/CD pipeline:** GitHub Actions builds digest-pinned `linux/amd64` images, pushes them to GHCR, and triggers Coolify deployment when `COOLIFY_DEPLOY_ENABLED=true`.
+- **Runtime stack:** Next.js 16 (`lunidex-production-app`), PostgreSQL 17 (`lunidex-postgres` on the private `lunidex_backend` network), standalone Better Auth, Resend transactional email, Caddy reverse proxy (`lunidex-caddy`), and MCP Lunidex (`mcp.lunidex.app`).
+- **Backups & recovery:** Off-VPS encrypted PostgreSQL backups are handled by Octo (`gdrive:LunidexBackups/`). Independent VPS recovery without Coolify uses `/opt/lunidex-production/compose.production.yaml` and `rollback-production.sh` with the PostgreSQL 17 baseline.
+
+See the [OVH production runbook](./docs/deployment/ovh-production.md), [OVH VPS guide](./docs/deployment/ovh-vps.md), and [PostgreSQL backup & recovery guide](./docs/deployment/postgres-backup-recovery.md) for details.
 
 ## Related docs
 
