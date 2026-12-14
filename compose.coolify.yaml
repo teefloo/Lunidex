@@ -16,10 +16,12 @@ services:
     expose:
       - "3000"
     networks:
-      - backend
-      - egress
+      backend:
+        aliases:
+          - lunidex-production-app
+      egress: {}
     volumes:
-      - next-cache:/app/.next/cache
+      - lunidex-production-next-cache:/app/.next/cache
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
@@ -55,6 +57,5 @@ networks:
     name: lunidex_egress
 
 volumes:
-  next-cache:
+  lunidex-production-next-cache:
     external: true
-    name: lunidex-production-next-cache

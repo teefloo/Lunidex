@@ -646,6 +646,12 @@ test('Coolify deployment is opt-in and preserves the existing SSH deployment pat
   assert.match(coolifyStep.run, /\/api\/v1\/applications\/\$\{COOLIFY_APP_UUID\}\/envs/);
   assert.match(coolifyStep.run, /\/api\/v1\/deploy\?uuid=\$\{COOLIFY_APP_UUID\}&force=true/);
   assert.match(coolifyStep.run, /\/api\/v1\/deployments\/\$\{deploy_uuid\}/);
+  assert.match(coolifyStep.run, /for \(\(attempt = 1; attempt <= 20; attempt \+= 1\)\); do[\s\S]*curl --fail --silent --max-time 5 https:\/\/lunidex\.app\/api\/healthz >\/dev\/null[\s\S]*sleep 3/);
+  assert.ok(
+    coolifyStep.run.indexOf('https://lunidex.app/api/healthz') <
+      coolifyStep.run.indexOf('bash scripts/deployment/check-public-production-health.sh'),
+    'readiness wait loop must run before public health check',
+  );
   assert.match(coolifyStep.run, /check-public-production-health\.sh/);
   assert.match(coolifyStep.run, /https:\/\/lunidex\.app\/api\/auth\/get-session/);
 });
@@ -658,18 +664,33 @@ test('compose.coolify.yaml preserves the compose.production.yaml runtime contrac
   assert.deepEqual(coolifyCompose.networks, productionCompose.networks);
 
   assert.deepEqual(coolifyCompose.volumes, {
-    ...productionCompose.volumes,
-    'next-cache': {
-      ...productionCompose.volumes['next-cache'],
+    'lunidex-production-next-cache': {
       external: true,
     },
   });
-  assert.equal(coolifyCompose.volumes['next-cache'].name, 'lunidex-production-next-cache');
-  assert.equal(coolifyCompose.volumes['next-cache'].external, true);
+  assert.deepEqual(coolifyCompose.services.app.volumes, [
+    'lunidex-production-next-cache:/app/.next/cache',
+  ]);
 
   assert.deepEqual(coolifyCompose.services.app.env_file, ['.env']);
+  assert.deepEqual(coolifyCompose.services.app.networks, {
+    backend: {
+      aliases: ['lunidex-production-app'],
+    },
+    egress: {},
+  });
 
-  const { env_file: _prodEnvFile, ...prodAppRest } = productionCompose.services.app;
-  const { env_file: _coolifyEnvFile, ...coolifyAppRest } = coolifyCompose.services.app;
+  const {
+    env_file: _prodEnvFile,
+    networks: _prodNetworks,
+    volumes: _prodVolumes,
+    ...prodAppRest
+  } = productionCompose.services.app;
+  const {
+    env_file: _coolifyEnvFile,
+    networks: _coolifyNetworks,
+    volumes: _coolifyVolumes,
+    ...coolifyAppRest
+  } = coolifyCompose.services.app;
   assert.deepEqual(coolifyAppRest, prodAppRest);
 });
