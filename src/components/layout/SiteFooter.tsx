@@ -7,7 +7,6 @@ import {
   Database,
   Github,
   LifeBuoy,
-  Package,
   ShieldCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -178,6 +177,7 @@ export default async function SiteFooter({ compact = false, language: requestedL
   const resourceLinks: FooterLinkData[] = [
     { href: 'https://pokeapi.co', label: t('footer.resources.pokeapi'), external: true },
     { href: 'https://tcgdex.net', label: t('footer.resources.tcgdex'), external: true },
+    { href: GITHUB_REPO_URL, label: t('footer.resources.github'), external: true, icon: Github },
   ];
 
   const compactLinks: FooterLinkData[] = [
@@ -247,39 +247,6 @@ export default async function SiteFooter({ compact = false, language: requestedL
                 defaultValue: 'Your Pokémon companion for discovering, building, and collecting.',
               })}
             </p>
-          </div>
-
-          <div className="site-footer__launch">
-            <div>
-              <div className="site-footer__launch-heading">
-                <Package aria-hidden="true" className="h-5 w-5" />
-                <h2 id="footer-launch-title">{t('tcg.nav_collection')}</h2>
-              </div>
-              <p className="site-footer__launch-copy">
-                {t('lunidex_home.steps_title')}
-              </p>
-            </div>
-
-            <div className="site-footer__launch-actions">
-              <Link
-                href={localizedHref('/tcg/collection')}
-                prefetch={false}
-                className="site-footer__launch-action site-footer__launch-action--primary"
-              >
-                <span>{t('lunidex_home.cta_start')}</span>
-                <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-              </Link>
-              <a
-                href={GITHUB_REPO_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="site-footer__launch-action"
-              >
-                <Github aria-hidden="true" className="h-4 w-4" />
-                <span>{t('footer.resources.github')}</span>
-                <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-              </a>
-            </div>
           </div>
         </div>
 
