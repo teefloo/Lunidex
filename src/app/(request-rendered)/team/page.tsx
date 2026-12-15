@@ -6,6 +6,7 @@ import { parseSharedPokemonIds } from '@/lib/shared-pokemon-ids';
 import Header from '@/components/layout/Header';
 import PageHeader from '@/components/layout/PageHeader';
 import GenerationPicker from '@/components/team/GenerationPicker';
+import { TeamWorkspaceTabs } from '@/components/team/TeamWorkspaceTabs';
 import { usePrimeDexStore } from '@/store/primedex';
 import { useShallow } from 'zustand/react/shallow';
 import { useQueries } from '@tanstack/react-query';
@@ -235,14 +236,14 @@ export default function TeamPage() {
     <div className="app-page text-foreground pb-20 overflow-x-hidden">
       <Header />
       
-      <main className="page-shell py-8 relative z-10">
+      <main className="page-shell page-shell--header-offset pb-8 relative z-10">
+        <TeamWorkspaceTabs />
         <PageHeader
           icon={Users}
           title={t('team.title')}
           subtitle={`${t('team.subtitle')} (${pokemonData.length}/6)`}
           eyebrow={null}
           variant="compact"
-          className="mt-16 md:mt-20"
           badge={isSharedTeam ? (
             <ShareButton
               url={shareTeamPath}

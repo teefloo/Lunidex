@@ -11,6 +11,7 @@ import { pokemonKeys } from '@/lib/api/keys';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
 import { RecoverableError } from '@/components/ui/RecoverableError';
+import { TeamWorkspaceTabs } from '@/components/team/TeamWorkspaceTabs';
 
 interface BreedingPageClientProps {
   initialPokemon?: string;
@@ -67,6 +68,7 @@ export function BreedingPageClient({ initialPokemon, initialTab }: BreedingPageC
 
   return (
     <div className="space-y-8">
+      <TeamWorkspaceTabs />
       {/* Page header */}
       <div className="text-center space-y-3">
         <div className="flex items-center justify-center gap-3 mb-2">

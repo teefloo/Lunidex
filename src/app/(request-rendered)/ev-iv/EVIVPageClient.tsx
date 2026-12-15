@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
+import { TeamWorkspaceTabs } from '@/components/team/TeamWorkspaceTabs';
 
 function Loader() {
   return (
@@ -34,6 +35,7 @@ export default function EVIVPageClient() {
 
   return (
     <div className="space-y-6">
+      <TeamWorkspaceTabs />
       {/* Tab switcher */}
       <div className="flex gap-1 p-1 bg-secondary/30 rounded-sm border border-border/40 max-w-xs mx-auto">
         {TABS.map((tab) => (
