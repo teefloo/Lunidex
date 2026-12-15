@@ -100,7 +100,7 @@ Vitest tests live beside the code they cover in `src/` and `packages/core/src/`.
 
 ## Delivery rules
 
-- Do not push, merge, force-push, deploy, apply a production migration, or invoke another consequential external action without explicit confirmation.
+- Push a task branch and create a draft pull request when requested as part of the task. Do not merge, force-push, deploy, apply a production migration, or invoke another consequential external action without explicit confirmation.
 - Keep commits focused. Pull request titles use `[component] Brief description`, for example `[pokemon] Add shiny toggle to card`.
 
 <!-- BEGIN:nextjs-agent-rules -->
