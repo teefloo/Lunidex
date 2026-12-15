@@ -714,22 +714,49 @@ describe('account sync initialization', () => {
     expect(container.querySelector('output')?.textContent).toBe('unavailable');
   });
 
-  it('sets unavailable immediately when offline on mount and recovers on online retry', async () => {
+  it('fails fast when offline on mount and recovers on retry even if navigator.onLine stays false', async () => {
     const onLineDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
     Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+    mocks.fetchAppApi
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(response(200, { data: {}, updatedAt: null }));
     try {
       await renderSync();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
       expect(container.querySelector('output')?.textContent).toBe('unavailable');
-      expect(mocks.fetchAppApi).not.toHaveBeenCalled();
-
-      Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
-      mocks.fetchAppApi.mockResolvedValueOnce(response(200, { data: {}, updatedAt: null }));
+      expect(mocks.fetchAppApi).toHaveBeenCalledTimes(1);
+      expect(mocks.fetchAppApi).toHaveBeenCalledWith('/api/user-state', expect.any(Object));
 
       await act(async () => {
         retrySyncAccess();
-        await vi.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(1);
       });
       expect(container.querySelector('output')?.textContent).toBe('ready');
+      expect(mocks.fetchAppApi).toHaveBeenCalledTimes(2);
+    } finally {
+      if (onLineDescriptor) Object.defineProperty(window.navigator, 'onLine', onLineDescriptor);
+      else delete (window.navigator as { onLine?: boolean }).onLine;
+    }
+  });
+
+  it('loads /api/user-state and becomes ready even when navigator.onLine falsely reports false', async () => {
+    const onLineDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'onLine');
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+    mocks.fetchAppApi.mockResolvedValueOnce(response(200, {
+      data: { favorites: [25] },
+      updatedAt: '2026-10-20T09:00:00.000Z',
+    }));
+    try {
+      await renderSync();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(mocks.fetchAppApi).toHaveBeenCalledTimes(1);
+      expect(mocks.fetchAppApi).toHaveBeenCalledWith('/api/user-state', expect.any(Object));
+      expect(container.querySelector('output')?.textContent).toBe('ready');
+      expect(usePrimeDexStore.getState().favorites).toEqual([25]);
     } finally {
       if (onLineDescriptor) Object.defineProperty(window.navigator, 'onLine', onLineDescriptor);
       else delete (window.navigator as { onLine?: boolean }).onLine;
@@ -944,6 +971,45 @@ describe('account sync initialization', () => {
         tcgWishlistCards: ['base1-4'],
       }),
     });
+  });
+
+  it('restores ready status when retrySyncAccess flushes pending local changes after offline', async () => {
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [1] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: unknown };
+        return Promise.resolve(response(200, { data: body.data, updatedAt: '2026-10-20T10:00:00.000Z' }));
+      });
+
+    await renderSync('account-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+
+    await act(async () => {
+      window.dispatchEvent(new Event('offline'));
+      await Promise.resolve();
+    });
+    expect(container.querySelector('output')?.textContent).toBe('unavailable');
+
+    await act(async () => {
+      usePrimeDexStore.setState({ favorites: [1, 25] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('unavailable');
+
+    await act(async () => {
+      retrySyncAccess();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchAppApi.mock.calls[1]?.[0]).toBe('/api/user-state');
+    expect(mocks.fetchAppApi.mock.calls[1]?.[1]).toMatchObject({ method: 'PUT' });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
   });
 
   it('triggers retrySession() on 401 from /api/user-state instead of staying stuck on unavailable', async () => {

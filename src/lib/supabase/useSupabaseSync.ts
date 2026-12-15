@@ -170,7 +170,10 @@ function isTimeoutError(error: unknown): boolean {
 function shouldRetryRemoteStateError(error: unknown): boolean {
   if (error instanceof InvalidRemoteStateError) return false;
   if (error instanceof RemoteStateError) return error.status === 429 || error.status >= 500;
-  return isTimeoutError(error) || isLikelyNetworkError(error);
+  if (isLikelyNetworkError(error)) {
+    return typeof navigator === 'undefined' || navigator.onLine;
+  }
+  return isTimeoutError(error);
 }
 
 function getRemoteStateRetryDelayMs(attempt: number, error?: unknown): number {
@@ -510,7 +513,7 @@ export function useSupabaseSync(): void {
         hasPendingLocalChangesRef.current = true;
         persistLocalSnapshotToIdb(current);
         reportFallback('sync-unavailable', { feature: 'sync', operation: 'write-deferred' });
-        if (window.navigator.onLine) {
+        if (reason === 'too-large' || reason === 'conflict' || reason === 'invalid' || window.navigator.onLine) {
           toast.error(failureMessage ?? i18n.t('auth.sync_unavailable', {
             defaultValue: 'Your saved data is temporarily unavailable. Please try again in a moment.',
           }));
@@ -645,6 +648,7 @@ export function useSupabaseSync(): void {
             hasPendingLocalChangesRef.current = true;
           }
           confirmTCGInvestmentSaves(local.tcgInvestments, confirmed.tcgInvestments);
+          setSyncAccessStatus('ready');
           return;
         }
 
@@ -730,7 +734,7 @@ export function useSupabaseSync(): void {
     };
 
     const unregisterRetry = onSyncAccessRetry(() => {
-      if (hasPendingLocalChangesRef.current) schedulePush();
+      if (hasPendingLocalChangesRef.current && !cancelled) schedulePush();
       else setOnlineVersion((version) => version + 1);
     });
 
@@ -883,14 +887,7 @@ export function useSupabaseSync(): void {
       }
     };
 
-    if (!window.navigator.onLine) {
-      if (hasInitializedRef.current) {
-        subscribeToStore();
-        setSyncAccessStatus('unavailable');
-      } else {
-        resetSession('unavailable');
-      }
-    } else if (isSameAuthenticatedUser) {
+    if (isSameAuthenticatedUser) {
       subscribeToStore();
       if (hasPendingLocalChangesRef.current) {
         setSyncAccessStatus('ready');
