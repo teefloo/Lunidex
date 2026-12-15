@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   idbGet: vi.fn(),
   idbSet: vi.fn(),
   idbDel: vi.fn(),
+  reportFallback: vi.fn(),
+  reportSentryException: vi.fn(),
 }));
 
 vi.mock('idb-keyval', () => ({
@@ -41,7 +43,8 @@ vi.mock('@/lib/tcg-persistence-measurement', () => ({
 vi.mock('@/lib/posthog-client', () => ({ capturePostHogEvent: vi.fn() }));
 vi.mock('@/lib/sentry-observability', () => ({
   isLikelyNetworkError: (error: unknown) => error instanceof TypeError,
-  reportFallback: vi.fn(),
+  reportFallback: mocks.reportFallback,
+  reportSentryException: mocks.reportSentryException,
 }));
 vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn() } }));
 vi.mock('./tcg-custom-collection-layout-cache', () => ({
@@ -64,11 +67,12 @@ const investmentInput: Omit<TCGInvestment, 'id' | 'createdAt' | 'updatedAt'> = {
   condition: 'unknown', quantity: 1, unitCostCents: 2000, feesCents: 0, acquiredOn: null, valuation: null,
 };
 
-function response(status: number, payload: unknown): Response {
+function response(status: number, payload: unknown, headers?: Record<string, string>): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
     statusText: status === 200 ? 'OK' : 'Unavailable',
+    headers: new Headers(headers),
     json: async () => payload,
   } as Response;
 }
@@ -140,10 +144,10 @@ describe('account sync initialization', () => {
     expect(container.querySelector('output')?.textContent).toBe('checking');
     expect(mocks.fetchAppApi).toHaveBeenCalledOnce();
 
-    await act(async () => vi.advanceTimersByTimeAsync(10_250));
+    await act(async () => vi.advanceTimersByTimeAsync(31_200));
 
     expect(container.querySelector('output')?.textContent).toBe('unavailable');
-    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(3);
   });
 
   it('does not mark a malformed successful response as an empty ready collection', async () => {
@@ -164,7 +168,7 @@ describe('account sync initialization', () => {
 
   it('recovers after a user retries synchronization', async () => {
     await renderSync();
-    await act(async () => vi.advanceTimersByTimeAsync(10_250));
+    await act(async () => vi.advanceTimersByTimeAsync(31_200));
     expect(container.querySelector('output')?.textContent).toBe('unavailable');
 
     mocks.fetchAppApi.mockResolvedValueOnce(response(200, { data: {}, updatedAt: null }));
@@ -546,7 +550,7 @@ describe('account sync initialization', () => {
     await act(async () => vi.advanceTimersByTimeAsync(1));
     const save = saveTCGInvestmentConfirmed(investmentInput);
     const lot = usePrimeDexStore.getState().tcgInvestments[0];
-    await act(async () => vi.advanceTimersByTimeAsync(5100));
+    await act(async () => vi.advanceTimersByTimeAsync(31_300));
     await expect(save).resolves.toEqual({ ok: false, reason: 'unavailable' });
     expect(signal?.aborted).toBe(true);
     expect(usePrimeDexStore.getState().tcgInvestments).toHaveLength(1);
@@ -648,6 +652,8 @@ describe('account sync initialization', () => {
         committed = JSON.parse(options.body as string) as typeof committed;
         return new Promise<Response>(() => undefined);
       })
+      .mockImplementationOnce(() => new Promise<Response>(() => undefined))
+      .mockImplementationOnce(() => new Promise<Response>(() => undefined))
       .mockImplementationOnce(() => Promise.resolve(response(409, { data: committed?.data, updatedAt: '2026-10-20T10:00:00.000Z' })))
       .mockImplementationOnce((_url, options: RequestInit) => {
         const payload = JSON.parse(options.body as string) as { data: { tcgInvestments: TCGInvestment[] } };
@@ -658,7 +664,7 @@ describe('account sync initialization', () => {
     await act(async () => vi.advanceTimersByTimeAsync(1));
     const first = saveTCGInvestmentConfirmed(investmentInput, undefined, creationId);
     expect(usePrimeDexStore.getState().tcgInvestments[0].id).toBe(creationId);
-    await act(async () => vi.advanceTimersByTimeAsync(5100));
+    await act(async () => vi.advanceTimersByTimeAsync(31_300));
     await expect(first).resolves.toEqual({ ok: false, reason: 'unavailable' });
     expect(usePrimeDexStore.getState().tcgInvestments).toHaveLength(1);
     const retry = saveTCGInvestmentConfirmed(investmentInput, undefined, creationId);
@@ -862,5 +868,388 @@ describe('account sync initialization', () => {
     expect(mocks.idbDel).toHaveBeenCalledWith(cacheKey);
     expect(mocks.idbStore.has(cacheKey)).toBe(false);
     expect(usePrimeDexStore.getState().favorites).toEqual([]);
+  });
+
+  it('retries boundedly on 429 (respecting Retry-After capped at 2000ms) and 503', async () => {
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(429, { error: 'Too many requests' }, { 'Retry-After': '10' }))
+      .mockResolvedValueOnce(response(503, { error: 'Unavailable' }))
+      .mockResolvedValueOnce(response(200, { data: { favorites: [25] }, updatedAt: '2026-10-20T10:00:00.000Z' }));
+
+    await renderSync('account-a');
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(900);
+    });
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(3);
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(usePrimeDexStore.getState().favorites).toEqual([25]);
+  });
+
+  it('preserves local edits while offline, persists to IndexedDB, and flushes PUT when online returns', async () => {
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [1] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: unknown };
+        return Promise.resolve(response(200, { data: body.data, updatedAt: '2026-10-20T10:00:00.000Z' }));
+      });
+
+    await renderSync('account-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+
+    await act(async () => {
+      window.dispatchEvent(new Event('offline'));
+      await Promise.resolve();
+    });
+    expect(container.querySelector('output')?.textContent).toBe('unavailable');
+
+    await act(async () => {
+      usePrimeDexStore.setState({ favorites: [1, 25], tcgWishlistCards: ['base1-4'] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(usePrimeDexStore.getState().favorites).toEqual([1, 25]);
+    expect(usePrimeDexStore.getState().tcgWishlistCards).toEqual(['base1-4']);
+    expect(mocks.idbStore.get('lunidex-user-state-v1:account-a')).toEqual({
+      data: expect.objectContaining({
+        favorites: [1, 25],
+        tcgWishlistCards: ['base1-4'],
+      }),
+      updatedAt: '2026-10-20T09:00:00.000Z',
+      hasPendingLocalChanges: true,
+    });
+
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchAppApi.mock.calls[1]?.[1]).toMatchObject({ method: 'PUT' });
+    expect(JSON.parse(String(mocks.fetchAppApi.mock.calls[1]?.[1]?.body))).toMatchObject({
+      data: expect.objectContaining({
+        favorites: [1, 25],
+        tcgWishlistCards: ['base1-4'],
+      }),
+    });
+  });
+
+  it('triggers retrySession() on 401 from /api/user-state instead of staying stuck on unavailable', async () => {
+    const retrySession = vi.fn();
+    mocks.fetchAppApi.mockResolvedValueOnce(response(401, { error: 'Authentication required' }));
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'resolved', user: { id: 'account-a' }, retrySession } as never },
+        createElement(SyncProbe),
+      ));
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(retrySession).toHaveBeenCalledOnce();
+    expect(container.querySelector('output')?.textContent).toBe('unauthenticated');
+    expect(mocks.reportFallback).toHaveBeenCalledWith('sync-unavailable', {
+      feature: 'sync',
+      operation: 'load-user-state',
+      status: 401,
+      error_type: 'AuthExpired',
+    });
+  });
+
+  it('reports structured Sentry telemetry on persistent 503 sync failures without PII', async () => {
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(503, { error: 'Database unavailable' }))
+      .mockResolvedValueOnce(response(503, { error: 'Database unavailable' }))
+      .mockResolvedValueOnce(response(503, { error: 'Database unavailable' }));
+
+    await renderSync('account-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_200);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('unavailable');
+    expect(mocks.reportFallback).toHaveBeenCalledWith('sync-unavailable', {
+      feature: 'sync',
+      operation: 'load-user-state',
+      status: 503,
+      error_type: 'Http5xx',
+    });
+    expect(mocks.reportSentryException).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'RemoteStateError', status: 503 }),
+      {
+        feature: 'sync',
+        operation: 'load-user-state',
+        status: 503,
+        error_type: 'Http5xx',
+      },
+    );
+  });
+
+  it('reconciles a 409 conflict after a timed-out PUT without duplicating committed items', async () => {
+    let committedPayload: Record<string, unknown> | null = null;
+    const putPayloads: Array<Record<string, unknown>> = [];
+
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        committedPayload = body.data;
+        // Simulate server committing the item while the response never arrives before the 10_000ms timeout.
+        return new Promise<Response>(() => undefined);
+      })
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        putPayloads.push(body.data);
+        return Promise.resolve(response(409, {
+          data: committedPayload,
+          updatedAt: '2026-10-20T10:00:00.000Z',
+        }));
+      })
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        putPayloads.push(body.data);
+        return Promise.resolve(response(200, {
+          data: body.data,
+          updatedAt: '2026-10-20T10:01:00.000Z',
+        }));
+      });
+
+    await renderSync('account-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+
+    await act(async () => {
+      usePrimeDexStore.setState({ favorites: [25] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // Advance past the 10_000ms PUT timeout + 300ms retry delay inside saveRemoteState,
+    // which receives 409 and triggers the reconciled PUT.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_300);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(getSyncWriteStatus().state).toBe('saved');
+    expect(usePrimeDexStore.getState().favorites).toEqual([25]);
+    expect(putPayloads.at(-1)?.favorites).toEqual([25]);
+    expect(mocks.idbStore.get('lunidex-user-state-v1:account-a')).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T10:01:00.000Z',
+    });
+  });
+
+  it('merges newer multi-device data from a 409 conflict after a timed-out PUT without overwriting either device', async () => {
+    const putPayloads: Array<Record<string, unknown>> = [];
+
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce(() => new Promise<Response>(() => undefined))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        putPayloads.push(body.data);
+        return Promise.resolve(response(409, {
+          data: {
+            favorites: [150],
+            tcgWishlistCards: ['base1-4'],
+            __sync: {
+              version: 3,
+              clock: 5,
+              collections: {
+                favorites: {
+                  '150': { clock: 5, deviceId: 'device-b', present: true },
+                },
+                tcgWishlistCards: {
+                  'base1-4': { clock: 5, deviceId: 'device-b', present: true },
+                },
+              },
+            },
+          },
+          updatedAt: '2026-10-20T10:00:00.000Z',
+        }));
+      })
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        putPayloads.push(body.data);
+        return Promise.resolve(response(200, {
+          data: body.data,
+          updatedAt: '2026-10-20T10:01:00.000Z',
+        }));
+      });
+
+    await renderSync('account-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+
+    await act(async () => {
+      usePrimeDexStore.setState({ favorites: [25] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_300);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(getSyncWriteStatus().state).toBe('saved');
+    expect(usePrimeDexStore.getState().favorites).toEqual(expect.arrayContaining([25, 150]));
+    expect(usePrimeDexStore.getState().favorites).toHaveLength(2);
+    expect(usePrimeDexStore.getState().tcgWishlistCards).toEqual(['base1-4']);
+    expect(putPayloads.at(-1)?.favorites).toEqual(expect.arrayContaining([25, 150]));
+    expect(putPayloads.at(-1)?.favorites).toHaveLength(2);
+    expect(putPayloads.at(-1)?.tcgWishlistCards).toEqual(['base1-4']);
+  });
+
+  it('preserves unsynced local edits in IndexedDB across 401 session expiration and syncs them on re-sign-in', async () => {
+    const cacheKey = 'lunidex-user-state-v1:user-a';
+    const retrySession = vi.fn();
+
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockResolvedValueOnce(response(401, { error: 'Authentication required' }));
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'resolved', user: { id: 'user-a' }, retrySession } as never },
+        createElement(SyncProbe),
+      ));
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+
+    await act(async () => {
+      usePrimeDexStore.setState({ favorites: [25] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(retrySession).toHaveBeenCalledOnce();
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T09:00:00.000Z',
+      hasPendingLocalChanges: true,
+    });
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'resolved', user: null } as never },
+        createElement(SyncProbe),
+      ));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('unauthenticated');
+    expect(mocks.idbDel).not.toHaveBeenCalledWith(cacheKey);
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T09:00:00.000Z',
+      hasPendingLocalChanges: true,
+    });
+
+    // Re-sign in as user-a: remote still has older empty favorites, so init() must reconcile and push [25].
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        return Promise.resolve(response(200, {
+          data: body.data,
+          updatedAt: '2026-10-20T10:00:00.000Z',
+        }));
+      });
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'resolved', user: { id: 'user-a' } } as never },
+        createElement(SyncProbe),
+      ));
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(usePrimeDexStore.getState().favorites).toEqual([25]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    const putCall = mocks.fetchAppApi.mock.calls.find((call, index) => index >= 2 && call[1]?.method === 'PUT');
+    expect(putCall).toBeDefined();
+    expect(JSON.parse(String(putCall?.[1]?.body))).toMatchObject({
+      data: expect.objectContaining({ favorites: [25] }),
+    });
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T10:00:00.000Z',
+    });
+  });
+
+  it('reconciles and pushes pending local edits from IndexedDB after a reload or version change', async () => {
+    const cacheKey = 'lunidex-user-state-v1:user-a';
+    mocks.idbStore.set(cacheKey, {
+      data: {
+        favorites: [25],
+        __sync: {
+          version: 3,
+          clock: 4,
+          collections: {
+            favorites: { '25': { clock: 4, deviceId: 'device-a', present: true } },
+          },
+        },
+      },
+      updatedAt: '2026-10-20T09:00:00.000Z',
+      hasPendingLocalChanges: true,
+    });
+
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        return Promise.resolve(response(200, {
+          data: body.data,
+          updatedAt: '2026-10-20T10:00:00.000Z',
+        }));
+      });
+
+    await renderSync('user-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(usePrimeDexStore.getState().favorites).toEqual([25]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchAppApi.mock.calls[1]?.[1]).toMatchObject({ method: 'PUT' });
+    expect(JSON.parse(String(mocks.fetchAppApi.mock.calls[1]?.[1]?.body))).toMatchObject({
+      data: expect.objectContaining({ favorites: [25] }),
+    });
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T10:00:00.000Z',
+    });
   });
 });

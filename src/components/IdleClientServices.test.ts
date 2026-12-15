@@ -8,8 +8,12 @@ const loads = vi.hoisted(() => ({
   posthog: vi.fn(),
   sentry: vi.fn(),
   failBridge: false,
+  bridgeError: null as Error | null,
   scheduleSpy: vi.fn(),
   deferIdle: false,
+  reportSentryException: vi.fn(),
+  reportFallback: vi.fn(),
+  attemptStaleAssetRecovery: vi.fn<(...args: unknown[]) => Promise<boolean>>().mockResolvedValue(true),
 }));
 vi.mock('@/lib/idle-scheduler', () => ({
   scheduleIdleTask: (task: () => void, _scheduler?: unknown, options?: { minDelayMs?: number }) => {
@@ -18,6 +22,17 @@ vi.mock('@/lib/idle-scheduler', () => ({
     return () => {};
   },
 }));
+vi.mock('@/lib/sentry-observability', () => ({
+  reportSentryException: loads.reportSentryException,
+  reportFallback: loads.reportFallback,
+}));
+vi.mock('@/lib/pwa-recovery', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/pwa-recovery')>();
+  return {
+    ...actual,
+    attemptStaleAssetRecovery: loads.attemptStaleAssetRecovery,
+  };
+});
 vi.mock('@/components/pwa/RegisterPWA', () => ({ RegisterPWA: () => createElement('span', null, 'pwa') }));
 vi.mock('@/components/analytics/PostHogConsentBridge', () => { loads.posthog(); return { PostHogConsentBridge: () => null }; });
 vi.mock('@/components/analytics/PostHogIdentityBridge', () => ({ PostHogIdentityBridge: () => null }));
@@ -51,15 +66,28 @@ describe('optional client services', () => {
   beforeEach(() => {
     vi.resetModules();
     loads.failBridge = false;
+    loads.bridgeError = null;
     loads.deferIdle = false;
+    loads.attemptStaleAssetRecovery.mockReset().mockResolvedValue(true);
+    loads.reportSentryException.mockReset();
+    loads.reportFallback.mockReset();
     vi.doMock('@/components/AccountSyncBridge', () => {
       loads.accountSync();
+      if (loads.bridgeError) {
+        const err = loads.bridgeError;
+        return {
+          get AccountSyncBridge() {
+            throw err;
+          },
+        };
+      }
       if (loads.failBridge) throw new Error('AccountSyncBridge chunk unavailable');
       return { AccountSyncBridge: () => createElement('span', null, 'sync') };
     });
   });
 
   afterEach(() => {
+    window.sessionStorage.clear();
     vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
@@ -172,5 +200,77 @@ describe('optional client services', () => {
       expect(syncAccess.getSyncAccessStatus()).toBe('unavailable');
       expect(loads.accountSync).not.toHaveBeenCalled();
     }, makeAuth({ enabled: true, loading: false, sessionStatus: 'unavailable', user: null }));
+  });
+
+  it('triggers stale asset recovery and reports to Sentry when AccountSyncBridge fails with ChunkLoadError', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BETTER_AUTH_ENABLED', 'true');
+    const chunkError = new Error('Loading chunk 123 failed.');
+    chunkError.name = 'ChunkLoadError';
+    loads.bridgeError = chunkError;
+    loads.attemptStaleAssetRecovery.mockResolvedValue(true);
+
+    await renderServices((_container, syncAccess) => {
+      expect(loads.reportSentryException).toHaveBeenCalledWith(chunkError, {
+        feature: 'sync',
+        operation: 'load-sync-bridge',
+        error_type: 'ChunkLoadError',
+      });
+      expect(loads.reportFallback).toHaveBeenCalledWith('sync-unavailable', {
+        feature: 'sync',
+        operation: 'load-sync-bridge',
+        error_type: 'ChunkLoadError',
+      });
+      expect(loads.attemptStaleAssetRecovery).toHaveBeenCalledWith('sync-bridge-chunk');
+      expect(syncAccess.getSyncAccessStatus()).toBe('checking');
+    });
+  });
+
+  it('sets syncAccessStatus to unavailable when ChunkLoadError recovery is rate-limited and forces reload on manual retry', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BETTER_AUTH_ENABLED', 'true');
+    const chunkError = new Error('Failed to fetch dynamically imported module');
+    loads.bridgeError = chunkError;
+    loads.attemptStaleAssetRecovery.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    await renderServices(async (_container, syncAccess) => {
+      expect(loads.attemptStaleAssetRecovery).toHaveBeenCalledWith('sync-bridge-chunk');
+      expect(syncAccess.getSyncAccessStatus()).toBe('unavailable');
+      expect(loads.accountSync).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        syncAccess.retrySyncAccess();
+        await new Promise(resolve => setTimeout(resolve, 20));
+      });
+
+      expect(loads.attemptStaleAssetRecovery).toHaveBeenCalledWith('sync-bridge-manual-retry', { force: true });
+      expect(loads.accountSync).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('does not reload again and stabilizes on unavailable when ChunkLoadError recurs within the 60s recovery window', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BETTER_AUTH_ENABLED', 'true');
+    const actualPwaRecovery = await vi.importActual<typeof import('@/lib/pwa-recovery')>('@/lib/pwa-recovery');
+    window.sessionStorage.setItem(
+      actualPwaRecovery.PWA_RECOVERY_STORAGE_KEY,
+      JSON.stringify({ timestamp: Date.now() - 5_000, reason: 'sync-bridge-chunk' }),
+    );
+
+    const reloadSpy = vi.fn();
+    loads.attemptStaleAssetRecovery.mockImplementation((reason, options) =>
+      actualPwaRecovery.attemptStaleAssetRecovery(
+        reason as string,
+        { ...(options as { force?: boolean } | undefined), reload: reloadSpy },
+      ),
+    );
+
+    const chunkError = new Error('Loading chunk 456 failed.');
+    chunkError.name = 'ChunkLoadError';
+    loads.bridgeError = chunkError;
+
+    await renderServices(async (_container, syncAccess) => {
+      expect(loads.attemptStaleAssetRecovery).toHaveBeenCalledWith('sync-bridge-chunk');
+      await expect(loads.attemptStaleAssetRecovery.mock.results[0]?.value).resolves.toBe(false);
+      expect(reloadSpy).not.toHaveBeenCalled();
+      expect(syncAccess.getSyncAccessStatus()).toBe('unavailable');
+    });
   });
 });

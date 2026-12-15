@@ -13,6 +13,10 @@ const withPWA = withPWAInit({
   // registration under the app's control so transient 429/5xx responses do
   // not become unhandled browser errors.
   register: false,
+  // @ducanh2912/next-pwa defaults reloadOnOnline to true, which reloads the
+  // page immediately on `online` and discards unsynced in-memory edits before
+  // useSupabaseSync can flush them.
+  reloadOnOnline: false,
   disable: process.env.NODE_ENV === "development",
   fallbacks: {
     document: "/offline",
@@ -30,6 +34,14 @@ const withPWA = withPWAInit({
     ],
     importScripts: ["/push-worker.js"],
     runtimeCaching: [
+      {
+        urlPattern: ({ sameOrigin, url }: { sameOrigin: boolean; url: URL }) => {
+          if (!sameOrigin) return false;
+          const pathname = url.pathname.replace(/^\/(?:en|fr|es|de|it|ja|ko|zh)(?=\/|$)/i, '') || '/';
+          return /^\/(?:api|auth)(?:\/|$)/i.test(pathname);
+        },
+        handler: "NetworkOnly",
+      },
       {
         urlPattern: /^https:\/\/pokeapi\.co\/api\/.*$/i,
         handler: "NetworkFirst",
@@ -154,7 +166,7 @@ const withPWA = withPWAInit({
         options: {
           // Bump the namespace when the page eligibility rules change so
           // entries created by an older worker cannot be reused.
-          cacheName: "pages-v4",
+          cacheName: "pages-v5",
           expiration: {
             maxEntries: 50,
             maxAgeSeconds: 86400,

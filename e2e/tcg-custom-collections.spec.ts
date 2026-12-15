@@ -1492,7 +1492,7 @@ for (const viewport of [
     const card = binderList.locator('[data-sortable-id="binder-card:base1-0001:en:0"]');
     await openCardActions(card, 'Card 1');
     const quantityInput = cardActionsPanel(page, 'Card 1').getByRole('spinbutton', { name: 'Binder quantity: Card 1 (en)', exact: true });
-    app.failNextStateWrites(1);
+    app.failNextStateWrites(3);
     await quantityInput.fill('2');
     await quantityInput.press('Enter');
     await cardActionsPanel(page, 'Card 1, copy 1').getByRole('button', { name: 'Close', exact: true }).click();
