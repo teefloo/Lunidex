@@ -68,9 +68,14 @@ function areSyncSnapshotsEqual(a: Snapshot, b: Snapshot): boolean {
   return SYNCED_KEYS.every((key) => Object.is(a[key], b[key]));
 }
 
+function areSyncSnapshotsValueEqual(a: Snapshot, b: Snapshot): boolean {
+  return SYNCED_KEYS.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]));
+}
+
 interface RemoteState {
   data: unknown;
   updatedAt: string | null;
+  hasPendingLocalChanges?: boolean;
 }
 
 function getUserStateCacheKey(userId: string): string {
@@ -79,12 +84,13 @@ function getUserStateCacheKey(userId: string): string {
 
 function isValidCachedRemoteState(value: unknown): value is RemoteState {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const candidate = value as { data?: unknown; updatedAt?: unknown };
+  const candidate = value as { data?: unknown; updatedAt?: unknown; hasPendingLocalChanges?: unknown };
   return (
     typeof candidate.data === 'object'
     && candidate.data !== null
     && !Array.isArray(candidate.data)
     && (candidate.updatedAt === null || typeof candidate.updatedAt === 'string')
+    && (candidate.hasPendingLocalChanges === undefined || typeof candidate.hasPendingLocalChanges === 'boolean')
   );
 }
 
@@ -104,6 +110,7 @@ async function writeCachedRemoteState(userId: string, state: RemoteState): Promi
     await idbSet(getUserStateCacheKey(userId), {
       data: state.data,
       updatedAt: state.updatedAt,
+      ...(state.hasPendingLocalChanges ? { hasPendingLocalChanges: true } : {}),
     });
   } catch {
     // IndexedDB cache writes are best effort.
@@ -378,6 +385,7 @@ export function useSupabaseSync(): void {
   const syncWriteVersionRef = useRef(0);
   const layoutCacheWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lastAuthenticatedUserIdRef = useRef<string | null>(null);
+  const pendingIdbPersistedForUserRef = useRef<string | null>(null);
   const hasInitializedRef = useRef(false);
 
   useEffect(() => {
@@ -400,13 +408,14 @@ export function useSupabaseSync(): void {
       previousLayoutsRef.current = state.tcgCustomCollectionLayouts;
     };
 
-    const persistLocalSnapshotToIdb = (snapshot: Snapshot): void => {
+    const persistLocalSnapshotToIdb = (snapshot: Snapshot, hasPendingLocalChanges = true): void => {
       if (!userId) return;
       const metadata = metadataRef.current ?? normalizeSyncMetadata(undefined, snapshot);
       const payload = buildSyncPayload(remoteSnapshotRef.current ?? {}, snapshot, metadata);
       void writeCachedRemoteState(userId, {
         data: payload,
         updatedAt: remoteUpdatedAtRef.current,
+        hasPendingLocalChanges,
       });
     };
 
@@ -432,7 +441,20 @@ export function useSupabaseSync(): void {
       if (status === 'unauthenticated' && lastAuthenticatedUserIdRef.current) {
         const previousUserId = lastAuthenticatedUserIdRef.current;
         lastAuthenticatedUserIdRef.current = null;
-        void deleteCachedRemoteState(previousUserId);
+        if (pendingIdbPersistedForUserRef.current === previousUserId) {
+          pendingIdbPersistedForUserRef.current = null;
+        } else if (hasPendingLocalChangesRef.current) {
+          const current = pickSyncState();
+          const metadata = metadataRef.current ?? normalizeSyncMetadata(undefined, current);
+          const payload = buildSyncPayload(remoteSnapshotRef.current ?? {}, current, metadata);
+          void writeCachedRemoteState(previousUserId, {
+            data: payload,
+            updatedAt: remoteUpdatedAtRef.current,
+            hasPendingLocalChanges: true,
+          });
+        } else {
+          void deleteCachedRemoteState(previousUserId);
+        }
       }
       resetSyncWriteStatus();
       rejectPendingSyncChanges(status === 'unauthenticated' ? 'session' : 'unavailable');
@@ -616,6 +638,7 @@ export function useSupabaseSync(): void {
             persistLayoutCache(confirmed, accepted.metadata);
             reportSyncWriteSaved(writeVersion);
             hasPendingLocalChangesRef.current = false;
+            pendingIdbPersistedForUserRef.current = null;
           } else {
             acceptedSnapshotRef.current = confirmed;
             acceptedMetadataRef.current = accepted.metadata;
@@ -632,6 +655,10 @@ export function useSupabaseSync(): void {
             status: result.status,
             error_type: 'AuthExpired',
           });
+          if (hasPendingLocalChangesRef.current) {
+            persistLocalSnapshotToIdb(pickSyncState(), true);
+            pendingIdbPersistedForUserRef.current = userId;
+          }
           ctx?.retrySession?.();
           hasInitializedRef.current = false;
           rollbackPendingChange('unauthenticated');
@@ -691,9 +718,7 @@ export function useSupabaseSync(): void {
         previousLayoutsRef.current = current.tcgCustomCollectionLayouts;
         persistLayoutCache(current, metadataRef.current ?? normalizeSyncMetadata(undefined, current));
       }
-      if (cancelled || !window.navigator.onLine) {
-        persistLocalSnapshotToIdb(current);
-      }
+      persistLocalSnapshotToIdb(current, true);
       syncWriteVersionRef.current = queueSyncWrite();
       pushRequestedRef.current = true;
       if (pushInFlightRef.current) return;
@@ -735,7 +760,10 @@ export function useSupabaseSync(): void {
       try {
         let remoteCompleted = false;
         const cachedStatePromise = readCachedRemoteState(userId).then((cached) => {
-          if (cancelled || remoteCompleted || !cached) return;
+          if (cached?.hasPendingLocalChanges) {
+            pendingIdbPersistedForUserRef.current = userId;
+          }
+          if (cancelled || remoteCompleted || !cached) return cached;
           const cachedAccepted = reconcileRemoteState(
             cached.data as Partial<Snapshot>,
             extractSyncMetadata(cached.data),
@@ -745,13 +773,14 @@ export function useSupabaseSync(): void {
           remoteUpdatedAtRef.current = cached.updatedAt;
           applyAcceptedState(cachedAccepted.state, cachedAccepted.metadata);
           setSyncAccessStatus('ready');
-        }).catch(() => undefined);
+          return cached;
+        }).catch(() => null);
 
         const remoteRow = await loadRemoteState();
         remoteCompleted = true;
-        void cachedStatePromise;
         if (cancelled) return;
-        void writeCachedRemoteState(userId, remoteRow);
+        const existingCache = await cachedStatePromise;
+        if (cancelled) return;
 
         const remoteSnapshot = remoteRow.data;
         remoteSnapshotRef.current = remoteSnapshot;
@@ -764,16 +793,49 @@ export function useSupabaseSync(): void {
         const layoutCache = await readTCGCustomCollectionLayoutCache(userId);
         if (cancelled) return;
         let reconciled = remoteAccepted;
+        if (existingCache?.hasPendingLocalChanges) {
+          const cachedAccepted = reconcileRemoteState(
+            existingCache.data as Partial<Snapshot>,
+            extractSyncMetadata(existingCache.data),
+            deviceId,
+          );
+          reconciled = reconcileSyncState(
+            cachedAccepted.state,
+            remoteAccepted.state,
+            cachedAccepted.metadata,
+            remoteAccepted.metadata,
+            { deviceId, preferLocalLegacyValues: true },
+          );
+        }
         if (layoutCache) {
-          const remoteCollectionIds = remoteAccepted.state.tcgCustomCollections.map((collection) => collection.id);
+          const remoteCollectionIds = reconciled.state.tcgCustomCollections.map((collection) => collection.id);
           await pruneTCGCustomCollectionLayoutTombstones(userId, remoteCollectionIds);
           if (cancelled) return;
-          reconciled = reconcileCachedTCGCustomCollectionLayouts(remoteAccepted, layoutCache, deviceId);
+          reconciled = reconcileCachedTCGCustomCollectionLayouts(reconciled, layoutCache, deviceId);
         }
+        const hasPendingSnapshotDiff = Boolean(
+          existingCache?.hasPendingLocalChanges
+          && !areSyncSnapshotsValueEqual(reconciled.state, remoteAccepted.state),
+        );
+        const hasPendingLayoutDiff = JSON.stringify(reconciled.state.tcgCustomCollectionLayouts)
+          !== JSON.stringify(remoteAccepted.state.tcgCustomCollectionLayouts);
+        const hasPendingChanges = hasPendingSnapshotDiff || hasPendingLayoutDiff;
+
+        if (hasPendingSnapshotDiff) {
+          const pendingPayload = buildSyncPayload(remoteSnapshot, reconciled.state, reconciled.metadata);
+          void writeCachedRemoteState(userId, {
+            data: pendingPayload,
+            updatedAt: remoteRow.updatedAt,
+            hasPendingLocalChanges: true,
+          });
+        } else {
+          pendingIdbPersistedForUserRef.current = null;
+          void writeCachedRemoteState(userId, remoteRow);
+        }
+
         applyAcceptedState(reconciled.state, reconciled.metadata);
         persistLayoutCache(reconciled.state, reconciled.metadata);
-        hasPendingLocalChangesRef.current = JSON.stringify(reconciled.state.tcgCustomCollectionLayouts)
-          !== JSON.stringify(remoteAccepted.state.tcgCustomCollectionLayouts);
+        hasPendingLocalChangesRef.current = hasPendingChanges;
         hasInitializedRef.current = true;
         setSyncAccessStatus('ready');
 

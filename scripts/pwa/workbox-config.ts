@@ -19,7 +19,7 @@ export function isSameOriginApiOrAuthPath(pathname: string): boolean {
   return API_AND_AUTH_NETWORK_ONLY_PATTERN.test(normalized);
 }
 
-/** Matches same-origin document routes eligible for the `pages-v4` runtime cache. */
+/** Matches same-origin document routes eligible for the `pages-v5` runtime cache. */
 export function isEligiblePageDocumentPath(pathname: string): boolean {
   const normalized = normalizeLocalizedPwaPathname(pathname);
   if (API_AND_AUTH_NETWORK_ONLY_PATTERN.test(normalized)) return false;

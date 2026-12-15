@@ -166,7 +166,7 @@ const withPWA = withPWAInit({
         options: {
           // Bump the namespace when the page eligibility rules change so
           // entries created by an older worker cannot be reused.
-          cacheName: "pages-v4",
+          cacheName: "pages-v5",
           expiration: {
             maxEntries: 50,
             maxAgeSeconds: 86400,

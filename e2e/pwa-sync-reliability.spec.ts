@@ -196,7 +196,10 @@ async function setupMockedApp(
   };
 }
 
-async function readIdbUserState(page: Page, targetUserId: string): Promise<{ data: SyncStatePayload; updatedAt: string | null } | null> {
+async function readIdbUserState(
+  page: Page,
+  targetUserId: string,
+): Promise<{ data: SyncStatePayload; updatedAt: string | null; hasPendingLocalChanges?: boolean } | null> {
   return page.evaluate(async (uid) => {
     return await new Promise((resolve, reject) => {
       const request = indexedDB.open('keyval-store');
@@ -219,7 +222,10 @@ async function readIdbUserState(page: Page, targetUserId: string): Promise<{ dat
         const getReq = store.get(`lunidex-user-state-v1:${uid}`);
         getReq.onsuccess = () => {
           db.close();
-          resolve((getReq.result as { data: SyncStatePayload; updatedAt: string | null } | undefined) ?? null);
+          resolve(
+            (getReq.result as { data: SyncStatePayload; updatedAt: string | null; hasPendingLocalChanges?: boolean } | undefined)
+              ?? null,
+          );
         };
         getReq.onerror = () => {
           db.close();
@@ -233,7 +239,7 @@ async function readIdbUserState(page: Page, targetUserId: string): Promise<{ dat
 async function seedIdbUserState(
   page: Page,
   targetUserId: string,
-  value: { data: SyncStatePayload; updatedAt: string | null },
+  value: { data: SyncStatePayload; updatedAt: string | null; hasPendingLocalChanges?: boolean },
 ): Promise<void> {
   await page.evaluate(async ({ uid, payload }) => {
     await new Promise<void>((resolve, reject) => {
@@ -563,6 +569,172 @@ test.describe('PWA & sync reliability regressions', () => {
     }
 
     expect(pageErrors).toEqual([]);
+    await context.close();
+  });
+
+  test('Scenario 7: anti-loop protection stays effective after reload even if AccountSyncBridge chunk fails on all attempts', async ({ browser }) => {
+    const context = await browser.newContext();
+    await setupMockedApp(context);
+
+    let chunk404Count = 0;
+    let documentNavigations = 0;
+
+    await context.route('**/_next/static/chunks/*.js*', async (route: Route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (body.includes('lunidex-user-state-v1:')) {
+        chunk404Count += 1;
+        await route.fulfill({
+          status: 404,
+          contentType: 'text/plain',
+          body: 'Not Found',
+        });
+        return;
+      }
+      await route.fulfill({ response, body });
+    });
+
+    const page = await context.newPage();
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame() && request.url().includes('/en/tcg/collection')) {
+        documentNavigations += 1;
+      }
+    });
+
+    await page.goto('/en/tcg/collection');
+    await expect.poll(() => chunk404Count, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => documentNavigations, { timeout: 15_000 }).toBe(2);
+
+    // Wait long enough for any potential second reload to occur.
+    await page.waitForTimeout(2_000);
+    expect(documentNavigations).toBe(2);
+
+    const recoveryRaw = await page.evaluate(() => window.sessionStorage.getItem('lunidex-pwa-recovery-v1'));
+    expect(recoveryRaw).not.toBeNull();
+    const recovery = JSON.parse(recoveryRaw as string) as { timestamp?: number; reason?: string };
+    expect(typeof recovery.timestamp).toBe('number');
+    expect(recovery.reason).toBe('sync-bridge-chunk');
+
+    await expect(page.getByRole('heading', { name: 'Collection synchronization' })).toBeVisible({ timeout: 15_000 });
+
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+  });
+
+  test('Scenario 8: preserves unsynced local modifications across session expiration, reload, and re-sign-in', async ({ browser }) => {
+    const context = await browser.newContext();
+    const controller = await setupMockedApp(context, makeInitialState({ favorites: [25], theme: 'light' }));
+
+    const page = await context.newPage();
+    await page.goto('/en/tcg/collection');
+    await waitForCollectionReady(page);
+    await expect.poll(() => controller.getUserStateGetRequests(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+
+    const themeButton = page.locator('button.site-header-theme-action').first();
+    await expect(themeButton).toHaveAttribute('aria-label', 'Theme: Light', { timeout: 10_000 });
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+
+    // Expire the session on the server before making a local modification so PUT /api/user-state returns 401.
+    controller.setSignedIn(false);
+    const putCountBefore = controller.getUserStatePutPayloads().length;
+
+    await themeButton.click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.waitForTimeout(300);
+    expect(controller.getUserStatePutPayloads().length).toBe(putCountBefore);
+
+    const idbBeforeReload = await readIdbUserState(page, userId);
+    expect(idbBeforeReload).not.toBeNull();
+    expect(idbBeforeReload?.data.theme).toBe('dark');
+    expect(idbBeforeReload?.hasPendingLocalChanges).toBe(true);
+
+    // Reload (simulating version-change / fresh load while still unauthenticated).
+    await page.reload();
+    await expect(page.getByRole('button', { name: /sign in/i }).first()).toBeVisible({ timeout: 15_000 });
+
+    const idbAfterReload = await readIdbUserState(page, userId);
+    expect(idbAfterReload).not.toBeNull();
+    expect(idbAfterReload?.data.theme).toBe('dark');
+    expect(idbAfterReload?.hasPendingLocalChanges).toBe(true);
+
+    // Re-authenticate and reload / re-focus so AccountSyncBridge initializes and flushes pending local changes.
+    controller.setSignedIn(true);
+    await page.reload();
+    await waitForCollectionReady(page);
+
+    await expect.poll(() => controller.getUserStatePutPayloads().length, { timeout: 15_000 }).toBeGreaterThan(putCountBefore);
+    const lastPut = controller.getUserStatePutPayloads().at(-1);
+    expect(lastPut?.data.theme).toBe('dark');
+    expect(lastPut?.data.favorites).toEqual([25]);
+
+    await context.close();
+  });
+
+  test('Scenario 9: upgrades cleanly from a simulated pre-PR #128 Service Worker with pages-v4 cache', async ({ browser }) => {
+    const context = await browser.newContext();
+    await setupMockedApp(context);
+
+    const legacySwScript = `
+      const CACHE_NAME = 'pages-v4';
+      self.addEventListener('install', (event) => {
+        event.waitUntil(
+          caches.open(CACHE_NAME)
+            .then((cache) => cache.put('/offline', new Response('legacy-offline', { headers: { 'content-type': 'text/html' } })))
+            .then(() => self.skipWaiting())
+        );
+      });
+      self.addEventListener('activate', (event) => {
+        event.waitUntil(self.clients.claim());
+      });
+    `;
+
+    await context.route('**/sw.js', async (route: Route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/javascript',
+        body: legacySwScript,
+      });
+    });
+
+    const pageErrors: Error[] = [];
+    const page = await context.newPage();
+    page.on('pageerror', (error) => {
+      pageErrors.push(error);
+    });
+
+    await page.goto('/en/tcg');
+    await waitForServiceWorkerActive(page);
+    const hasLegacyCache = await page.evaluate(async () => caches.has('pages-v4'));
+    expect(hasLegacyCache).toBe(true);
+
+    // Remove the /sw.js intercept so the real PR #128 Service Worker is served.
+    await context.unroute('**/sw.js');
+
+    await page.evaluate(async () => {
+      const win = window as unknown as { __swControllerChanged?: boolean };
+      win.__swControllerChanged = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        win.__swControllerChanged = true;
+      });
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration) {
+        await registration.update();
+      }
+    });
+
+    await page.waitForFunction(
+      () => (window as unknown as { __swControllerChanged?: boolean }).__swControllerChanged === true,
+      undefined,
+      { timeout: 25_000 },
+    );
+
+    await waitForServiceWorkerActive(page);
+    await page.goto('/en/tcg/collection');
+    await waitForCollectionReady(page);
+    const hasController = await page.evaluate(() => Boolean(navigator.serviceWorker.controller));
+    expect(hasController).toBe(true);
+    expect(pageErrors).toEqual([]);
+
     await context.close();
   });
 });

@@ -5,7 +5,6 @@ import type { Workbox } from 'workbox-window';
 
 import {
   attemptStaleAssetRecovery,
-  clearStaleAssetRecoveryMark,
   isStaleChunkError,
 } from '@/lib/pwa-recovery';
 import { reportFallback, reportSentryException } from '@/lib/sentry-observability';
@@ -22,7 +21,6 @@ const SW_UPDATE_CHECK_THROTTLE_MS = 60_000;
 export function RegisterPWA() {
   useEffect(() => {
     let lastUpdateCheckAt = 0;
-    let chunkErrorObserved = false;
 
     const checkForUpdate = () => {
       if (!('serviceWorker' in navigator)) return;
@@ -38,22 +36,15 @@ export function RegisterPWA() {
 
     const register = () => {
       if (!('serviceWorker' in navigator) || typeof caches === 'undefined') {
-        if (!chunkErrorObserved) clearStaleAssetRecoveryMark();
         return;
       }
 
       const workbox = window.workbox;
       if (!workbox) {
-        if (!chunkErrorObserved) clearStaleAssetRecoveryMark();
         return;
       }
 
-      void workbox
-        .register()
-        .then(() => {
-          if (!chunkErrorObserved) clearStaleAssetRecoveryMark();
-        })
-        .catch(() => undefined);
+      void workbox.register().catch(() => undefined);
     };
 
     const handleOnline = () => {
@@ -68,7 +59,6 @@ export function RegisterPWA() {
     };
 
     const reportAndRecoverChunkError = (error: unknown) => {
-      chunkErrorObserved = true;
       reportSentryException(error, {
         feature: 'pwa',
         operation: 'chunk-load',
@@ -95,20 +85,11 @@ export function RegisterPWA() {
       reportAndRecoverChunkError(event.reason);
     };
 
-    const handleControllerChange = () => {
-      if (!chunkErrorObserved) {
-        clearStaleAssetRecoveryMark();
-      }
-    };
-
     const initialAttempt = window.setTimeout(register, 0);
     window.addEventListener('online', handleOnline);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('error', handleWindowError);
     window.addEventListener('unhandledrejection', handleUnhandledRejection);
-
-    const serviceWorker = 'serviceWorker' in navigator ? navigator.serviceWorker : undefined;
-    serviceWorker?.addEventListener('controllerchange', handleControllerChange);
 
     return () => {
       window.clearTimeout(initialAttempt);
@@ -116,7 +97,6 @@ export function RegisterPWA() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('error', handleWindowError);
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
-      serviceWorker?.removeEventListener('controllerchange', handleControllerChange);
     };
   }, []);
 

@@ -925,6 +925,7 @@ describe('account sync initialization', () => {
         tcgWishlistCards: ['base1-4'],
       }),
       updatedAt: '2026-10-20T09:00:00.000Z',
+      hasPendingLocalChanges: true,
     });
 
     await act(async () => {
@@ -995,5 +996,260 @@ describe('account sync initialization', () => {
         error_type: 'Http5xx',
       },
     );
+  });
+
+  it('reconciles a 409 conflict after a timed-out PUT without duplicating committed items', async () => {
+    let committedPayload: Record<string, unknown> | null = null;
+    const putPayloads: Array<Record<string, unknown>> = [];
+
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        committedPayload = body.data;
+        // Simulate server committing the item while the response never arrives before the 10_000ms timeout.
+        return new Promise<Response>(() => undefined);
+      })
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        putPayloads.push(body.data);
+        return Promise.resolve(response(409, {
+          data: committedPayload,
+          updatedAt: '2026-10-20T10:00:00.000Z',
+        }));
+      })
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        putPayloads.push(body.data);
+        return Promise.resolve(response(200, {
+          data: body.data,
+          updatedAt: '2026-10-20T10:01:00.000Z',
+        }));
+      });
+
+    await renderSync('account-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+
+    await act(async () => {
+      usePrimeDexStore.setState({ favorites: [25] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    // Advance past the 10_000ms PUT timeout + 300ms retry delay inside saveRemoteState,
+    // which receives 409 and triggers the reconciled PUT.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_300);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(getSyncWriteStatus().state).toBe('saved');
+    expect(usePrimeDexStore.getState().favorites).toEqual([25]);
+    expect(putPayloads.at(-1)?.favorites).toEqual([25]);
+    expect(mocks.idbStore.get('lunidex-user-state-v1:account-a')).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T10:01:00.000Z',
+    });
+  });
+
+  it('merges newer multi-device data from a 409 conflict after a timed-out PUT without overwriting either device', async () => {
+    const putPayloads: Array<Record<string, unknown>> = [];
+
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce(() => new Promise<Response>(() => undefined))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        putPayloads.push(body.data);
+        return Promise.resolve(response(409, {
+          data: {
+            favorites: [150],
+            tcgWishlistCards: ['base1-4'],
+            __sync: {
+              version: 3,
+              clock: 5,
+              collections: {
+                favorites: {
+                  '150': { clock: 5, deviceId: 'device-b', present: true },
+                },
+                tcgWishlistCards: {
+                  'base1-4': { clock: 5, deviceId: 'device-b', present: true },
+                },
+              },
+            },
+          },
+          updatedAt: '2026-10-20T10:00:00.000Z',
+        }));
+      })
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        putPayloads.push(body.data);
+        return Promise.resolve(response(200, {
+          data: body.data,
+          updatedAt: '2026-10-20T10:01:00.000Z',
+        }));
+      });
+
+    await renderSync('account-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+
+    await act(async () => {
+      usePrimeDexStore.setState({ favorites: [25] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_300);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(getSyncWriteStatus().state).toBe('saved');
+    expect(usePrimeDexStore.getState().favorites).toEqual(expect.arrayContaining([25, 150]));
+    expect(usePrimeDexStore.getState().favorites).toHaveLength(2);
+    expect(usePrimeDexStore.getState().tcgWishlistCards).toEqual(['base1-4']);
+    expect(putPayloads.at(-1)?.favorites).toEqual(expect.arrayContaining([25, 150]));
+    expect(putPayloads.at(-1)?.favorites).toHaveLength(2);
+    expect(putPayloads.at(-1)?.tcgWishlistCards).toEqual(['base1-4']);
+  });
+
+  it('preserves unsynced local edits in IndexedDB across 401 session expiration and syncs them on re-sign-in', async () => {
+    const cacheKey = 'lunidex-user-state-v1:user-a';
+    const retrySession = vi.fn();
+
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockResolvedValueOnce(response(401, { error: 'Authentication required' }));
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'resolved', user: { id: 'user-a' }, retrySession } as never },
+        createElement(SyncProbe),
+      ));
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+
+    await act(async () => {
+      usePrimeDexStore.setState({ favorites: [25] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(retrySession).toHaveBeenCalledOnce();
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T09:00:00.000Z',
+      hasPendingLocalChanges: true,
+    });
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'resolved', user: null } as never },
+        createElement(SyncProbe),
+      ));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('unauthenticated');
+    expect(mocks.idbDel).not.toHaveBeenCalledWith(cacheKey);
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T09:00:00.000Z',
+      hasPendingLocalChanges: true,
+    });
+
+    // Re-sign in as user-a: remote still has older empty favorites, so init() must reconcile and push [25].
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        return Promise.resolve(response(200, {
+          data: body.data,
+          updatedAt: '2026-10-20T10:00:00.000Z',
+        }));
+      });
+
+    await act(async () => {
+      root.render(createElement(
+        AuthContext.Provider,
+        { value: { enabled: true, loading: false, sessionStatus: 'resolved', user: { id: 'user-a' } } as never },
+        createElement(SyncProbe),
+      ));
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(usePrimeDexStore.getState().favorites).toEqual([25]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    const putCall = mocks.fetchAppApi.mock.calls.find((call, index) => index >= 2 && call[1]?.method === 'PUT');
+    expect(putCall).toBeDefined();
+    expect(JSON.parse(String(putCall?.[1]?.body))).toMatchObject({
+      data: expect.objectContaining({ favorites: [25] }),
+    });
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T10:00:00.000Z',
+    });
+  });
+
+  it('reconciles and pushes pending local edits from IndexedDB after a reload or version change', async () => {
+    const cacheKey = 'lunidex-user-state-v1:user-a';
+    mocks.idbStore.set(cacheKey, {
+      data: {
+        favorites: [25],
+        __sync: {
+          version: 3,
+          clock: 4,
+          collections: {
+            favorites: { '25': { clock: 4, deviceId: 'device-a', present: true } },
+          },
+        },
+      },
+      updatedAt: '2026-10-20T09:00:00.000Z',
+      hasPendingLocalChanges: true,
+    });
+
+    mocks.fetchAppApi
+      .mockResolvedValueOnce(response(200, { data: { favorites: [] }, updatedAt: '2026-10-20T09:00:00.000Z' }))
+      .mockImplementationOnce((_path: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
+        return Promise.resolve(response(200, {
+          data: body.data,
+          updatedAt: '2026-10-20T10:00:00.000Z',
+        }));
+      });
+
+    await renderSync('user-a');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(container.querySelector('output')?.textContent).toBe('ready');
+    expect(usePrimeDexStore.getState().favorites).toEqual([25]);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(mocks.fetchAppApi).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchAppApi.mock.calls[1]?.[1]).toMatchObject({ method: 'PUT' });
+    expect(JSON.parse(String(mocks.fetchAppApi.mock.calls[1]?.[1]?.body))).toMatchObject({
+      data: expect.objectContaining({ favorites: [25] }),
+    });
+    expect(mocks.idbStore.get(cacheKey)).toEqual({
+      data: expect.objectContaining({ favorites: [25] }),
+      updatedAt: '2026-10-20T10:00:00.000Z',
+    });
   });
 });

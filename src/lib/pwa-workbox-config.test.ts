@@ -52,7 +52,7 @@ describe('NEXT_MODAL_ROUTE_CHUNK_EXCLUDE_PATTERN', () => {
 });
 
 describe('Workbox API and auth NetworkOnly routing', () => {
-  it('matches /api/* and /auth/* routes for NetworkOnly and excludes them from pages-v4', () => {
+  it('matches /api/* and /auth/* routes for NetworkOnly and excludes them from pages-v5', () => {
     const protectedPaths = [
       '/api/user-state',
       '/api/auth/get-session',

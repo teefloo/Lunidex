@@ -87,6 +87,7 @@ describe('optional client services', () => {
   });
 
   afterEach(() => {
+    window.sessionStorage.clear();
     vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
@@ -242,6 +243,34 @@ describe('optional client services', () => {
 
       expect(loads.attemptStaleAssetRecovery).toHaveBeenCalledWith('sync-bridge-manual-retry', { force: true });
       expect(loads.accountSync).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('does not reload again and stabilizes on unavailable when ChunkLoadError recurs within the 60s recovery window', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BETTER_AUTH_ENABLED', 'true');
+    const actualPwaRecovery = await vi.importActual<typeof import('@/lib/pwa-recovery')>('@/lib/pwa-recovery');
+    window.sessionStorage.setItem(
+      actualPwaRecovery.PWA_RECOVERY_STORAGE_KEY,
+      JSON.stringify({ timestamp: Date.now() - 5_000, reason: 'sync-bridge-chunk' }),
+    );
+
+    const reloadSpy = vi.fn();
+    loads.attemptStaleAssetRecovery.mockImplementation((reason, options) =>
+      actualPwaRecovery.attemptStaleAssetRecovery(
+        reason as string,
+        { ...(options as { force?: boolean } | undefined), reload: reloadSpy },
+      ),
+    );
+
+    const chunkError = new Error('Loading chunk 456 failed.');
+    chunkError.name = 'ChunkLoadError';
+    loads.bridgeError = chunkError;
+
+    await renderServices(async (_container, syncAccess) => {
+      expect(loads.attemptStaleAssetRecovery).toHaveBeenCalledWith('sync-bridge-chunk');
+      await expect(loads.attemptStaleAssetRecovery.mock.results[0]?.value).resolves.toBe(false);
+      expect(reloadSpy).not.toHaveBeenCalled();
+      expect(syncAccess.getSyncAccessStatus()).toBe('unavailable');
     });
   });
 });
