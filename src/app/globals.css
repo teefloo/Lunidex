@@ -1404,7 +1404,7 @@ h1 { letter-spacing: -0.025em; }
 
 @media (min-width: 56rem) {
   .site-header-nav .site-header-more-menu {
-    width: min(54rem, calc(100vw - 2rem));
+    width: min(54rem, 100%);
   }
 
   .secondary-navigation-groups {
@@ -7924,7 +7924,7 @@ body:has(.lunidex-home) .site-footer {
 
 @media (min-width: 56rem) {
   .site-header-nav .site-header-more-menu {
-    width: min(54rem, calc(100vw - 2rem));
+    width: min(54rem, 100%);
   }
 }
 
