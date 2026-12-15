@@ -470,9 +470,7 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
             ) : (
               <p className="mt-1 text-sm font-bold text-foreground/55">{t('tcg.custom_collections.value_none_owned')}</p>
             )}
-            <p className="mt-3 text-[10px] leading-5 text-foreground/45">{t('tcg.custom_collections.value_market_only')}</p>
-            <p className="mt-1 text-[10px] leading-5 text-foreground/45">{t('tcg.custom_collections.value_no_trend')}</p>
-            <p className="mt-1 text-[10px] leading-5 text-foreground/45">{t('tcg.custom_collections.value_method')}</p>
+            {totalValueGroups.length > 0 && <p className="mt-3 text-xs text-muted-foreground">{t('tcg.market_price_indicative')}</p>}
           </div>
         </section>
       </section>

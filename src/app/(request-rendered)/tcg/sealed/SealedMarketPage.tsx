@@ -149,7 +149,6 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
               <option value="release-newest">{copy('sort_release_newest')}</option>
               <option value="release-oldest">{copy('sort_release_oldest')}</option>
             </select>
-            <span className="block text-[0.68rem] font-normal leading-4 text-foreground/50">{copy('release_sort_hint')}</span>
           </label>
           <details open={hasActiveFilters} className="min-w-0 rounded-sm border border-border/50 bg-background/20 sm:mt-4">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-sm px-3 text-sm font-bold text-foreground/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
@@ -204,6 +203,7 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
 
     {data ? <>
       <div className="mt-7 flex items-end justify-between gap-3"><h2 className="text-xl font-black">{copy('products')}</h2><span className="rounded-full border border-border/60 bg-card/50 px-3 py-1.5 text-sm font-semibold tabular-nums text-foreground/70">{new Intl.NumberFormat(lang).format(data.total)} {copy('products').toLocaleLowerCase(lang)}</span></div>
+      {data.pricedCount > 0 && <p className="mt-2 text-xs text-muted-foreground">{t('tcg.market_price_indicative')}</p>}
       {data.products.length ? <div className="mt-4 grid grid-cols-2 gap-3 min-[480px]:gap-4 sm:grid-cols-3 xl:grid-cols-4">{data.products.map((product) => {
         const summary = summarizePublicPrice(pricesById.get(product.cardmarketProductId) ?? [], today);
         const releaseDate = isReleaseSort ? resolvePublicMarketReleaseDate(product.cardmarketProductId, product.expansionId) : null;

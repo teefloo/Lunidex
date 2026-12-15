@@ -141,7 +141,6 @@ export function TCGCollectionSetRow({
                   owned: valuation.ownedCount,
                 })}
               </p>
-              <p className="mt-1 text-[10px] text-muted-foreground">{t('tcg.collection_value_method')}</p>
             </>
           )}
         </div>

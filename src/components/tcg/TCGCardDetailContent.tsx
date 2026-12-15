@@ -52,7 +52,6 @@ import type { TCGCardLanguage } from '@/lib/tcg-language';
 import { getTCGRarityLabel } from '@/lib/tcg-labels';
 import { TCGCollectionVariantSheet } from './TCGCollectionVariantSheet';
 import { TCGCustomCollectionPicker } from './TCGCustomCollectionPicker';
-import { TCGMarketSummary } from './TCGMarketSummary';
 import { trackProductEvent } from '@/lib/product-measurement';
 import { markPwaInstallEngagement } from '@/lib/pwa-install-trigger';
 import { getFocusTrapTarget } from '@/lib/focus-management';
@@ -256,7 +255,6 @@ export function TCGCardDetailContent({
   const displayCard = hydratedCard ?? card;
   const isHydrating = isFetching && !displayCard.category;
   const titleId = `tcg-card-detail-title-${card.id}`;
-  const descriptionId = `tcg-card-detail-description-${card.id}`;
   const totalCards = displayCard.set?.cardCount?.total ?? displayCard.set?.totalCards;
   const category = displayCard.category ?? 'Pokemon';
   const categoryLabel = getCategoryLabel(category, t);
@@ -383,7 +381,6 @@ export function TCGCardDetailContent({
         role={isModal ? 'dialog' : undefined}
         aria-modal={isModal && !isCardImageViewerOpen ? true : undefined}
         aria-labelledby={titleId}
-        aria-describedby={descriptionId}
         initial={isModal ? { opacity: 0, y: 18, scale: 0.98 } : false}
         animate={isModal ? { opacity: 1, y: 0, scale: 1 } : undefined}
         transition={{ duration: 0.24, ease: 'easeOut' }}
@@ -399,22 +396,28 @@ export function TCGCardDetailContent({
           ref={closeButtonRef}
           type="button"
           onClick={onClose}
-          className="touch-target absolute right-3 max-lg:top-[calc(max(env(safe-area-inset-top,0px),3.75rem)+0.5rem)] z-20 inline-flex items-center justify-center rounded-xl border border-border/60 bg-background/70 text-foreground/70 shadow-[var(--shadow-pixel-sm)] backdrop-blur-sm transition-all hover:-translate-y-px hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:right-4 lg:top-3"
+          className="touch-target absolute right-3 top-3 z-20 inline-flex items-center justify-center rounded-xl border border-border/60 bg-background/70 text-foreground/70 shadow-[var(--shadow-pixel-sm)] backdrop-blur-sm transition-all hover:-translate-y-px hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:right-4"
           aria-label={t('common.close')}
           title={t('common.close')}
         >
           <X aria-hidden="true" className="h-5 w-5" />
         </button>}
 
-        <div className="relative flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.05fr)]">
+        <div className={cn(
+          'relative flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.05fr)]',
+          isModal && 'overflow-y-auto overscroll-contain lg:overflow-hidden',
+        )}>
           <aside className={cn(
             'relative flex min-h-[17rem] shrink-0 items-center justify-center overflow-hidden border-b border-border/60 bg-gradient-to-b from-primary/10 via-card/70 to-background/30 p-5 sm:min-h-[20rem] sm:p-8 lg:min-h-0 lg:border-b-0 lg:border-r lg:p-10',
-            !isModal && 'lg:items-start',
+            isModal ? 'min-h-0 p-4 sm:min-h-0 sm:p-5 lg:p-8' : 'min-h-0 p-4 sm:min-h-[20rem] sm:p-8 lg:min-h-0 lg:items-start',
           )}>
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_18%,color-mix(in_oklab,var(--primary)_18%,transparent),transparent_48%)]" />
             <div className="pointer-events-none absolute inset-x-10 bottom-8 h-16 rounded-full bg-primary/15 blur-3xl" />
 
-            <div className="relative w-full max-w-[205px] sm:max-w-[270px] lg:max-w-[360px]">
+            <div className={cn(
+              'relative w-full max-w-[120px] sm:max-w-[270px] lg:max-w-[360px]',
+              isModal && 'max-w-[145px] sm:max-w-[190px] lg:max-w-[360px]',
+            )}>
               <TCGHolographicCard
                 card={displayCard}
                 priority={priority}
@@ -434,14 +437,14 @@ export function TCGCardDetailContent({
             </div>
           </aside>
 
-          <div className={cn('relative w-full min-w-0 p-5 sm:p-8 lg:p-10', isModal && 'min-h-0 overflow-y-auto scrollbar-premium')}>
+          <div className={cn('relative w-full min-w-0 p-5 sm:p-8 lg:p-10', isModal && 'lg:min-h-0 lg:overflow-y-auto scrollbar-premium')}>
             {isHydrating ? (
               <DetailSkeleton />
             ) : (
-              <div className="relative w-full min-w-0 space-y-8">
+              <div className="relative w-full min-w-0 space-y-6">
 
                 {/* ── Identity ─────────────────────────────────────── */}
-                <header className="space-y-5">
+                <header className="space-y-4">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className={cn('rounded-full border px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.14em]', getCategoryTone(category).badge)}>
                       {categoryLabel}
@@ -480,11 +483,7 @@ export function TCGCardDetailContent({
                     )}
                   </div>
 
-                  <p id={descriptionId} className="max-w-2xl text-sm leading-6 text-muted-foreground">
-                    {effectText || t(attacks.length > 0 || abilities.length > 0 ? 'tcg.detail_description_empty' : 'tcg.detail_empty')}
-                  </p>
-
-                  <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
                     {!demoOwnership && <ActionPill
                       active={compared}
                       onClick={() => (compared ? removeTCGCompare(displayCard.id) : addTCGCompare(displayCard.id))}
@@ -551,7 +550,7 @@ export function TCGCardDetailContent({
                         }}
                         aria-haspopup="dialog"
                         aria-expanded={isPurchaseFormOpen}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/5 px-3 text-center text-[10px] font-black uppercase tracking-[0.1em] text-primary transition hover:border-primary/70 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/5 px-3 text-center text-[10px] font-black uppercase tracking-[0.1em] text-primary transition hover:border-primary/70 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 xl:col-span-2"
                       >
                         <ShoppingBag className="h-4 w-4" aria-hidden="true" />
                         {t('investments.add')}
@@ -561,7 +560,7 @@ export function TCGCardDetailContent({
                       <button
                         type="button"
                         onClick={() => setIsCustomCollectionsOpen(true)}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/5 px-3 text-center text-[10px] font-black uppercase tracking-[0.1em] text-primary transition hover:border-primary/70 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/5 px-3 text-center text-[10px] font-black uppercase tracking-[0.1em] text-primary transition hover:border-primary/70 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 xl:col-span-2"
                       >
                         <FolderPlus className="h-4 w-4" aria-hidden="true" />
                         {t('tcg.custom_collections.organize')}
@@ -605,9 +604,11 @@ export function TCGCardDetailContent({
                       </a>
                     )}
                   </div>
-                  <div className="relative px-5 pb-5 sm:px-6">
-                    <TCGMarketSummary card={displayCard} evidenceOnly />
-                  </div>
+                  {marketValue && (
+                    <p className="relative px-5 pb-4 text-xs leading-5 text-muted-foreground sm:px-6">
+                      {t('tcg.market_price_indicative')} {t('tcg.price_history_scope')}
+                    </p>
+                  )}
                 </section>
 
                 {/* Keep qualified history directly beside the estimate and its source evidence. */}
@@ -617,7 +618,6 @@ export function TCGCardDetailContent({
 
                 {/* ── Card details ─────────────────────────────────── */}
                 <section className="space-y-3">
-                  <SectionLabel>{t('tcg.expansion')}</SectionLabel>
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     <InfoItem icon={Box} label={t('tcg.expansion')} value={displayCard.set?.name || t('tcg.unknown')} />
                     <InfoItem icon={Info} label={t('tcg.collector_no')} value={`#${displayCard.localId}${totalCards ? ` / ${totalCards}` : ''}`} />

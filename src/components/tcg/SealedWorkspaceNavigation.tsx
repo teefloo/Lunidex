@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Breadcrumbs, type BreadcrumbItem } from '@/components/layout/Breadcrumbs';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
@@ -30,6 +30,24 @@ export type SealedWorkspaceView =
 interface SealedWorkspaceNavigationProps {
   view: SealedWorkspaceView;
   currentLabel?: string;
+}
+
+function positionMenuPanel(menu: HTMLDetailsElement) {
+  const panel = menu.querySelector<HTMLElement>('.sealed-subnav-menu-panel');
+  const navigation = menu.closest<HTMLElement>('.sealed-subnav');
+  if (!menu.open || !panel || !navigation) return;
+
+  const trigger = menu.getBoundingClientRect();
+  const navigationBounds = navigation.getBoundingClientRect();
+  const viewportPadding = 8;
+  const availableBelow = window.innerHeight - navigationBounds.bottom - viewportPadding;
+  const availableAbove = navigationBounds.top - viewportPadding;
+  const openAbove = availableBelow < panel.scrollHeight && availableAbove > availableBelow;
+  const availableHeight = openAbove ? availableAbove : availableBelow;
+
+  panel.dataset.side = openAbove ? 'top' : 'bottom';
+  panel.style.setProperty('--sealed-menu-left', `${trigger.left - navigationBounds.left}px`);
+  panel.style.maxHeight = `${Math.max(0, availableHeight - 4)}px`;
 }
 
 export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspaceNavigationProps) {
@@ -64,6 +82,11 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
   const marketLabel = t('tcg.sealed.public_market.title', { defaultValue: 'Sealed market' });
 
   useEffect(() => {
+    const updatePositions = () => {
+      for (const menu of [reportMenuRef.current, toolsMenuRef.current]) {
+        if (menu) positionMenuPanel(menu);
+      }
+    };
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       for (const menu of [reportMenuRef.current, toolsMenuRef.current]) {
@@ -80,9 +103,13 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
     };
     document.addEventListener('pointerdown', closeOnOutsidePointer);
     document.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('resize', updatePositions);
+    window.addEventListener('scroll', updatePositions, true);
     return () => {
       document.removeEventListener('pointerdown', closeOnOutsidePointer);
       document.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('resize', updatePositions);
+      window.removeEventListener('scroll', updatePositions, true);
     };
   }, []);
 
@@ -94,6 +121,22 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
   const closeMenus = () => {
     if (reportMenuRef.current) reportMenuRef.current.open = false;
     if (toolsMenuRef.current) toolsMenuRef.current.open = false;
+  };
+
+  const handleMenuToggle = (menu: HTMLDetailsElement) => {
+    if (!menu.open) return;
+    for (const other of [reportMenuRef.current, toolsMenuRef.current]) {
+      if (other && other !== menu) other.open = false;
+    }
+    positionMenuPanel(menu);
+  };
+
+  const handleSummaryClick = (event: MouseEvent<HTMLElement>) => {
+    const menu = event.currentTarget.parentElement;
+    if (!(menu instanceof HTMLDetailsElement)) return;
+    event.preventDefault();
+    menu.open = !menu.open;
+    handleMenuToggle(menu);
   };
 
   const renderLinks = (items: ReadonlyArray<{ key: string; path: string; label: string }>) => items.map((item) => (
@@ -139,8 +182,8 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
             {activeReportItem.label}
           </Link>
         ) : null}
-        <details ref={reportMenuRef} className="sealed-subnav-menu">
-          <summary className={activeReportItem ? 'sealed-subnav-menu-trigger is-active' : 'sealed-subnav-menu-trigger'}>
+        <details ref={reportMenuRef} className="sealed-subnav-menu" onToggle={(event) => handleMenuToggle(event.currentTarget)}>
+          <summary onClick={handleSummaryClick} className={activeReportItem ? 'sealed-subnav-menu-trigger is-active' : 'sealed-subnav-menu-trigger'}>
             {t('tcg.sealed.reports', { defaultValue: 'Reports' })}<ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
           </summary>
           <div className="sealed-subnav-menu-panel">{renderLinks(reportViews.filter((item) => item.key !== activeReportItem?.key))}</div>
@@ -156,8 +199,8 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
             {activeToolItem.label}
           </Link>
         ) : null}
-        <details ref={toolsMenuRef} className="sealed-subnav-menu">
-          <summary className={activeToolItem ? 'sealed-subnav-menu-trigger is-active' : 'sealed-subnav-menu-trigger'}>
+        <details ref={toolsMenuRef} className="sealed-subnav-menu" onToggle={(event) => handleMenuToggle(event.currentTarget)}>
+          <summary onClick={handleSummaryClick} className={activeToolItem ? 'sealed-subnav-menu-trigger is-active' : 'sealed-subnav-menu-trigger'}>
             {t('nav.tools', { defaultValue: 'Tools' })}<ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
           </summary>
           <div className="sealed-subnav-menu-panel">{renderLinks(toolViews.filter((item) => item.key !== activeToolItem?.key))}</div>

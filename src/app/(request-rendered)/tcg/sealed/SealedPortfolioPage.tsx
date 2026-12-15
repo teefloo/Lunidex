@@ -834,13 +834,14 @@ function CollectionView({ data, language, t, localizedHref, onAdd }: { data: Sea
 
 function JournalView({ data, transactions, products, loading, error, language, t, onAdd, onEdit, onVoid, onRetry, voidingTransactionId, voidFailureTransactionId, voidError, onRetryVoid }: { data: SealedOverviewResponse; transactions: SealedTransaction[]; products: ReadonlyMap<number, SealedProduct>; loading: boolean; error: unknown; language: string; t: SealedTranslateFn; onAdd: () => void; onEdit: (transaction: SealedTransaction) => void; onVoid: (transaction: SealedTransaction) => void; onRetry: () => void } & VoidFeedbackProps) {
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
   const byId = useMemo(
     () => new Map(data.positions.map((position) => [position.cardmarketProductId, position.product])),
     [data.positions],
   );
   const visibleTransactions = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
-    return transactions.filter((transaction) => {
+    const filtered = transactions.filter((transaction) => {
       if (transaction.date < data.period.from || transaction.date > data.period.to) return false;
       const product = byId.get(transaction.cardmarketProductId);
       const giveDetails = transactionGiveLegs(transaction).flatMap((give) => {
@@ -850,7 +851,11 @@ function JournalView({ data, transactions, products, loading, error, language, t
       const haystack = [product?.name, product?.alias, ...giveDetails, transaction.platform, transaction.counterparty, transaction.notes, transaction.cardmarketProductId, transaction.language].join(' ').toLocaleLowerCase();
       return haystack.includes(normalizedQuery);
     });
-  }, [byId, data.period.from, data.period.to, products, query, transactions]);
+    return filtered.sort((left, right) => {
+      const dateOrder = left.date.localeCompare(right.date);
+      return (sort === 'newest' ? -dateOrder : dateOrder) || left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
+    });
+  }, [byId, data.period.from, data.period.to, products, query, sort, transactions]);
   if (loading) return <LoadingState label={t('tcg.sealed.loading')} />;
   if (error) return <ErrorPanel error={error} onRetry={onRetry} t={t} />;
   return (
@@ -862,8 +867,15 @@ function JournalView({ data, transactions, products, loading, error, language, t
         </CardTitle>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="border-b border-border/50 p-3">
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('tcg.sealed.search')} aria-label={t('tcg.sealed.search')} />
+        <div className="flex flex-col gap-3 border-b border-border/50 p-3 sm:flex-row sm:items-center">
+          <Input className="min-w-0 flex-1" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('tcg.sealed.search')} aria-label={t('tcg.sealed.search')} />
+          <label className="flex items-center gap-2 text-xs font-bold text-foreground/65">
+            {t('tcg.sealed.sort_by')}
+            <select className="glass-control h-11 min-w-0 px-3 text-sm" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
+              <option value="newest">{t('tcg.sealed.journal_sort_newest')}</option>
+              <option value="oldest">{t('tcg.sealed.journal_sort_oldest')}</option>
+            </select>
+          </label>
         </div>
         {visibleTransactions.length
           ? visibleTransactions.map((transaction) => (

@@ -337,6 +337,16 @@
 }
 
 @media (max-width: 48rem) {
+  .tcg-app .sealed-subnav {
+    flex-wrap: wrap;
+  }
+
+  .tcg-app .sealed-subnav-primary {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
   .tcg-app .tcg-local-navigation {
     align-items: stretch;
     flex-direction: column;

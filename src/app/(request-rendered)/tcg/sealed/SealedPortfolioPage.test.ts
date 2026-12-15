@@ -308,6 +308,46 @@ describe('SealedPortfolioPage states and subviews', () => {
     expect(container.textContent).toContain('tcg.sealed.retry');
   });
 
+  it('sorts the filtered journal by transaction date in both directions', async () => {
+    mocks.auth.enabled = true;
+    mocks.auth.user = { id: 'user-1' };
+    mocks.syncStatus = 'ready';
+    const transaction = (id: string, productId: number, date: string, notes: string, createdAt: string) => ({
+      id, kind: 'buy', cardmarketProductId: productId, language: 'fr', date, notes, createdAt,
+      updatedAt: createdAt, revision: 1, quantity: 1, unitPriceCents: 100, feesCents: 0,
+      shippingCents: 0, discountCents: 0, paymentFeesCents: 0, otherCostsCents: 0,
+      platform: '', counterparty: '', storage: '', allocationMethod: 'fifo', selections: [], voided: false,
+    });
+    mocks.fetchSealedTransactions.mockResolvedValue({
+      revision: 1,
+      transactions: [
+        transaction('a', 201, '2026-03-01', 'keep', '2026-06-01T00:00:00Z'),
+        transaction('b', 202, '2026-01-05', 'keep', '2026-07-01T00:00:00Z'),
+        transaction('c', 203, '2026-05-01', 'other', '2026-02-01T00:00:00Z'),
+      ],
+    });
+    await renderView('journal');
+
+    const rowIds = () => Array.from(container.querySelectorAll('p.font-bold'))
+      .map((element) => element.textContent).filter((text) => /^#20[123]$/.test(text ?? ''));
+    const sort = container.querySelector<HTMLOptionElement>('option[value="newest"]')?.parentElement as HTMLSelectElement | undefined;
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="tcg.sealed.search"]');
+    expect(sort?.value).toBe('newest');
+    expect(rowIds()).toEqual(['#203', '#201', '#202']);
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(search, 'keep');
+      search?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(rowIds()).toEqual(['#201', '#202']);
+    await act(async () => {
+      if (sort) sort.value = 'oldest';
+      sort?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(rowIds()).toEqual(['#202', '#201']);
+  });
+
   it('renders catalogue, sources, and product subviews even when overview fails, and shows explicit errors on subview failure or missing productId', async () => {
     mocks.auth.enabled = true;
     mocks.auth.user = { id: 'user-1' };
