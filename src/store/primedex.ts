@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 import { getLanguageId as getResolvedLanguageId, isSupportedLanguage } from '@/lib/languages';
+import { applyThemeToDocument, persistThemePreference } from '@/lib/theme';
 import {
   adjustTCGCollectionVariantQuantity as adjustCollectionVariantQuantity,
   assignLegacyTCGSetToCollection,
@@ -1563,7 +1564,11 @@ export const usePrimeDexStore = create<PrimeDexStore>()(
       toggleAnimatedSprites: () => set((state) => ({ animatedSprites: !state.animatedSprites })),
 
       theme: 'system',
-      setTheme: (theme) => set({ theme }),
+      setTheme: (theme) => {
+        persistThemePreference(theme);
+        applyThemeToDocument(theme);
+        set({ theme });
+      },
 
       language: 'auto',
       setLanguage: (lang) => set({ language: lang }),

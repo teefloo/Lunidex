@@ -1,8 +1,9 @@
 import type { Viewport } from 'next';
 import { connection } from 'next/server';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import '../globals.css';
 import { getServerLanguage } from '@/lib/server-i18n';
+import { isThemePreference, THEME_COOKIE_NAME } from '@/lib/theme';
 import RootLayoutDocument, { buildRootMetadata } from '../root-layout-document';
 
 export const viewport: Viewport = {
@@ -28,13 +29,20 @@ export default async function RequestRenderedRootLayout({
   modal: React.ReactNode;
 }>) {
   await connection();
-  const [requestHeaders, lang] = await Promise.all([headers(), getServerLanguage()]);
+  const [requestHeaders, lang, cookieStore] = await Promise.all([
+    headers(),
+    getServerLanguage(),
+    cookies(),
+  ]);
+  const themeCookie = cookieStore.get(THEME_COOKIE_NAME)?.value;
+  const initialTheme = isThemePreference(themeCookie) ? themeCookie : undefined;
 
   return (
     <RootLayoutDocument
       lang={lang}
       requestPathname={requestHeaders.get('x-primedex-pathname') ?? ''}
       modal={modal}
+      initialTheme={initialTheme}
     >
       {children}
     </RootLayoutDocument>
