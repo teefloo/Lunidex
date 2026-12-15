@@ -24,7 +24,8 @@ export type SealedWorkspaceView =
   | 'product'
   | 'portfolio-product'
   | 'releases'
-  | 'buy-safely';
+  | 'buy-safely'
+  | 'investments';
 
 interface SealedWorkspaceNavigationProps {
   view: SealedWorkspaceView;
@@ -40,9 +41,22 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
   const activeView = view === 'portfolio-product' ? 'collection'
     : view === 'product' || view === 'releases' || view === 'buy-safely' ? 'market'
       : view;
-  const primaryViews = SEALED_SUBVIEWS.filter((item) => item.section === 'main');
-  const reportViews = SEALED_SUBVIEWS.filter((item) => item.section === 'reports');
-  const toolViews = SEALED_SUBVIEWS.filter((item) => item.section === 'tools');
+  const primaryViews = SEALED_SUBVIEWS
+    .filter((item) => item.section === 'main')
+    .map((item) => ({ key: item.key, path: item.path, label: t(`tcg.sealed.${item.labelKey}`) }));
+  const reportViews = [
+    ...SEALED_SUBVIEWS
+      .filter((item) => item.section === 'reports')
+      .map((item) => ({ key: item.key, path: item.path, label: t(`tcg.sealed.${item.labelKey}`) })),
+    {
+      key: 'investments' as const,
+      path: '/tcg/investments',
+      label: t('investments.title', { defaultValue: 'Investments' }),
+    },
+  ];
+  const toolViews = SEALED_SUBVIEWS
+    .filter((item) => item.section === 'tools')
+    .map((item) => ({ key: item.key, path: item.path, label: t(`tcg.sealed.${item.labelKey}`) }));
   const activeReportItem = reportViews.find((item) => item.key === activeView);
   const activeToolItem = toolViews.find((item) => item.key === activeView);
   const isPublicMarketContext = view === 'market' || view === 'product' || view === 'releases' || view === 'buy-safely';
@@ -82,7 +96,7 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
     if (toolsMenuRef.current) toolsMenuRef.current.open = false;
   };
 
-  const renderLinks = (items: (typeof SEALED_SUBVIEWS)[number][]) => items.map((item) => (
+  const renderLinks = (items: ReadonlyArray<{ key: string; path: string; label: string }>) => items.map((item) => (
     <Link
       key={item.key}
       href={localizedHref(item.path)}
@@ -91,7 +105,7 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
       className="sealed-subnav-link"
       onClick={closeMenus}
     >
-      {t(`tcg.sealed.${item.labelKey}`)}
+      {item.label}
     </Link>
   ));
 
@@ -115,8 +129,14 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
       {!isPublicMarketContext ? <nav className="sealed-subnav" aria-label={sealedLabel}>
         <div className="sealed-subnav-primary">{renderLinks(primaryViews)}</div>
         {activeReportItem ? (
-          <Link href={localizedHref(activeReportItem.path)} data-active="true" className="sealed-subnav-link" onClick={closeMenus}>
-            {t(`tcg.sealed.${activeReportItem.labelKey}`)}
+          <Link
+            href={localizedHref(activeReportItem.path)}
+            data-active="true"
+            aria-current={getNavigationAriaCurrent(true, pathname, activeReportItem.path)}
+            className="sealed-subnav-link"
+            onClick={closeMenus}
+          >
+            {activeReportItem.label}
           </Link>
         ) : null}
         <details ref={reportMenuRef} className="sealed-subnav-menu">
@@ -126,8 +146,14 @@ export function SealedWorkspaceNavigation({ view, currentLabel }: SealedWorkspac
           <div className="sealed-subnav-menu-panel">{renderLinks(reportViews.filter((item) => item.key !== activeReportItem?.key))}</div>
         </details>
         {activeToolItem ? (
-          <Link href={localizedHref(activeToolItem.path)} data-active="true" className="sealed-subnav-link" onClick={closeMenus}>
-            {t(`tcg.sealed.${activeToolItem.labelKey}`)}
+          <Link
+            href={localizedHref(activeToolItem.path)}
+            data-active="true"
+            aria-current={getNavigationAriaCurrent(true, pathname, activeToolItem.path)}
+            className="sealed-subnav-link"
+            onClick={closeMenus}
+          >
+            {activeToolItem.label}
           </Link>
         ) : null}
         <details ref={toolsMenuRef} className="sealed-subnav-menu">

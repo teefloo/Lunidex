@@ -60,6 +60,22 @@ export async function BoosterExplainer({ kind }: { kind: GuideKind }) {
           homeLabel={t('common.home')}
           className="!px-0 !pt-0 mb-8"
         />
+        <div className="inline-flex rounded-lg border border-border bg-secondary/40 p-1 mb-6" role="navigation" aria-label={t('booster_guides.status')}>
+          <Link
+            href={localeHref('/tcg/pull-rates', language)}
+            aria-current={kind === 'pull' ? 'page' : undefined}
+            className={`inline-flex items-center rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${kind === 'pull' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            {t('booster_guides.links.pull')}
+          </Link>
+          <Link
+            href={localeHref('/tcg/booster-value', language)}
+            aria-current={kind === 'value' ? 'page' : undefined}
+            className={`inline-flex items-center rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${kind === 'value' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            {t('booster_guides.links.value')}
+          </Link>
+        </div>
         <article className="space-y-10">
           <header className="max-w-3xl">
             <h1 className="text-4xl font-black tracking-tight text-foreground sm:text-5xl">{t(`${prefix}.title`)}</h1>
