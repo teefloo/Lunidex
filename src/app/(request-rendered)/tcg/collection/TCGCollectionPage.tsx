@@ -94,12 +94,12 @@ export function TCGCollectionPage({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
   const viewTabs = (
-    <div className="mb-6 inline-flex rounded-sm border border-border/60 bg-card/50 p-1" role="group" aria-label={t('tcg.custom_collections.title')}>
+    <div className="mb-6 inline-flex rounded-lg border border-border bg-secondary/40 p-1" role="group" aria-label={t('tcg.custom_collections.title')}>
       <button
         type="button"
         onClick={() => changeView('series')}
         aria-pressed={activeView === 'series'}
-        className={`min-h-11 rounded-sm px-4 text-sm font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'series' ? 'bg-primary text-primary-foreground shadow-[var(--shadow-pixel-sm)]' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
+        className={`min-h-9 rounded-md px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'series' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
       >
         {t('tcg.custom_collections.tab_series')}
       </button>
@@ -107,7 +107,7 @@ export function TCGCollectionPage({
         type="button"
         onClick={() => changeView('custom')}
         aria-pressed={activeView === 'custom'}
-        className={`min-h-11 rounded-sm px-4 text-sm font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'custom' ? 'bg-primary text-primary-foreground shadow-[var(--shadow-pixel-sm)]' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
+        className={`min-h-9 rounded-md px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'custom' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
       >
         {t('tcg.custom_collections.tab_custom')}
       </button>
@@ -123,10 +123,10 @@ export function TCGCollectionPage({
       >
         <TCGPageTabs context="collection" />
         <div className="tcg-page-intro mb-6">
-          <h1 id="tcg-collection-title" className="text-2xl font-black tracking-tight sm:text-3xl">
+          <h1 id="tcg-collection-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">
             {t('tcg.collection_title')}
           </h1>
-          <p className="mt-1 max-w-2xl text-sm font-bold uppercase leading-relaxed tracking-[0.08em] text-foreground/60">
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">
             {t('tcg.collection_subtitle')}
           </p>
         </div>
@@ -140,7 +140,7 @@ export function TCGCollectionPage({
             className="mx-auto max-w-2xl page-surface px-5 py-8 text-center sm:px-8"
             aria-labelledby="tcg-collection-local-mode-title"
           >
-            <h2 id="tcg-collection-local-mode-title" className="text-2xl font-black tracking-tight">
+            <h2 id="tcg-collection-local-mode-title" className="text-2xl font-semibold tracking-tight">
               {t('tcg.collection_guest_title')}
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-base leading-7 text-foreground/65">
@@ -162,7 +162,7 @@ export function TCGCollectionPage({
                 className="mx-auto max-w-2xl page-surface px-5 py-8 text-center sm:px-8"
                 aria-labelledby="tcg-custom-collection-guest-title"
               >
-                <h2 id="tcg-custom-collection-guest-title" className="text-xl font-black uppercase tracking-tight sm:text-2xl">
+                <h2 id="tcg-custom-collection-guest-title" className="text-xl font-semibold tracking-tight sm:text-2xl">
                   {t('tcg.custom_collections.title')}
                 </h2>
                 <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-foreground/65">

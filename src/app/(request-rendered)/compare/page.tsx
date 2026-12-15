@@ -3,6 +3,7 @@
 import { hasInvalidSharedPokemonIds, parseSharedPokemonIds, shouldUseSharedPokemonCompare } from '@/lib/shared-pokemon-ids';
 import Header from '@/components/layout/Header';
 import PageHeader from '@/components/layout/PageHeader';
+import { TeamWorkspaceTabs } from '@/components/team/TeamWorkspaceTabs';
 import { usePrimeDexStore } from '@/store/primedex';
 import { useShallow } from 'zustand/react/shallow';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -257,13 +258,13 @@ export default function ComparePage() {
     <div className="app-page text-foreground pb-20 overflow-x-hidden">
       <Header />
       
-      <main className="page-shell py-8 relative z-10">
+      <main className="page-shell page-shell--header-offset pb-8 relative z-10">
+        <TeamWorkspaceTabs />
         <PageHeader
           icon={Scale}
           title={t('compare.title')}
           subtitle={activeCompareIds.length > 0 ? t('compare.comparing', { count: activeCompareIds.length }) : undefined}
           eyebrow={t('compare.eyebrow', { defaultValue: 'Lunidex' })}
-          className="mt-16 md:mt-20"
           badge={(
             <div className="flex items-center gap-3">
               <Button

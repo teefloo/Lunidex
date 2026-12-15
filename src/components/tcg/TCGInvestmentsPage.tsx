@@ -22,7 +22,7 @@ import { getTCGCard } from '@/lib/api/tcg';
 import { getInvestmentMarketReference } from '@/lib/tcg-investments';
 import type { SyncAccessStatus } from '@/store/sync-access';
 import { cn } from '@/lib/utils';
-import { TCGPageTabs } from './TCGPageTabs';
+import { SealedWorkspaceNavigation } from './SealedWorkspaceNavigation';
 import { investmentSelectClass, TCGInvestmentForm } from './TCGInvestmentForm';
 
 const PAGE_SIZE = 20;
@@ -160,7 +160,7 @@ function TCGInvestmentsPageContent() {
   const status = useSyncAccessStatus();
   const hydrated = usePrimeDexStore((state) => state._hasHydrated);
   return <div className="app-page"><Header /><main className="page-shell page-shell--header-offset pb-40" aria-labelledby="investments-title">
-    <TCGPageTabs context="collection" />
+    <SealedWorkspaceNavigation view="investments" />
     <div className="mb-6"><h1 id="investments-title" className="text-2xl font-black tracking-tight sm:text-3xl">{t('investments.title')}</h1><p className="mt-2 text-sm text-muted-foreground">{t('investments.subtitle')}</p></div>
     {loading || !hydrated ? <p role="status">{t('tcg.custom_collections.loading')}</p> : !user ? <SyncRequiredPanel headingLevel={2} /> : <InvestmentWorkspace key={user.id} status={status} />}
   </main></div>;

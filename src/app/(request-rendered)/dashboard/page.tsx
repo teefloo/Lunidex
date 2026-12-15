@@ -77,17 +77,17 @@ export default function DashboardPage() {
           </div>
         ) : (
           <>
-            <section className="dashboard-overview-card mb-6" aria-labelledby="dashboard-overview-title">
+            <section className="dashboard-overview-card mb-6 border-border/70 shadow-none" aria-labelledby="dashboard-overview-title">
               <div className="dashboard-overview-heading">
                 <h2 id="dashboard-overview-title" className="text-sm font-bold text-foreground">
                   {t('dashboard.overview_heading')}
                 </h2>
               </div>
               <div className="dashboard-overview-grid">
-                <Link href={localeHref('/pokedex')} className="dashboard-metric-card">
+                <Link href={localeHref('/pokedex')} className="dashboard-metric-card border-border/70 shadow-none">
                   <span>{t('dashboard.pokedex.title')}</span>
-                  <strong>{data.pokedex.caughtPercent}%</strong>
-                  <small>
+                  <strong className="tabular-nums">{data.pokedex.caughtPercent}%</strong>
+                  <small className="tabular-nums">
                     {t('dashboard.pokedex.progress', {
                       count: data.pokedex.caughtCount,
                       total: data.pokedex.totalPokemon,
@@ -97,20 +97,20 @@ export default function DashboardPage() {
                     <span style={{ width: `${data.pokedex.caughtPercent}%` }} />
                   </span>
                 </Link>
-                <Link href={localeHref('/tcg/collection')} className="dashboard-metric-card">
+                <Link href={localeHref('/tcg/collection')} className="dashboard-metric-card border-border/70 shadow-none">
                   <span>{t('dashboard.extensible.tcg_owned')}</span>
-                  <strong>{data.extensible.find((metric) => metric.id === 'tcg-owned')?.value ?? 0}</strong>
+                  <strong className="tabular-nums">{data.extensible.find((metric) => metric.id === 'tcg-owned')?.value ?? 0}</strong>
                   <small>{t('tcg.collection_title')}</small>
                 </Link>
                 <a
                   href="#dashboard-badges-title"
-                  className="dashboard-metric-card"
+                  className="dashboard-metric-card border-border/70 shadow-none"
                   onClick={() => {
                     if (progressionRef.current) progressionRef.current.open = true;
                   }}
                 >
                   <span>{t('dashboard.badges.title')}</span>
-                  <strong>{data.badges.unlocked.length}<span> / {data.badges.all.length}</span></strong>
+                  <strong className="tabular-nums">{data.badges.unlocked.length}<span> / {data.badges.all.length}</span></strong>
                 </a>
               </div>
             </section>

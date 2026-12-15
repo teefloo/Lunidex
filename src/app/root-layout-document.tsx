@@ -15,6 +15,7 @@ import SiteFooter from '@/components/layout/SiteFooter';
 import ClientCookieBanner from '@/components/layout/ClientCookieBanner';
 import { SkipLink } from '@/components/layout/SkipLink';
 import { serializeJsonLd } from '@/lib/json-ld';
+import { THEME_INIT_SCRIPT, type ThemePreference } from '@/lib/theme';
 import { languageToOpenGraphLocale, supportedLanguages } from '@/lib/languages';
 import { buildCreatorJsonLd, buildOrganizationJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
 import {
@@ -48,6 +49,7 @@ export interface RootLayoutDocumentProps {
   lang: SupportedLanguage;
   requestPathname?: string;
   modal?: ReactNode;
+  initialTheme?: ThemePreference;
 }
 
 export function buildRootMetadata(lang: SupportedLanguage): Metadata {
@@ -152,6 +154,7 @@ export default function RootLayoutDocument({
   lang,
   requestPathname = '',
   modal = null,
+  initialTheme,
 }: RootLayoutDocumentProps) {
   const t = getServerTForLanguage(lang);
   const isHomeRoute = /^\/(?:en|fr|es|de|it|ja|ko|zh)\/?$/.test(requestPathname);
@@ -206,9 +209,30 @@ export default function RootLayoutDocument({
     },
   ];
 
+  const initialHtmlStyle =
+    initialTheme === 'dark'
+      ? { colorScheme: 'dark' as const }
+      : initialTheme === 'light'
+        ? { colorScheme: 'light' as const }
+        : undefined;
+
   return (
-    <html lang={lang} suppressHydrationWarning className={cn('font-body', displayFont.variable, brandPixelFont.variable)}>
+    <html
+      lang={lang}
+      suppressHydrationWarning
+      className={cn(
+        'font-body',
+        displayFont.variable,
+        brandPixelFont.variable,
+        initialTheme === 'dark' && 'dark',
+      )}
+      style={initialHtmlStyle}
+    >
       <head>
+        <script
+          id="primedex-theme-init"
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
         <link
           rel="search"
           type="application/opensearchdescription+xml"

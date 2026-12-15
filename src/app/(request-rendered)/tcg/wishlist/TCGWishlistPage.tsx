@@ -113,11 +113,11 @@ export function TCGWishlistPage() {
       <main className="tcg-wishlist-page page-shell page-shell--header-offset relative pb-24">
         <TCGPageTabs context="collection" />
         <TCGDataLangBanner resolvedLang={resolvedLang} onTryEnglish={tryEnglish} />
-        <div className="tcg-page-intro mb-6">
-          <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
+        <div className="tcg-page-intro mb-5">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             {t('tcg.wishlist_title')}
           </h1>
-          <p className="mt-1 text-sm font-bold uppercase tracking-[0.08em] text-foreground/40">
+          <p className="mt-1 text-sm font-medium tabular-nums text-muted-foreground">
             {tcgWishlistCards.length} {t('tcg.cards')}
           </p>
         </div>

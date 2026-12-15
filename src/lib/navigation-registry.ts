@@ -64,7 +64,7 @@ export const NAVIGATION_DESTINATIONS: readonly NavigationDestination[] = [
   { id: 'collection-start', path: '/tcg/start', labelKey: 'tcg.demo.start_title', fallback: 'Try a set checklist', icon: Package, group: 'collection' },
 
   { id: 'sealed-market', path: '/tcg/sealed/market', labelKey: 'tcg.nav_sealed_market', fallback: 'Sealed market', icon: Package, group: 'catalog', routeMatches: ['/tcg/sealed/buy-safely', '/tcg/sealed/releases'], aliases: { fr: ['marché des produits scellés', 'produits scellés'], en: ['sealed products', 'sealed prices'] } },
-  { id: 'deck-builder', path: '/tcg/deck-builder', labelKey: 'tcg.nav_deck_builder', fallback: 'Deck builder', icon: LayoutGrid, group: 'catalog', aliases: { fr: ['deck', 'construction de deck'], en: ['deck'] } },
+  { id: 'deck-builder', path: '/tcg/deck-builder', labelKey: 'tcg.nav_deck_builder', fallback: 'Deck builder', icon: LayoutGrid, group: 'catalog', paletteOnly: true, aliases: { fr: ['deck', 'construction de deck'], en: ['deck'] } },
   { id: 'pull-rates', path: '/tcg/pull-rates', labelKey: 'booster_guides.links.pull', fallback: 'Pull rates', icon: Sparkles, group: 'catalog', aliases: { fr: ['fréquences de tirage', 'taux de tirage'], en: ['card odds', 'pack odds'] } },
   { id: 'booster-value', path: '/tcg/booster-value', labelKey: 'booster_guides.links.value', fallback: 'Booster value', icon: Calculator, group: 'catalog', aliases: { fr: ['valeur des boosters'], en: ['booster calculator'] } },
 
@@ -75,7 +75,7 @@ export const NAVIGATION_DESTINATIONS: readonly NavigationDestination[] = [
   { id: 'favorites', path: '/favorites', labelKey: 'nav.favorites', fallback: 'Favorites', icon: Heart, group: 'space', aliases: { fr: ['favoris'] } },
 
   { id: 'quiz', path: '/quiz', labelKey: 'nav.quiz', fallback: 'Quiz', icon: BrainCircuit, group: 'play', aliases: { fr: ['quiz pokemon', 'quiz pokémon'] } },
-  { id: 'nuzlocke', path: '/nuzlocke', labelKey: 'nuzlocke.title', fallback: 'Nuzlocke tracker', icon: Trophy, group: 'play', aliases: { fr: ['suivi nuzlocke'] } },
+  { id: 'nuzlocke', path: '/nuzlocke', labelKey: 'nuzlocke.title', fallback: 'Nuzlocke tracker', icon: Trophy, group: 'play', paletteOnly: true, aliases: { fr: ['suivi nuzlocke'] } },
   { id: 'compare', path: '/compare', labelKey: 'nav.compare', fallback: 'Compare Pokémon', icon: ArrowLeftRight, group: 'play' },
   { id: 'battle', path: '/battle', labelKey: 'nav.battle', fallback: 'Battle tools', icon: Shield, group: 'play' },
   { id: 'breeding', path: '/breeding', labelKey: 'nav.breeding', fallback: 'Breeding', icon: Egg, group: 'play', aliases: { fr: ['reproduction', 'élevage'] } },

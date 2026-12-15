@@ -25,13 +25,13 @@ export default function PageHeader({
   description,
   badge,
   className,
-  iconBgColor = 'bg-primary/10',
-  iconBorderColor = 'border-primary/20',
+  iconBgColor = 'bg-secondary/50',
+  iconBorderColor = 'border-border',
   iconColor = 'text-foreground',
   centered = false,
   variant = 'standard',
 }: PageHeaderProps) {
-  const resolvedEyebrow = eyebrow === undefined ? 'Lunidex' : eyebrow;
+  const resolvedEyebrow = eyebrow && eyebrow.trim().length > 0 ? eyebrow : null;
   const resolvedDescription = description ?? subtitle;
 
   return (
@@ -39,13 +39,13 @@ export default function PageHeader({
       <div className="page-header-surface relative overflow-hidden">
         <div className={cn('flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start md:items-center', centered && 'sm:justify-center')}>
           <div className={cn('flex min-w-0 items-center gap-4', centered && 'justify-center')}>
-            <div className={cn('page-header-icon flex h-11 w-11 flex-none items-center justify-center rounded-md border', iconBgColor, iconBorderColor)}>
+            <div className={cn('page-header-icon flex h-10 w-10 flex-none items-center justify-center rounded-lg border', iconBgColor, iconBorderColor)}>
               <Icon aria-hidden="true" className={cn('h-5 w-5', iconColor)} />
             </div>
             <div className={cn('min-w-0 flex-1 space-y-2', centered && 'max-w-3xl')}>
               <div className="space-y-1">
                 {resolvedEyebrow && <p className="page-eyebrow">{resolvedEyebrow}</p>}
-                <h1 className="page-title break-words text-3xl sm:text-4xl md:text-5xl lg:text-6xl">{title}</h1>
+                <h1 className="page-title break-words text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight">{title}</h1>
               </div>
               {resolvedDescription && (
                 <p className="page-subtitle max-w-2xl">{resolvedDescription}</p>

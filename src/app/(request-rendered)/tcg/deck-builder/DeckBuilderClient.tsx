@@ -142,15 +142,16 @@ export default function DeckBuilderClient() {
           className="!px-0 !pt-0 mb-6"
         />
         <PageHeader
+          variant="compact"
+          eyebrow={null}
           title={t('tcg.deck_builder.title', { defaultValue: 'Deck Builder' })}
           subtitle={t('tcg.deck_builder.subtitle', { defaultValue: 'Build a 60-card Pokémon TCG deck (max 4 copies per card, except basic Energy)' })}
-          eyebrow={t('tcg.nav_catalog', { defaultValue: 'TCG' })}
           icon={LayoutGrid}
         />
 
         <div className="grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
-          <aside className="page-surface p-4 space-y-4 xl:sticky xl:top-24 xl:h-fit">
-            <h3 className="text-[11px] font-black uppercase tracking-[0.18em] text-foreground/35">
+          <aside className="page-surface rounded-xl border border-border p-4 space-y-4 xl:sticky xl:top-24 xl:h-fit">
+            <h3 className="text-xs font-semibold text-muted-foreground">
               {t('tcg.deck_builder.my_decks', { defaultValue: 'My Decks' })}
             </h3>
             <div className="flex gap-2">
@@ -159,7 +160,7 @@ export default function DeckBuilderClient() {
                 value={newDeckName}
                 onChange={(e) => setNewDeckName(e.target.value)}
                 placeholder={t('tcg.deck_builder.new_deck_placeholder', { defaultValue: 'Deck name...' })}
-                className="h-9 flex-1 min-w-0 rounded-sm border border-border/70 bg-muted/40 px-3 text-xs text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
+                className="h-9 flex-1 min-w-0 rounded-md border border-border bg-muted/40 px-3 text-xs text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
               />
               <Button
                 size="sm"
@@ -178,16 +179,16 @@ export default function DeckBuilderClient() {
                   <div
                     key={deck.id}
                     className={cn(
-                      'tcg-deck-entry flex items-center justify-between gap-2 rounded-sm border px-3 py-2 cursor-pointer transition-colors',
+                      'tcg-deck-entry flex items-center justify-between gap-2 rounded-lg border px-3 py-2 cursor-pointer transition-colors',
                       selectedDeckId === deck.id
                         ? 'border-primary/40 bg-primary/10'
-                        : 'border-border/60 bg-card/40 hover:border-border/90',
+                        : 'border-border bg-card/40 hover:border-foreground/25',
                     )}
                     onClick={() => setSelectedDeckId(deck.id)}
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-foreground/85">{deck.name}</p>
-                      <p className="text-[11px] text-foreground/40">
+                      <p className="truncate text-xs font-semibold text-foreground/85">{deck.name}</p>
+                      <p className="text-[11px] tabular-nums text-foreground/40">
                         {deck.cards.reduce((sum, c) => sum + c.quantity, 0)}/{MAX_DECK_SIZE}
                       </p>
                     </div>
@@ -212,7 +213,7 @@ export default function DeckBuilderClient() {
 
           <section className="space-y-6">
             {!selectedDeck ? (
-              <div className="page-surface flex flex-col items-center justify-center gap-3 p-12 text-center">
+              <div className="page-surface flex flex-col items-center justify-center gap-3 rounded-xl border border-border p-12 text-center">
                 <LayoutGrid className="h-8 w-8 text-foreground/20" />
                 <p className="text-sm text-foreground/50">
                   {t('tcg.deck_builder.select_deck_hint', { defaultValue: 'Create or select a deck to start building.' })}
@@ -220,13 +221,13 @@ export default function DeckBuilderClient() {
               </div>
             ) : (
               <>
-                <div className="page-surface p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="page-surface flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
                   <input
                     value={selectedDeck.name}
                     onChange={(e) => renameDeck(selectedDeck.id, e.target.value)}
-                    className="bg-transparent text-lg font-black text-foreground/90 focus:outline-none border-b border-transparent focus:border-primary/40"
+                    className="bg-transparent text-lg font-semibold text-foreground/90 focus:outline-none border-b border-transparent focus:border-primary/40"
                   />
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 tabular-nums">
                     <Badge variant={totalCount === MAX_DECK_SIZE ? 'default' : 'outline'}>
                       {totalCount}/{MAX_DECK_SIZE}
                     </Badge>
@@ -238,7 +239,7 @@ export default function DeckBuilderClient() {
                   </div>
                 </div>
 
-                <div className="page-surface p-4">
+                <div className="page-surface rounded-xl border border-border p-4">
                   <div className="relative mb-4">
                     <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3">
                       <Search className="h-4 w-4 text-foreground/30" />
@@ -321,8 +322,8 @@ export default function DeckBuilderClient() {
                   ) : null}
                 </div>
 
-                <div className="page-surface p-4">
-                  <h3 className="mb-3 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/35">
+                <div className="page-surface rounded-xl border border-border p-4">
+                  <h3 className="mb-3 text-xs font-semibold text-muted-foreground">
                     {t('tcg.deck_builder.deck_list', { defaultValue: 'Deck List' })}
                   </h3>
                   {deckCardsWithData.length === 0 ? (
@@ -353,7 +354,7 @@ export default function DeckBuilderClient() {
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
-                            <span className="w-6 text-center text-xs font-black">{entry.quantity}</span>
+                            <span className="w-6 text-center text-xs font-semibold tabular-nums">{entry.quantity}</span>
                             <button
                               type="button"
                               onClick={() => {

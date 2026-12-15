@@ -53,7 +53,7 @@ export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector 
     return scheduleIdleTask(prefetchCollection);
   }, [destination?.id, isPersonalCollection, prefetchCollection]);
   const visibleTabs = isPersonalCollection
-    ? NAVIGATION_DESTINATIONS.filter((item) => ['collection', 'wishlist', 'investments', 'sealed-portfolio'].includes(item.id) && item.path !== null)
+    ? NAVIGATION_DESTINATIONS.filter((item) => ['collection', 'wishlist', 'sealed-portfolio'].includes(item.id) && item.path !== null)
     : NAVIGATION_DESTINATIONS.filter((item) => (item.id === 'catalog' || item.id === 'sealed-market') && item.path !== null);
   const toolItems = NAVIGATION_DESTINATIONS.filter((item) => item.group === 'catalog' && !['catalog', 'sealed-market'].includes(item.id) && item.path !== null);
   const selectedTool = toolItems.find((item) => item.id === destination?.id);
@@ -99,7 +99,9 @@ export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector 
           {visibleTabs.map((item) => {
             if (!item.path) return null;
             const Icon = item.icon;
-            const isActive = destination?.id === item.id || (destination?.id === 'collection-start' && item.id === 'collection');
+            const isActive = destination?.id === item.id
+              || (destination?.id === 'collection-start' && item.id === 'collection')
+              || (destination?.id === 'investments' && item.id === 'sealed-portfolio');
             const isExactPage = normalizedPathname === normalizeNavigationPath(item.path);
             const itemLabel = item.id === 'collection'
               ? label('tcg.collection_cards_nav', 'Cards')

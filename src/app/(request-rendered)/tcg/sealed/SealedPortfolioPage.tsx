@@ -416,12 +416,11 @@ export function SealedPortfolioPage({ view: rawView, productId }: { view: string
   const privatePageContext = (
     <>
       <SealedWorkspaceNavigation view={navigationView} currentLabel={view === 'product' ? t('tcg.sealed.product') : undefined} />
-      <section className="mb-6 max-w-3xl" aria-labelledby="sealed-page-title">
-        <p className="page-eyebrow">{t('tcg.sealed.eyebrow')}</p>
-        <h1 id="sealed-page-title" className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
+      <section className="mb-5 max-w-3xl" aria-labelledby="sealed-page-title">
+        <h1 id="sealed-page-title" className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {t(privateTitleKey)}
         </h1>
-        <p className="mt-2 text-sm leading-6 text-foreground/60">{t('tcg.sealed.subtitle')}</p>
+        <p className="mt-1.5 text-sm leading-6 text-foreground/60">{t('tcg.sealed.subtitle')}</p>
       </section>
     </>
   );
@@ -448,19 +447,18 @@ export function SealedPortfolioPage({ view: rawView, productId }: { view: string
   return (
     <PageFrame>
       <SealedWorkspaceNavigation view={navigationView} currentLabel={view === 'product' ? t('tcg.sealed.product') : undefined} />
-      <section className="page-header-surface relative mb-6 overflow-hidden p-5 sm:p-7">
+      <section className="page-header-surface relative mb-5 overflow-hidden p-4 sm:p-5">
         <div className="pointer-events-none absolute -right-24 -top-24 h-56 w-56 rounded-full bg-primary/10 blur-3xl" aria-hidden="true" />
-        <div className="relative flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
+        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="page-eyebrow">{t('tcg.sealed.eyebrow')}</p>
-              <span aria-hidden="true" className="inline-flex min-h-8 items-center gap-1.5 rounded-sm border border-border/60 bg-background/25 px-2.5 text-[10px] font-black uppercase tracking-[0.12em] text-foreground/55">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{t(privateTitleKey)}</h1>
+              <span aria-hidden="true" className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/40 px-2.5 py-1 text-xs font-medium text-muted-foreground">
                 <LockKeyhole className="h-3.5 w-3.5 text-primary" />
                 {t('tcg.sealed.private_badge')}
               </span>
             </div>
-            <h1 className="mt-4 text-3xl font-black tracking-tight sm:text-4xl">{t(privateTitleKey)}</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-foreground/60">{t('tcg.sealed.subtitle')}</p>
+            <p className="mt-1.5 max-w-2xl text-sm leading-6 text-foreground/60">{t('tcg.sealed.subtitle')}</p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap xl:w-auto xl:justify-end">
             <Button className="w-full sm:w-auto" type="button" onClick={() => openForm()} disabled={Boolean(overviewError && !currentOverview)}>
@@ -685,7 +683,7 @@ function DashboardView({ data, language, t, localizedHref, onAdd }: { data: Seal
               return (
                 <div key={item.days} className="sealed-dashboard-change flex items-center justify-between gap-3 rounded-sm border border-border/50 bg-background/20 px-3 py-2.5">
                   <span className="text-sm font-bold">{item.days}d</span>
-                  <span className={`flex items-center gap-1 text-sm font-black ${isPositive ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+                  <span className={`flex items-center gap-1 text-sm font-semibold tabular-nums ${isPositive ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
                     <ChangeIcon className="h-4 w-4" aria-hidden="true" />
                     {money(item.deltaCents, language)}
                   </span>
@@ -739,13 +737,13 @@ function PositionTable({ data, language, t }: { data: SealedOverviewResponse; la
                       <span className="max-w-[260px] truncate font-bold">{position.product.alias ?? position.product.name}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-bold">{position.quantity}</td>
-                  <td className="px-4 py-3">{money(position.costCents, language)}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 font-semibold tabular-nums">{position.quantity}</td>
+                  <td className="px-4 py-3 tabular-nums">{money(position.costCents, language)}</td>
+                  <td className="px-4 py-3 tabular-nums">
                     {money(position.valueCents, language)}
                     <PriceStatus valuation={position.valuation} t={t} />
                   </td>
-                  <td className={`px-4 py-3 font-bold ${position.latentCents !== null && position.latentCents >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+                  <td className={`px-4 py-3 font-semibold tabular-nums ${position.latentCents !== null && position.latentCents >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
                     {money(position.latentCents, language)}
                   </td>
                 </tr>
@@ -798,20 +796,20 @@ function CollectionView({ data, language, t, localizedHref, onAdd }: { data: Sea
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <p className="text-[10px] font-black uppercase text-foreground/40">{t('tcg.sealed.stock')}</p>
-                    <p className="font-black">{position.quantity}</p>
+                    <p className="font-semibold tabular-nums">{position.quantity}</p>
                   </div>
                   <div>
                     <p className="text-[10px] font-black uppercase text-foreground/40">{t('tcg.sealed.value')}</p>
-                    <p className="font-black">{money(position.valueCents, language)}</p>
+                    <p className="font-semibold tabular-nums">{money(position.valueCents, language)}</p>
                     <PriceStatus valuation={position.valuation} t={t} />
                   </div>
                   <div>
                     <p className="text-[10px] font-black uppercase text-foreground/40">{t('tcg.sealed.cost')}</p>
-                    <p>{money(position.costCents, language)}</p>
+                    <p className="tabular-nums">{money(position.costCents, language)}</p>
                   </div>
                   <div>
                     <p className="text-[10px] font-black uppercase text-foreground/40">{t('tcg.sealed.latent')}</p>
-                    <p className={position.latentCents !== null && position.latentCents >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{money(position.latentCents, language)}</p>
+                    <p className={`tabular-nums ${position.latentCents !== null && position.latentCents >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{money(position.latentCents, language)}</p>
                   </div>
                 </div>
                 <Button type="button" variant="outline" className="w-full" onClick={() => onAdd(position.product)}>
@@ -921,9 +919,9 @@ function SalesView({ data, language, t, onEdit, onVoid, voidingTransactionId, vo
                   <p className="truncate font-bold">{product?.alias ?? product?.name ?? `#${sale.transaction.cardmarketProductId}`}</p>
                   <p className="mt-1 text-xs text-foreground/45">{dateLabel(sale.transaction.date, language)} · {quantityLabel(sale.transaction.quantity, t)} · {sale.transaction.allocationMethod.toUpperCase()}</p>
                 </div>
-                <span className="text-sm text-foreground/65">{t('tcg.sealed.gross')} {money(sale.grossCents, language)}</span>
-                <span className="text-sm text-foreground/65">{t('tcg.sealed.net')} {money(sale.netCents, language)}</span>
-                <span className={sale.profitCents >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400'}>{money(sale.profitCents, language)}<span className="ml-1 text-xs">({percent(sale.roi)})</span></span>
+                <span className="text-sm tabular-nums text-foreground/65">{t('tcg.sealed.gross')} {money(sale.grossCents, language)}</span>
+                <span className="text-sm tabular-nums text-foreground/65">{t('tcg.sealed.net')} {money(sale.netCents, language)}</span>
+                <span className={`tabular-nums ${sale.profitCents >= 0 ? 'font-bold text-emerald-400' : 'font-bold text-rose-400'}`}>{money(sale.profitCents, language)}<span className="ml-1 text-xs">({percent(sale.roi)})</span></span>
                 <div className="flex gap-2 sm:justify-end">
                   <Button variant="ghost" size="icon-sm" className="min-h-11 min-w-11" type="button" onClick={() => onEdit(sale.transaction)} aria-label={t('tcg.sealed.edit')} title={t('tcg.sealed.edit')}><Pencil aria-hidden="true" /></Button>
                   <Button variant="ghost" size="icon-sm" className="min-h-11 min-w-11" type="button" onClick={() => onVoid(sale.transaction)} disabled={busy} aria-busy={busy} aria-label={t('tcg.sealed.void')} title={t('tcg.sealed.void')}>{busy ? <Loader2 className="motion-safe:animate-spin" aria-hidden="true" /> : <Ban aria-hidden="true" />}</Button>
@@ -973,11 +971,11 @@ function CashflowView({ data, language, t, group, onGroupChange }: { data: Seale
               <tbody>
                 {data.cashflow.map((row) => (
                   <tr key={row.period} className="border-b border-border/35">
-                    <td className="px-4 py-3 font-bold">{row.period}</td>
-                    <td className="px-4 py-3 text-rose-300">{money(row.buysCents + row.buyFeesCents - row.discountCents, language)}</td>
-                    <td className="px-4 py-3 text-emerald-300">{money(row.netSalesCents, language)}</td>
-                    <td className={`px-4 py-3 font-bold ${row.netCents >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{money(row.netCents, language)}</td>
-                    <td className="px-4 py-3">{money(row.stockCostCents, language)}</td>
+                    <td className="px-4 py-3 font-bold tabular-nums">{row.period}</td>
+                    <td className="px-4 py-3 tabular-nums text-rose-300">{money(row.buysCents + row.buyFeesCents - row.discountCents, language)}</td>
+                    <td className="px-4 py-3 tabular-nums text-emerald-300">{money(row.netSalesCents, language)}</td>
+                    <td className={`px-4 py-3 font-bold tabular-nums ${row.netCents >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{money(row.netCents, language)}</td>
+                    <td className="px-4 py-3 tabular-nums">{money(row.stockCostCents, language)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1016,7 +1014,7 @@ function AnalyticsView({ data, language, t }: { data: SealedOverviewResponse; la
           {data.positions.filter((position) => position.quantity > 0).slice(0, 9).map((position) => (
             <div key={`${position.cardmarketProductId}-${position.language}`} className="flex items-center justify-between gap-3 rounded-sm border border-border/50 p-3">
               <span className="min-w-0 truncate text-sm font-bold">{position.product.name}</span>
-              <span className={position.changes['7']?.percent !== undefined && position.changes['7']!.percent >= 0 ? 'text-emerald-400' : 'text-rose-400'}>{percent(position.changes['7']?.percent)}</span>
+              <span className={`tabular-nums ${position.changes['7']?.percent !== undefined && position.changes['7']!.percent >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{percent(position.changes['7']?.percent)}</span>
             </div>
           ))}
         </CardContent>
@@ -1046,7 +1044,7 @@ function CatalogueView({ data, error, query, page, language, t, onQuery, onPage,
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-sm font-black">{product.name}</p>
                     <p className="mt-1 text-xs text-foreground/45">{product.categoryName} · {product.expansionId}</p>
-                    <div className="mt-3 text-sm font-bold">{money(data.prices.find((price) => price.cardmarketProductId === product.cardmarketProductId)?.metrics.trendCents ?? null, language)}</div>
+                    <div className="mt-3 text-sm font-semibold tabular-nums">{money(data.prices.find((price) => price.cardmarketProductId === product.cardmarketProductId)?.metrics.trendCents ?? null, language)}</div>
                     <Button type="button" size="sm" className="mt-3 w-full" onClick={() => onAdd(product)}><Plus aria-hidden="true" />{t('tcg.sealed.buy')}</Button>
                   </div>
                 </CardContent>

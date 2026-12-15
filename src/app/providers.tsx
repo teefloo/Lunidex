@@ -22,6 +22,7 @@ import { SyncAuthPrompt } from '@/components/auth/SyncAuthPrompt';
 import { ClientLanguageProvider } from '@/lib/client-language';
 import { createObservedMutationCache, createObservedQueryCache } from '@/lib/query-observability';
 import { scheduleIdleTask } from '@/lib/idle-scheduler';
+import { applyThemeToDocument, persistThemePreference } from '@/lib/theme';
 
 const SettingsModal = dynamic(() => import('@/components/layout/SettingsModal'), { ssr: false });
 const CommandPalette = dynamic(() => import('@/components/command/CommandPalette').then(m => ({ default: m.CommandPalette })), { ssr: false });
@@ -88,24 +89,28 @@ function ThemeProvider({ children, translationInstance }: ThemeProviderProps) {
         setSystemLanguage(baseLang);
       }
     }
+  }, [setSystemLanguage, _hasHydrated, systemLanguage]);
 
-    const root = document.documentElement;
+  useLayoutEffect(() => {
+    if (!_hasHydrated) return;
 
-    if (theme === 'system') {
-      const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      root.classList.toggle('dark', isDark);
+    persistThemePreference(theme);
+    applyThemeToDocument(theme);
 
-      const listener = (e: MediaQueryListEvent) => {
-        root.classList.toggle('dark', e.matches);
-      };
-
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      mediaQuery.addEventListener('change', listener);
-      return () => mediaQuery.removeEventListener('change', listener);
-    } else {
-      root.classList.toggle('dark', theme === 'dark');
+    if (theme !== 'system' || typeof window.matchMedia !== 'function') {
+      return;
     }
-  }, [theme, setSystemLanguage, _hasHydrated, systemLanguage]);
+
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const listener = (event: MediaQueryListEvent) => {
+      const root = document.documentElement;
+      root.classList.toggle('dark', event.matches);
+      root.style.colorScheme = event.matches ? 'dark' : 'light';
+    };
+
+    mediaQuery.addEventListener('change', listener);
+    return () => mediaQuery.removeEventListener('change', listener);
+  }, [theme, _hasHydrated]);
 
   useLayoutEffect(() => {
     if (
