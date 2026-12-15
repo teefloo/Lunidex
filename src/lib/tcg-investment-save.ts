@@ -73,6 +73,13 @@ export function confirmTCGInvestmentSaves(requested: readonly TCGInvestment[], a
   }
 }
 
+export function hasPendingTCGInvestmentSaves(): boolean {
+  for (const pending of pendingSaves) {
+    if (pending.kind === 'investment') return true;
+  }
+  return false;
+}
+
 export function rejectPendingTCGInvestmentSaves(reason: TCGInvestmentSaveFailure): void {
   for (const pending of pendingSaves) {
     if (pending.kind === 'investment') pending.finish({ ok: false, reason });

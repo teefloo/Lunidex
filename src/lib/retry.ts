@@ -1,7 +1,7 @@
 export interface RetryOptions {
   attempts?: number;
   shouldRetry: (error: unknown) => boolean;
-  delayMs?: (attempt: number) => number;
+  delayMs?: (attempt: number, error?: unknown) => number;
   sleep?: (milliseconds: number) => Promise<void>;
 }
 
@@ -20,7 +20,7 @@ export async function retryAsync<T>(operation: () => Promise<T>, options: RetryO
       const isLastAttempt = attempt === attempts - 1;
       if (isLastAttempt || !options.shouldRetry(error)) throw error;
 
-      const milliseconds = Math.max(0, options.delayMs?.(attempt) ?? 0);
+      const milliseconds = Math.max(0, options.delayMs?.(attempt, error) ?? 0);
       if (milliseconds > 0) await sleep(milliseconds);
     }
   }

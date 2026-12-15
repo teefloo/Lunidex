@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -13,6 +14,8 @@ import { isSupportedLanguage } from '@/lib/languages';
 import { normalizeDisplayName } from '@/lib/json-ld';
 import { POSTHOG_EVENTS, type PostHogEventName, type PostHogProperties } from '@/lib/posthog-events';
 import { rememberProductOauth } from '@/lib/product-measurement';
+import { retryAsync } from '@/lib/retry';
+import { isLikelyNetworkError, reportFallback, reportSentryException } from '@/lib/sentry-observability';
 
 export interface AppUser {
   id: string;
@@ -75,8 +78,82 @@ interface AuthSessionResponse {
 }
 
 const AUTH_ACTION_TIMEOUT_MS = 15_000;
-const AUTH_SESSION_TIMEOUT_MS = 5_000;
+const SESSION_REQUEST_TIMEOUT_MS = 8_000;
+const SESSION_RETRY_DELAY_MS = 400;
 const AUTH_CHANGED_EVENT = 'primedex:auth-changed';
+
+class SessionHttpError extends Error {
+  constructor(public readonly status: number) {
+    super(`Authentication session request failed (${status}).`);
+    this.name = 'SessionHttpError';
+  }
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+}
+
+function isTransientSessionError(error: unknown): boolean {
+  if (error instanceof SessionHttpError) {
+    return error.status === 429 || error.status >= 500;
+  }
+  return isTimeoutError(error) || isLikelyNetworkError(error);
+}
+
+function classifySessionError(error: unknown): { status?: number; errorType: string } {
+  if (error instanceof SessionHttpError) {
+    const errorType = error.status === 429
+      ? 'Http429'
+      : error.status >= 500
+        ? 'Http5xx'
+        : `Http${error.status}`;
+    return { status: error.status, errorType };
+  }
+  if (isTimeoutError(error)) return { errorType: 'TimeoutError' };
+  if (isLikelyNetworkError(error)) return { errorType: 'NetworkError' };
+  return { errorType: error instanceof Error && error.name ? error.name : 'UnknownError' };
+}
+
+type FetchSessionOutcome =
+  | { kind: 'unauthenticated' }
+  | { kind: 'ok'; data: AuthSessionResponse };
+
+async function fetchSessionOnce(): Promise<FetchSessionOutcome> {
+  const controller = new AbortController();
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  const request = async (): Promise<FetchSessionOutcome> => {
+    const response = await fetch('/api/auth/get-session', {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      if (response.status === 401) {
+        return { kind: 'unauthenticated' };
+      }
+      throw new SessionHttpError(response.status);
+    }
+    return { kind: 'ok', data: mapPayload(await readJson(response)) };
+  };
+
+  try {
+    return await Promise.race([
+      request(),
+      new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          controller.abort();
+          const error = new Error('Authentication session request timed out.');
+          error.name = 'TimeoutError';
+          reject(error);
+        }, SESSION_REQUEST_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+}
 
 function isAuthEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BETTER_AUTH_ENABLED === 'true';
@@ -197,6 +274,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionStatus, setSessionStatus] = useState<AuthContextValue['sessionStatus']>(
     enabled ? 'checking' : 'resolved',
   );
+  const inFlightRefreshRef = useRef<Promise<AuthSessionResponse | null> | null>(null);
+  const sessionStatusRef = useRef<AuthContextValue['sessionStatus']>(sessionStatus);
+
+  useEffect(() => {
+    sessionStatusRef.current = sessionStatus;
+  }, [sessionStatus]);
 
   const refreshSession = useCallback(async (): Promise<AuthSessionResponse | null> => {
     if (!enabled) {
@@ -206,32 +289,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { session: null, user: null };
     }
 
-    try {
-      const response = await fetch('/api/auth/get-session', {
-        headers: { Accept: 'application/json' },
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(AUTH_SESSION_TIMEOUT_MS),
-      });
-      if (!response.ok) {
-        if (response.status === 401) {
+    if (inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
+    }
+
+    let promise: Promise<AuthSessionResponse | null> | null = null;
+    promise = (async (): Promise<AuthSessionResponse | null> => {
+      try {
+        const outcome = await retryAsync(fetchSessionOnce, {
+          attempts: 2,
+          delayMs: () => SESSION_RETRY_DELAY_MS,
+          shouldRetry: isTransientSessionError,
+        });
+
+        if (outcome.kind === 'unauthenticated') {
           setSession(null);
           setUser(null);
           setSessionStatus('resolved');
           return { session: null, user: null };
         }
-        throw new Error('Authentication session request failed.');
-      }
 
-      const mapped = mapPayload(await readJson(response));
-      setSession(mapped.session);
-      setUser(mapped.user);
-      setSessionStatus('resolved');
-      return mapped;
-    } catch {
-      setSessionStatus('unavailable');
-      return null;
-    }
+        setSession(outcome.data.session);
+        setUser(outcome.data.user);
+        setSessionStatus('resolved');
+        return outcome.data;
+      } catch (error) {
+        setSessionStatus('unavailable');
+        const { status, errorType } = classifySessionError(error);
+        const context = {
+          feature: 'auth',
+          operation: 'get-session',
+          ...(status !== undefined ? { status } : {}),
+          error_type: errorType,
+        };
+        reportFallback('sync-unavailable', context);
+        reportSentryException(error, context);
+        return null;
+      } finally {
+        if (inFlightRefreshRef.current === promise) {
+          inFlightRefreshRef.current = null;
+        }
+      }
+    })();
+
+    inFlightRefreshRef.current = promise;
+    return promise;
   }, [enabled]);
 
   useEffect(() => {
@@ -240,18 +342,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refresh = () => {
       if (active) void refreshSession();
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      refresh();
+    };
+    const onOnline = () => {
+      if (sessionStatusRef.current === 'unavailable') refresh();
+    };
 
     queueMicrotask(refresh);
     window.addEventListener(AUTH_CHANGED_EVENT, refresh);
     window.addEventListener('focus', refresh);
-    window.addEventListener('online', refresh);
-    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       active = false;
       window.removeEventListener(AUTH_CHANGED_EVENT, refresh);
       window.removeEventListener('focus', refresh);
-      window.removeEventListener('online', refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [enabled, refreshSession]);
 

@@ -6,15 +6,20 @@ import { toast } from '@/lib/toast';
 import { useTranslation } from '@/lib/i18n';
 import { persistTCGBrowseLanguageCookie } from '@/lib/tcg-language';
 import { SYNCED_KEYS, usePrimeDexStore } from '@/store/primedex';
-import { onSyncAccessRetry, setSyncAccessStatus } from '@/store/sync-access';
+import { getSyncAccessStatus, onSyncAccessRetry, setSyncAccessStatus } from '@/store/sync-access';
 import { fetchAppApi } from '@/lib/app-api';
-import { isLikelyNetworkError, reportFallback } from '@/lib/sentry-observability';
+import { isLikelyNetworkError, reportFallback, reportSentryException } from '@/lib/sentry-observability';
 import { getFirstPersistedTcgValue, getPersistedTcgAddition } from '@/lib/tcg-persistence-measurement';
 import { setProductTrackingIdentity, trackTcgPersistedValue, trackReturnAfterActivation } from '@/lib/product-measurement';
 import { capturePostHogEvent } from '@/lib/posthog-client';
 import { retryAsync } from '@/lib/retry';
 import { AuthContext } from '@/lib/auth/AuthProvider';
-import { confirmTCGInvestmentSaves, rejectPendingTCGInvestmentSaves, type TCGInvestmentSaveFailure } from '@/lib/tcg-investment-save';
+import {
+  confirmTCGInvestmentSaves,
+  hasPendingTCGInvestmentSaves,
+  rejectPendingTCGInvestmentSaves,
+  type TCGInvestmentSaveFailure,
+} from '@/lib/tcg-investment-save';
 import {
   confirmPendingSyncChanges,
   rejectPendingSyncChanges,
@@ -52,7 +57,9 @@ import {
 // Give a card click a short coalescing window, then send one write. The
 // remote version is cached between writes so the normal path is one PUT.
 const SYNC_DEBOUNCE_MS = 100;
-const REMOTE_STATE_REQUEST_TIMEOUT_MS = 5_000;
+const REMOTE_STATE_REQUEST_TIMEOUT_MS = 10_000;
+const MAX_RETRY_AFTER_MS = 2_000;
+const RETRY_DELAYS_MS = [300, 900] as const;
 const USER_STATE_CACHE_PREFIX = 'lunidex-user-state-v1:';
 
 type Snapshot = ReturnType<typeof pickSyncState>;
@@ -113,7 +120,10 @@ async function deleteCachedRemoteState(userId: string): Promise<void> {
 }
 
 class RemoteStateError extends Error {
-  constructor(public readonly status: number) {
+  constructor(
+    public readonly status: number,
+    public readonly retryAfterMs?: number,
+  ) {
     super(`User state unavailable (${status})`);
     this.name = 'RemoteStateError';
   }
@@ -131,7 +141,84 @@ interface SaveResult {
   conflict: boolean;
   unauthenticated: boolean;
   tooLarge: boolean;
+  status: number;
   remote: RemoteState | null;
+}
+
+function parseRetryAfterMs(response: Response): number | undefined {
+  const raw = response.headers?.get('Retry-After')?.trim();
+  if (!raw) return undefined;
+  if (/^\d+$/.test(raw)) {
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, Number(raw) * 1_000));
+  }
+  const timestamp = Date.parse(raw);
+  if (!Number.isFinite(timestamp)) return undefined;
+  return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, timestamp - Date.now()));
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+}
+
+function shouldRetryRemoteStateError(error: unknown): boolean {
+  if (error instanceof InvalidRemoteStateError) return false;
+  if (error instanceof RemoteStateError) return error.status === 429 || error.status >= 500;
+  return isTimeoutError(error) || isLikelyNetworkError(error);
+}
+
+function getRemoteStateRetryDelayMs(attempt: number, error?: unknown): number {
+  if (error instanceof RemoteStateError && error.retryAfterMs !== undefined) {
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, error.retryAfterMs));
+  }
+  return RETRY_DELAYS_MS[attempt] ?? RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1];
+}
+
+function classifySyncError(
+  error: unknown,
+): { errorType: string; status?: number; isUnexpected: boolean } {
+  if (error instanceof InvalidRemoteStateError) {
+    return { errorType: 'InvalidPayload', isUnexpected: true };
+  }
+  if (error instanceof RemoteStateError) {
+    if (error.status === 401 || error.status === 403) {
+      return { errorType: 'AuthExpired', status: error.status, isUnexpected: false };
+    }
+    if (error.status === 429) {
+      return { errorType: 'Http429', status: error.status, isUnexpected: false };
+    }
+    if (error.status >= 500) {
+      return { errorType: 'Http5xx', status: error.status, isUnexpected: true };
+    }
+    return { errorType: `Http${error.status}`, status: error.status, isUnexpected: false };
+  }
+  if (isTimeoutError(error)) {
+    return { errorType: 'TimeoutError', isUnexpected: true };
+  }
+  if (isLikelyNetworkError(error)) {
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    return { errorType: isOffline ? 'OfflineError' : 'NetworkError', isUnexpected: false };
+  }
+  return {
+    errorType: error instanceof Error && error.name ? error.name : 'UnknownError',
+    isUnexpected: true,
+  };
+}
+
+function reportSyncFailure(
+  operation: 'load-user-state' | 'save-user-state',
+  error: unknown,
+): void {
+  const { errorType, status, isUnexpected } = classifySyncError(error);
+  const context = {
+    feature: 'sync',
+    operation,
+    ...(status !== undefined ? { status } : {}),
+    error_type: errorType,
+  };
+  reportFallback('sync-unavailable', context);
+  if (isUnexpected) {
+    reportSentryException(error, context);
+  }
 }
 
 let sessionDeviceId: string | null = null;
@@ -155,7 +242,7 @@ async function loadRemoteState(): Promise<RemoteState> {
         cache: 'no-store',
         signal: controller.signal,
       });
-      if (!response.ok) throw new RemoteStateError(response.status);
+      if (!response.ok) throw new RemoteStateError(response.status, parseRetryAfterMs(response));
       const payload = (await response.json()) as unknown;
       if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
         throw new InvalidRemoteStateError();
@@ -188,15 +275,9 @@ async function loadRemoteState(): Promise<RemoteState> {
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     }
   }, {
-    attempts: 2,
-    delayMs: (attempt) => (attempt + 1) * 250,
-    shouldRetry: (error) => {
-      if (error instanceof InvalidRemoteStateError) return false;
-      if (error instanceof RemoteStateError) return error.status >= 500;
-      return error instanceof Error && error.name === 'TimeoutError'
-        ? true
-        : isLikelyNetworkError(error);
-    },
+    attempts: 3,
+    delayMs: getRemoteStateRetryDelayMs,
+    shouldRetry: shouldRetryRemoteStateError,
   });
 }
 
@@ -204,56 +285,66 @@ async function saveRemoteState(
   data: object,
   expectedUpdatedAt: string | null,
 ): Promise<SaveResult> {
-  const controller = new AbortController();
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const request = async (): Promise<SaveResult> => {
-    const response = await fetchAppApi('/api/user-state', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data, expectedUpdatedAt }),
-      signal: controller.signal,
-    });
-    const payload = await response.json().catch(() => null) as unknown;
-    const candidate = typeof payload === 'object' && payload !== null && !Array.isArray(payload)
-      ? payload as { data?: unknown; updatedAt?: unknown }
-      : null;
-    if (response.ok && (
-      !candidate
-      || typeof candidate.data !== 'object'
-      || candidate.data === null
-      || Array.isArray(candidate.data)
-      || !(candidate.updatedAt === null || typeof candidate.updatedAt === 'string')
-    )) {
-      throw new InvalidRemoteStateError();
-    }
-    return {
-      saved: response.ok,
-      conflict: response.status === 409,
-      unauthenticated: response.status === 401 || response.status === 403,
-      tooLarge: response.status === 413,
-      remote: (response.ok || response.status === 409) && candidate
-        ? {
-          data: candidate.data ?? data,
-          updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : expectedUpdatedAt,
-        }
-        : null,
+  return retryAsync(async () => {
+    const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const request = async (): Promise<SaveResult> => {
+      const response = await fetchAppApi('/api/user-state', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data, expectedUpdatedAt }),
+        signal: controller.signal,
+      });
+      if (response.status === 429 || response.status >= 500) {
+        throw new RemoteStateError(response.status, parseRetryAfterMs(response));
+      }
+      const payload = await response.json().catch(() => null) as unknown;
+      const candidate = typeof payload === 'object' && payload !== null && !Array.isArray(payload)
+        ? payload as { data?: unknown; updatedAt?: unknown }
+        : null;
+      if (response.ok && (
+        !candidate
+        || typeof candidate.data !== 'object'
+        || candidate.data === null
+        || Array.isArray(candidate.data)
+        || !(candidate.updatedAt === null || typeof candidate.updatedAt === 'string')
+      )) {
+        throw new InvalidRemoteStateError();
+      }
+      return {
+        saved: response.ok,
+        conflict: response.status === 409,
+        unauthenticated: response.status === 401 || response.status === 403,
+        tooLarge: response.status === 413,
+        status: response.status,
+        remote: (response.ok || response.status === 409) && candidate
+          ? {
+            data: candidate.data ?? data,
+            updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : expectedUpdatedAt,
+          }
+          : null,
+      };
     };
-  };
-  try {
-    return await Promise.race([
-      request(),
-      new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => {
-          controller.abort();
-          const error = new Error('Saved account state write timed out.');
-          error.name = 'TimeoutError';
-          reject(error);
-        }, REMOTE_STATE_REQUEST_TIMEOUT_MS);
-      }),
-    ]);
-  } finally {
-    if (timeoutId !== undefined) clearTimeout(timeoutId);
-  }
+    try {
+      return await Promise.race([
+        request(),
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => {
+            controller.abort();
+            const error = new Error('Saved account state write timed out.');
+            error.name = 'TimeoutError';
+            reject(error);
+          }, REMOTE_STATE_REQUEST_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+    }
+  }, {
+    attempts: 3,
+    delayMs: getRemoteStateRetryDelayMs,
+    shouldRetry: shouldRetryRemoteStateError,
+  });
 }
 
 /**
@@ -287,6 +378,7 @@ export function useSupabaseSync(): void {
   const syncWriteVersionRef = useRef(0);
   const layoutCacheWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lastAuthenticatedUserIdRef = useRef<string | null>(null);
+  const hasInitializedRef = useRef(false);
 
   useEffect(() => {
     if (!hasHydrated) return;
@@ -306,6 +398,16 @@ export function useSupabaseSync(): void {
       acceptedMetadataRef.current = metadata;
       previousSnapshotRef.current = pickSyncState();
       previousLayoutsRef.current = state.tcgCustomCollectionLayouts;
+    };
+
+    const persistLocalSnapshotToIdb = (snapshot: Snapshot): void => {
+      if (!userId) return;
+      const metadata = metadataRef.current ?? normalizeSyncMetadata(undefined, snapshot);
+      const payload = buildSyncPayload(remoteSnapshotRef.current ?? {}, snapshot, metadata);
+      void writeCachedRemoteState(userId, {
+        data: payload,
+        updatedAt: remoteUpdatedAtRef.current,
+      });
     };
 
     const persistLayoutCache = (state: Snapshot, metadata: SyncMetadata): void => {
@@ -380,14 +482,20 @@ export function useSupabaseSync(): void {
               ? 'session'
               : 'unavailable');
       }
-      if (status === 'unavailable' && preserveCollectionPage && window.navigator.onLine) {
-        previousSnapshotRef.current = pickSyncState();
+      if (status === 'unavailable' && preserveCollectionPage) {
+        const current = pickSyncState();
+        previousSnapshotRef.current = current;
         hasPendingLocalChangesRef.current = true;
+        persistLocalSnapshotToIdb(current);
         reportFallback('sync-unavailable', { feature: 'sync', operation: 'write-deferred' });
-        toast.error(failureMessage ?? i18n.t('auth.sync_unavailable', {
-          defaultValue: 'Your saved data is temporarily unavailable. Please try again in a moment.',
-        }));
-        setSyncAccessStatus('ready');
+        if (window.navigator.onLine) {
+          toast.error(failureMessage ?? i18n.t('auth.sync_unavailable', {
+            defaultValue: 'Your saved data is temporarily unavailable. Please try again in a moment.',
+          }));
+          setSyncAccessStatus('ready');
+        } else {
+          setSyncAccessStatus('unavailable');
+        }
         return;
       }
       const acceptedState = acceptedSnapshotRef.current ?? initialState;
@@ -398,13 +506,16 @@ export function useSupabaseSync(): void {
     };
 
     if (loading) {
-      resetSession('checking');
+      if (!hasInitializedRef.current) {
+        resetSession('checking');
+      }
       return () => {
         cancelled = true;
       };
     }
 
     if (!enabled) {
+      hasInitializedRef.current = false;
       resetSession('unauthenticated');
       return () => {
         cancelled = true;
@@ -412,14 +523,25 @@ export function useSupabaseSync(): void {
     }
 
     if (!userId) {
+      if (sessionStatus === 'unavailable' && hasInitializedRef.current && lastAuthenticatedUserIdRef.current) {
+        setSyncAccessStatus('unavailable');
+        return () => {
+          cancelled = true;
+        };
+      }
+      hasInitializedRef.current = false;
       resetSession(sessionStatus === 'unavailable' ? 'unavailable' : 'unauthenticated');
       return () => {
         cancelled = true;
       };
     }
 
-    lastAuthenticatedUserIdRef.current = userId;
-    resetSession('checking');
+    const isSameAuthenticatedUser = lastAuthenticatedUserIdRef.current === userId && hasInitializedRef.current;
+    if (!isSameAuthenticatedUser) {
+      hasInitializedRef.current = false;
+      lastAuthenticatedUserIdRef.current = userId;
+      resetSession('checking');
+    }
     const deviceId = getDeviceId();
     const push = async (): Promise<void> => {
       if (cancelled) return;
@@ -443,6 +565,7 @@ export function useSupabaseSync(): void {
         try {
           result = await saveRemoteState(payload, remoteUpdatedAtRef.current);
         } catch (error) {
+          reportSyncFailure('save-user-state', error);
           if (!cancelled) rollbackPendingChange('unavailable', true, undefined, error instanceof InvalidRemoteStateError ? 'invalid' : 'unavailable');
           return;
         }
@@ -503,6 +626,14 @@ export function useSupabaseSync(): void {
         }
 
         if (result.unauthenticated) {
+          reportFallback('sync-unavailable', {
+            feature: 'sync',
+            operation: 'save-user-state',
+            status: result.status,
+            error_type: 'AuthExpired',
+          });
+          ctx?.retrySession?.();
+          hasInitializedRef.current = false;
           rollbackPendingChange('unauthenticated');
           return;
         }
@@ -560,6 +691,9 @@ export function useSupabaseSync(): void {
         previousLayoutsRef.current = current.tcgCustomCollectionLayouts;
         persistLayoutCache(current, metadataRef.current ?? normalizeSyncMetadata(undefined, current));
       }
+      if (cancelled || !window.navigator.onLine) {
+        persistLocalSnapshotToIdb(current);
+      }
       syncWriteVersionRef.current = queueSyncWrite();
       pushRequestedRef.current = true;
       if (pushInFlightRef.current) return;
@@ -574,6 +708,28 @@ export function useSupabaseSync(): void {
       if (hasPendingLocalChangesRef.current) schedulePush();
       else setOnlineVersion((version) => version + 1);
     });
+
+    const subscribeToStore = (): void => {
+      if (unsubscribe) return;
+      unsubscribe = usePrimeDexStore.subscribe(() => {
+        const next = pickSyncState();
+        const previous = previousSnapshotRef.current;
+        if (applyingRemoteRef.current || !previous || areSyncSnapshotsEqual(previous, next)) {
+          previousSnapshotRef.current = next;
+          return;
+        }
+
+        const metadata = advanceSyncMetadata(
+          metadataRef.current ?? normalizeSyncMetadata(undefined, previous),
+          previous,
+          next,
+          deviceId,
+        );
+        metadataRef.current = metadata;
+        previousSnapshotRef.current = next;
+        schedulePush();
+      });
+    };
 
     const init = async (): Promise<void> => {
       try {
@@ -618,26 +774,10 @@ export function useSupabaseSync(): void {
         persistLayoutCache(reconciled.state, reconciled.metadata);
         hasPendingLocalChangesRef.current = JSON.stringify(reconciled.state.tcgCustomCollectionLayouts)
           !== JSON.stringify(remoteAccepted.state.tcgCustomCollectionLayouts);
+        hasInitializedRef.current = true;
         setSyncAccessStatus('ready');
 
-        unsubscribe = usePrimeDexStore.subscribe(() => {
-          const next = pickSyncState();
-          const previous = previousSnapshotRef.current;
-          if (applyingRemoteRef.current || !previous || areSyncSnapshotsEqual(previous, next)) {
-            previousSnapshotRef.current = next;
-            return;
-          }
-
-          const metadata = advanceSyncMetadata(
-            metadataRef.current ?? normalizeSyncMetadata(undefined, previous),
-            previous,
-            next,
-            deviceId,
-          );
-          metadataRef.current = metadata;
-          previousSnapshotRef.current = next;
-          schedulePush();
-        });
+        subscribeToStore();
 
         if (hasPendingLocalChangesRef.current) schedulePush();
 
@@ -656,26 +796,75 @@ export function useSupabaseSync(): void {
         }
       } catch (error) {
         if (cancelled) return;
-        const status = error instanceof RemoteStateError && (error.status === 401 || error.status === 403)
-          ? 'unauthenticated'
-          : 'unavailable';
-        resetSession(status);
-        if (status === 'unavailable') {
-          toast.error(i18n.t('auth.sync_unavailable', {
-            defaultValue: 'Your saved data is temporarily unavailable. Please try again in a moment.',
-          }));
+        if (error instanceof RemoteStateError && (error.status === 401 || error.status === 403)) {
+          reportFallback('sync-unavailable', {
+            feature: 'sync',
+            operation: 'load-user-state',
+            status: error.status,
+            error_type: 'AuthExpired',
+          });
+          ctx?.retrySession?.();
+          hasInitializedRef.current = false;
+          resetSession('unauthenticated');
+          return;
         }
+        reportSyncFailure('load-user-state', error);
+        if (hasInitializedRef.current) {
+          setSyncAccessStatus('unavailable');
+        } else {
+          resetSession('unavailable');
+        }
+        toast.error(i18n.t('auth.sync_unavailable', {
+          defaultValue: 'Your saved data is temporarily unavailable. Please try again in a moment.',
+        }));
         return;
       }
     };
 
-    if (window.navigator.onLine) void init();
-    else resetSession('unavailable');
-    const onOnline = (): void => setOnlineVersion((version) => version + 1);
+    if (!window.navigator.onLine) {
+      if (hasInitializedRef.current) {
+        subscribeToStore();
+        setSyncAccessStatus('unavailable');
+      } else {
+        resetSession('unavailable');
+      }
+    } else if (isSameAuthenticatedUser) {
+      subscribeToStore();
+      if (hasPendingLocalChangesRef.current) {
+        setSyncAccessStatus('ready');
+        schedulePush();
+      } else if (getSyncAccessStatus() === 'unavailable') {
+        void init();
+      }
+    } else {
+      void init();
+    }
+
+    const onOnline = (): void => {
+      if (hasPendingLocalChangesRef.current || getSyncAccessStatus() === 'unavailable') {
+        setOnlineVersion((version) => version + 1);
+      }
+    };
     const onOffline = (): void => {
       cancelled = true;
-      reportFallback('sync-unavailable', { feature: 'sync', operation: 'offline' });
-      rollbackPendingChange('unavailable');
+      reportFallback('sync-unavailable', {
+        feature: 'sync',
+        operation: 'offline',
+        error_type: 'OfflineError',
+      });
+      if (hasPendingTCGInvestmentSaves()) {
+        rollbackPendingChange('unavailable');
+        return;
+      }
+      rejectPendingSyncChanges('unavailable');
+      const current = pickSyncState();
+      if (!areSyncSnapshotsEqual(current, acceptedSnapshotRef.current ?? initialState)) {
+        hasPendingLocalChangesRef.current = true;
+      }
+      if (hasPendingLocalChangesRef.current) {
+        persistLocalSnapshotToIdb(current);
+      }
+      setSyncAccessStatus('unavailable');
     };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
