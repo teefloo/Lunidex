@@ -737,4 +737,66 @@ test.describe('PWA & sync reliability regressions', () => {
 
     await context.close();
   });
+
+  test('Scenario 10: synchronizes and recovers via Retry button even when navigator.onLine falsely reports false', async ({ browser }) => {
+    // Part A: HAR incident on initial load when navigator.onLine falsely reports false
+    const contextA = await browser.newContext();
+    const controllerA = await setupMockedApp(contextA);
+    await contextA.addInitScript(() => {
+      Object.defineProperty(window.navigator, 'onLine', {
+        configurable: true,
+        get: () => false,
+      });
+    });
+
+    const pageA = await contextA.newPage();
+    await pageA.goto('/en/tcg/collection');
+    expect(await pageA.evaluate(() => window.navigator.onLine)).toBe(false);
+    await expect.poll(() => controllerA.getUserStateGetRequests(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+    await waitForCollectionReady(pageA);
+    await expect(pageA.getByRole('heading', { name: 'Collection synchronization' })).toHaveCount(0);
+    await contextA.close();
+
+    // Part B: Retry Synchronization button works when navigator.onLine === false
+    const contextB = await browser.newContext();
+    await setupMockedApp(contextB);
+    await contextB.addInitScript(() => {
+      Object.defineProperty(window.navigator, 'onLine', {
+        configurable: true,
+        get: () => false,
+      });
+    });
+
+    let failUserState = true;
+    await contextB.route('**/api/user-state', async (route: Route) => {
+      if (failUserState) {
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Temporarily unavailable' }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+
+    const pageErrors: Error[] = [];
+    const pageB = await contextB.newPage();
+    pageB.on('pageerror', (error) => {
+      pageErrors.push(error);
+    });
+
+    await pageB.goto('/en/tcg/collection');
+    await expect(pageB.getByRole('heading', { name: 'Collection synchronization' })).toBeVisible({ timeout: 15_000 });
+    const retryButton = pageB.getByRole('button', { name: /retry synchronization/i });
+    await expect(retryButton).toBeVisible();
+
+    failUserState = false;
+    await retryButton.click();
+
+    await waitForCollectionReady(pageB);
+    await expect(pageB.getByRole('heading', { name: 'Collection synchronization' })).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+    await contextB.close();
+  });
 });
