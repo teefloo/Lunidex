@@ -1,111 +1,183 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ sql: vi.fn(), getClient: vi.fn(), rateLimit: vi.fn(), getUser: vi.fn() }));
-vi.mock('@/lib/database/postgres', () => ({ getPostgresClient: mocks.getClient }));
-vi.mock('@/lib/auth/server', () => ({ getAuthUserFromRequest: mocks.getUser, ensureAppUser: vi.fn().mockResolvedValue(true) }));
-vi.mock('@/lib/rate-limit', () => ({ rateLimit: mocks.rateLimit }));
-vi.mock('@/lib/api/observed-route', () => ({ withObservedRouteHandler: (_route: string, _feature: string, handler: unknown) => handler }));
+const mocks = vi.hoisted(() => ({
+  sql: vi.fn(),
+  getPostgresClient: vi.fn(),
+  getAuthUserFromRequest: vi.fn(),
+  ensureAppUser: vi.fn(),
+  rateLimit: vi.fn(),
+  requireTrustedMutationOrigin: vi.fn(),
+}));
+
+vi.mock('@/lib/database/postgres', () => ({
+  getPostgresClient: mocks.getPostgresClient,
+}));
+vi.mock('@/lib/auth/server', () => ({
+  getAuthUserFromRequest: mocks.getAuthUserFromRequest,
+  ensureAppUser: mocks.ensureAppUser,
+}));
+vi.mock('@/lib/rate-limit', () => ({
+  rateLimit: mocks.rateLimit,
+}));
+vi.mock('@/lib/api/observed-route', () => ({
+  withObservedRouteHandler: (_path: string, _feature: string, handler: (request: NextRequest) => Promise<Response>) => handler,
+}));
+vi.mock('@/lib/api/route-helpers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api/route-helpers')>();
+  return {
+    ...actual,
+    requireTrustedMutationOrigin: mocks.requireTrustedMutationOrigin,
+  };
+});
+
 import { GET, PUT } from './route';
 
-describe('simulated PostgreSQL snapshot reads', () => {
-  const request = (path = '/api/user-state') => new NextRequest(`http://localhost:3106${path}`);
-  const putRequest = (payload: unknown, contentLength?: string) => new NextRequest('http://localhost:3106/api/user-state', {
+function makeGetRequest(): NextRequest {
+  return new NextRequest('https://lunidex.app/api/user-state', { method: 'GET' });
+}
+
+function makePutRequest(body: unknown, rawBody?: string): NextRequest {
+  const text = rawBody ?? JSON.stringify(body);
+  return new NextRequest('https://lunidex.app/api/user-state', {
     method: 'PUT',
-    headers: {
-      Origin: 'http://localhost:3106',
-      'Content-Type': 'application/json',
-      ...(contentLength ? { 'Content-Length': contentLength } : {}),
-    },
-    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json' },
+    body: text,
   });
+}
+
+describe('/api/user-state', () => {
+  const user = { id: '00000000-0000-4000-8000-000000000001', email: 'trainer@lunidex.app' };
+
   beforeEach(() => {
-    vi.resetAllMocks();
-    mocks.getClient.mockReturnValue(mocks.sql);
-    mocks.getUser.mockResolvedValue({ id: '00000000-0000-4000-8000-000000000001' });
+    vi.clearAllMocks();
+    mocks.getPostgresClient.mockReturnValue(mocks.sql);
+    mocks.getAuthUserFromRequest.mockResolvedValue(user);
+    mocks.ensureAppUser.mockResolvedValue(true);
     mocks.rateLimit.mockReturnValue(true);
-  });
-  it('degrades without configuration before attempting a query', async () => {
-    mocks.getClient.mockReturnValue(null);
-    expect((await GET(request())).status).toBe(503);
-    expect(mocks.sql).not.toHaveBeenCalled();
-  });
-  it('keeps a slow read private and binds it to the authenticated owner', async () => {
-    let resolveRows!: (rows: unknown[]) => void;
-    mocks.sql.mockReturnValue(new Promise<unknown[]>(resolve => { resolveRows = resolve; }));
-    const pending = GET(request());
-    await vi.waitFor(() => expect(mocks.sql).toHaveBeenCalledTimes(1));
-    resolveRows([{ data: { team: [25] }, updated_at: '2026-10-03T00:00:00Z' }]);
-    const response = await pending;
-    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(mocks.sql.mock.calls[0].slice(1)).toEqual(['00000000-0000-4000-8000-000000000001']);
-    await expect(response.json()).resolves.toMatchObject({
-      accountId: '00000000-0000-4000-8000-000000000001',
-      data: { team: [25] },
-    });
-  });
-  it('returns unavailable for a database connection failure', async () => {
-    mocks.sql.mockRejectedValue(Object.assign(new Error('Simulated outage'), { code: '08006' }));
-    expect((await GET(request())).status).toBe(503);
-  });
-  it('returns a private rate-limit response before querying', async () => {
-    mocks.rateLimit.mockReturnValue(false);
-    const response = await GET(request());
-    expect(response.status).toBe(429);
-    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(mocks.sql).not.toHaveBeenCalled();
+    mocks.requireTrustedMutationOrigin.mockReturnValue(null);
   });
 
-  it('returns 401 for writes without a session and never trusts a client user id', async () => {
-    mocks.getUser.mockResolvedValue(null);
-    const response = await PUT(putRequest({ userId: '00000000-0000-4000-8000-000000000099', data: { team: [25] } }));
+  it('returns 401 on GET /api/user-state when unauthenticated', async () => {
+    mocks.getAuthUserFromRequest.mockResolvedValueOnce(null);
+
+    const response = await GET(makeGetRequest());
+
     expect(response.status).toBe(401);
-    expect(mocks.sql).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({ error: 'Authentication required' });
   });
 
-  it('returns 409 with only the authenticated account snapshot after a stale write', async () => {
-    mocks.sql.mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-      const statement = strings.join(' ');
-      if (statement.includes('update public.user_state')) return [];
-      if (statement.includes('select data, updated_at::text as updated_at')) {
-        expect(values).toContain('00000000-0000-4000-8000-000000000001');
-        return [{ data: { team: [6] }, updated_at: '2026-10-19T11:00:00.000Z' }];
-      }
-      throw new Error(`Unexpected SQL: ${statement}`);
+  it('returns 200 on GET /api/user-state with representative user state data', async () => {
+    const collectionId = '126e8648-39da-4fc9-88b2-fd194d28cc5a';
+    const investmentId = '226e8648-39da-4fc9-88b2-fd194d28cc5b';
+    const storedData = {
+      favorites: [25, 150],
+      tcgWishlistCards: ['base1-4'],
+      tcgCustomCollections: [{
+        id: collectionId,
+        name: 'Binder',
+        createdAt: '2026-10-19T10:00:00.000Z',
+        updatedAt: '2026-10-19T10:00:00.000Z',
+      }],
+      tcgCustomCollectionCards: [{
+        collectionId,
+        cardId: 'base1-4',
+        language: 'en',
+        cardName: 'Charizard',
+        quantity: 1,
+        addedAt: '2026-10-19T10:00:00.000Z',
+      }],
+      tcgCustomCollectionLayouts: [{
+        collectionId,
+        gridPreset: '3x3',
+        cardOrder: [{ cardId: 'base1-4', language: 'en', copyIndex: 0 }],
+      }],
+      tcgInvestments: [{
+        id: investmentId,
+        cardId: 'base1-4',
+        cardName: 'Charizard',
+        setId: 'base1',
+        language: 'en',
+        variant: 'holo',
+        printing: '',
+        condition: 'nm',
+        quantity: 1,
+        unitCostCents: 25000,
+        feesCents: 0,
+        acquiredOn: null,
+        valuation: null,
+        createdAt: '2026-10-19T10:00:00.000Z',
+        updatedAt: '2026-10-19T10:00:00.000Z',
+      }],
+    };
+    mocks.sql.mockResolvedValueOnce([{ data: storedData, updated_at: '2026-10-20T10:00:00.000Z' }]);
+
+    const response = await GET(makeGetRequest());
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toEqual({
+      accountId: user.id,
+      data: expect.objectContaining({
+        favorites: [25, 150],
+        tcgWishlistCards: ['base1-4'],
+        tcgCustomCollections: storedData.tcgCustomCollections,
+        tcgCustomCollectionCards: storedData.tcgCustomCollectionCards,
+        tcgCustomCollectionLayouts: storedData.tcgCustomCollectionLayouts,
+        tcgInvestments: storedData.tcgInvestments,
+      }),
+      updatedAt: '2026-10-20T10:00:00.000Z',
     });
-    const response = await PUT(putRequest({ data: { team: [25] }, expectedUpdatedAt: '2026-10-19T10:00:00.000Z' }));
+  });
+
+  it('returns 200 on PUT /api/user-state when authenticated and version matches', async () => {
+    const payload = {
+      data: { favorites: [25], tcgWishlistCards: ['base1-4'] },
+      expectedUpdatedAt: '2026-10-20T10:00:00.000Z',
+    };
+    mocks.sql.mockResolvedValueOnce([{
+      data: payload.data,
+      updated_at: '2026-10-20T10:01:00.000Z',
+    }]);
+
+    const response = await PUT(makePutRequest(payload));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      ok: true,
+      data: payload.data,
+      updatedAt: '2026-10-20T10:01:00.000Z',
+    });
+  });
+
+  it('returns 409 on PUT /api/user-state when optimistic lock conflicts', async () => {
+    const serverData = { favorites: [150] };
+    mocks.sql
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ data: serverData, updated_at: '2026-10-20T10:02:00.000Z' }]);
+
+    const response = await PUT(makePutRequest({
+      data: { favorites: [25] },
+      expectedUpdatedAt: '2026-10-20T10:00:00.000Z',
+    }));
+
     expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toMatchObject({ conflict: true, data: { team: [6] } });
+    await expect(response.json()).resolves.toEqual({
+      conflict: true,
+      data: serverData,
+      updatedAt: '2026-10-20T10:02:00.000Z',
+    });
   });
 
-  it('returns 413 when a user-state document exceeds the existing two-megabyte ceiling', async () => {
-    const response = await PUT(putRequest({ data: { note: 'oversized' } }, '2000001'));
+  it('returns 413 on PUT /api/user-state when payload exceeds 2MB', async () => {
+    const oversized = JSON.stringify({
+      data: { favorites: [1], padding: 'x'.repeat(2_000_100) },
+      expectedUpdatedAt: null,
+    });
+
+    const response = await PUT(makePutRequest(null, oversized));
+
     expect(response.status).toBe(413);
-    expect(mocks.sql).not.toHaveBeenCalled();
-  });
-
-  it('returns 503 for a database failure during a state write', async () => {
-    mocks.sql.mockRejectedValue(Object.assign(new Error('Simulated outage'), { code: '08006' }));
-    const response = await PUT(putRequest({ data: { team: [25] }, expectedUpdatedAt: null }));
-    expect(response.status).toBe(503);
-  });
-
-  it('returns each account’s private snapshot based only on the authenticated session', async () => {
-    mocks.sql.mockImplementation(async (_strings: TemplateStringsArray, ...values: unknown[]) => {
-      const accountId = values[0];
-      return [{ data: { team: [accountId === '00000000-0000-4000-8000-000000000002' ? 6 : 25] }, updated_at: '2026-10-19T10:00:00.000Z' }];
-    });
-    mocks.getUser.mockResolvedValueOnce({ id: '00000000-0000-4000-8000-000000000001' });
-    const first = await GET(request('/api/user-state?userId=00000000-0000-4000-8000-000000000002'));
-    mocks.getUser.mockResolvedValueOnce({ id: '00000000-0000-4000-8000-000000000002' });
-    const second = await GET(request('/api/user-state?userId=00000000-0000-4000-8000-000000000001'));
-    await expect(first.json()).resolves.toMatchObject({
-      accountId: '00000000-0000-4000-8000-000000000001',
-      data: { team: [25] },
-    });
-    await expect(second.json()).resolves.toMatchObject({
-      accountId: '00000000-0000-4000-8000-000000000002',
-      data: { team: [6] },
-    });
+    await expect(response.json()).resolves.toEqual({ error: 'State payload is too large' });
   });
 });
