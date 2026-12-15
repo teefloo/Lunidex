@@ -240,7 +240,8 @@ export default function TeamPage() {
           icon={Users}
           title={t('team.title')}
           subtitle={`${t('team.subtitle')} (${pokemonData.length}/6)`}
-          eyebrow={t('team.eyebrow', { defaultValue: 'Lunidex' })}
+          eyebrow={null}
+          variant="compact"
           className="mt-16 md:mt-20"
           badge={isSharedTeam ? (
             <ShareButton
@@ -418,7 +419,7 @@ export default function TeamPage() {
                           <div className="p-4 rounded-full bg-secondary/30 mb-3 group-hover:scale-110 transition-transform">
                             <Plus className="w-8 h-8" />
                           </div>
-                          <span className="text-xs font-black uppercase tracking-widest">{t('team.add')}</span>
+                          <span className="text-xs font-medium text-muted-foreground">{t('team.add')}</span>
                         </div>
                       </Link>
                     )}

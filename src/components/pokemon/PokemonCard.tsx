@@ -76,7 +76,7 @@ function hexToRgba(hex: string, alpha: number) {
 
 // Active state for an action toggle — tinted by the element's --chip accent.
 const CHIP_ACTIVE =
-  'border-[color-mix(in_oklab,var(--chip)_55%,transparent)] bg-[color-mix(in_oklab,var(--chip)_15%,transparent)] text-[var(--chip)] shadow-[2px_2px_0_color-mix(in_oklab,var(--chip)_35%,transparent)]';
+  'border-[color-mix(in_oklab,var(--chip)_55%,transparent)] bg-[color-mix(in_oklab,var(--chip)_15%,transparent)] text-[var(--chip)]';
 
 export function PokemonCardSkeleton() {
   return (
@@ -347,12 +347,9 @@ export const PokemonCard = memo(function PokemonCard({ name, index = 0, initialD
         />
 
         <div className="pokedex-card-actions pointer-events-none relative z-10 mb-1 flex w-full items-start justify-between sm:mb-1.5">
-          <div className="flex flex-col items-start gap-0.5">
-            <span className="cat-no text-[0.55rem] text-muted-foreground sm:text-[0.6rem]">Cat. No.</span>
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground sm:text-[11px]">
-              #{pokemonId.toString().padStart(3, '0')}
-            </span>
-          </div>
+          <span className="font-mono text-xs font-medium tabular-nums text-muted-foreground">
+            #{String(pokemonId).padStart(3, '0')}
+          </span>
           <div className="pointer-events-auto flex items-center gap-1">
             <button
               type="button"
@@ -364,7 +361,7 @@ export const PokemonCard = memo(function PokemonCard({ name, index = 0, initialD
                 'touch-target flex h-11 w-11 items-center justify-center rounded-sm border p-1 transition-[color,background-color,border-color,box-shadow,transform] duration-100 outline-none hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring/45 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                 isTeam
                   ? CHIP_ACTIVE
-                   : 'border-foreground/15 bg-background/55 text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+                  : 'border-border/70 bg-background/70 text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground',
                 !isTeam && teamFull && 'cursor-not-allowed opacity-30'
               )}
             >
@@ -381,7 +378,7 @@ export const PokemonCard = memo(function PokemonCard({ name, index = 0, initialD
                 'touch-target flex h-11 w-11 items-center justify-center rounded-sm border p-1 transition-[color,background-color,border-color,box-shadow,transform] duration-100 outline-none hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring/45 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                 isComp
                   ? CHIP_ACTIVE
-                   : 'border-foreground/15 bg-background/55 text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+                  : 'border-border/70 bg-background/70 text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground',
                 !isComp && compareFull && 'cursor-not-allowed opacity-30'
               )}
             >
@@ -397,7 +394,7 @@ export const PokemonCard = memo(function PokemonCard({ name, index = 0, initialD
                 'touch-target flex h-11 w-11 items-center justify-center rounded-sm border p-1 transition-[color,background-color,border-color,box-shadow,transform] duration-100 outline-none hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring/45 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                 isFav
                   ? CHIP_ACTIVE
-                  : 'border-foreground/15 bg-background/55 text-muted-foreground hover:border-foreground/30 hover:text-foreground'
+                  : 'border-border/70 bg-background/70 text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground'
               )}
             >
               <Heart className={cn('h-5 w-5 transition-all', isFav && 'fill-current scale-110')} />
@@ -478,8 +475,8 @@ export const PokemonCard = memo(function PokemonCard({ name, index = 0, initialD
         className={cn(
           'pokedex-card-caught absolute bottom-2 right-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-sm border transition-all duration-100 outline-none hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring/45 focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:bottom-2 sm:right-3',
           caught
-            ? 'border-primary/55 bg-primary text-primary-foreground shadow-[2px_2px_0_color-mix(in_oklab,var(--primary)_40%,transparent)]'
-            : 'border-foreground/20 bg-background/65 text-muted-foreground hover:border-foreground/40 hover:text-foreground'
+            ? 'border-primary/55 bg-primary text-primary-foreground'
+            : 'border-border/70 bg-background/70 text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground'
         )}
         aria-label={caught ? t('card.caught') : t('card.mark_caught')}
       >
