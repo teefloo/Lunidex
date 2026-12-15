@@ -56,11 +56,11 @@
   flex-wrap: wrap;
   justify-content: flex-start;
   gap: 0.35rem;
-  margin-bottom: 1.75rem;
-  border: 1px solid var(--tcg-divider);
-  border-radius: 0.8rem;
+  margin: 0 auto 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
   background: var(--tcg-raised);
-  padding: 0.3rem;
+  padding: 0.25rem;
 }
 
 .tcg-app .tcg-local-navigation-main,
@@ -74,12 +74,12 @@
 }
 
 .tcg-app .tcg-local-navigation-link {
-  min-height: 2.75rem;
+  min-height: 2.25rem;
   border: 1px solid transparent;
-  border-radius: 0.55rem;
+  border-radius: 0.5rem;
   color: color-mix(in oklab, var(--foreground) 68%, transparent);
-  font-size: 0.76rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 500;
   padding-inline: 0.75rem;
 }
 
@@ -277,10 +277,11 @@
 .tcg-app .sealed-subnav {
   flex-wrap: nowrap;
   gap: 0.35rem;
-  border: 1px solid var(--tcg-divider);
-  border-radius: 0.8rem;
+  margin: 0 auto 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
   background: var(--card);
-  padding: 0.3rem;
+  padding: 0.25rem;
 }
 
 .tcg-app .sealed-subnav-primary {
@@ -294,10 +295,10 @@
 
 .tcg-app .sealed-subnav-link,
 .tcg-app .sealed-subnav-menu-trigger {
-  min-height: 2.75rem;
-  border-radius: 0.55rem;
-  font-size: 0.76rem;
-  font-weight: 700;
+  min-height: 2.25rem;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 500;
   padding-inline: 0.7rem;
   /* Do not interpolate text and surface colors across light/dark themes. */
   transition: none;
@@ -357,7 +358,9 @@
     overscroll-behavior-x: contain;
   }
 
-  .tcg-app .tcg-local-navigation-link {
+  .tcg-app .tcg-local-navigation-link,
+  .tcg-app .sealed-subnav-link,
+  .tcg-app .sealed-subnav-menu-trigger {
     min-height: 2.75rem;
     padding-inline: 0.65rem;
   }
