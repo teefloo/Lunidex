@@ -4,6 +4,8 @@ import { useCallback, useContext, useEffect, useRef, useState, type ComponentTyp
 
 import { scheduleIdleTask } from '@/lib/idle-scheduler';
 import { AuthContext } from '@/lib/auth/AuthProvider';
+import { attemptStaleAssetRecovery, isStaleChunkError } from '@/lib/pwa-recovery';
+import { reportFallback, reportSentryException } from '@/lib/sentry-observability';
 import { onSyncAccessRetry, setSyncAccessStatus } from '@/store/sync-access';
 
 type DeferredComponents = {
@@ -32,6 +34,7 @@ export function IdleClientServices() {
   const [components, setComponents] = useState<DeferredComponents | null>(null);
   const [AccountSyncBridgeComponent, setAccountSyncBridgeComponent] = useState<ComponentType | null>(null);
   const syncLoadStatusRef = useRef<'idle' | 'loading' | 'loaded' | 'failed'>('idle');
+  const chunkLoadFailedRef = useRef(false);
   const activeRef = useRef(true);
 
   useEffect(() => {
@@ -43,6 +46,17 @@ export function IdleClientServices() {
     return () => {
       activeRef.current = false;
     };
+  }, []);
+
+  const markSyncLoadFailed = useCallback(() => {
+    syncLoadStatusRef.current = 'failed';
+    const currentAuth = authRef.current;
+    const definitivelySignedOut = Boolean(
+      currentAuth?.enabled && !currentAuth.loading && !currentAuth.user && currentAuth.sessionStatus === 'resolved',
+    );
+    if (!definitivelySignedOut) {
+      setSyncAccessStatus('unavailable');
+    }
   }, []);
 
   const loadAccountSyncBridge = useCallback((allowRetry = false) => {
@@ -60,31 +74,45 @@ export function IdleClientServices() {
         if (!activeRef.current) return;
         const Bridge = mod?.AccountSyncBridge ?? null;
         if (!Bridge) {
-          syncLoadStatusRef.current = 'failed';
-          const currentAuth = authRef.current;
-          const definitivelySignedOut = Boolean(
-            currentAuth?.enabled && !currentAuth.loading && !currentAuth.user && currentAuth.sessionStatus === 'resolved',
-          );
-          if (!definitivelySignedOut) {
-            setSyncAccessStatus('unavailable');
-          }
+          markSyncLoadFailed();
           return;
         }
+        chunkLoadFailedRef.current = false;
         syncLoadStatusRef.current = 'loaded';
         setAccountSyncBridgeComponent(() => Bridge);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!activeRef.current) return;
-        syncLoadStatusRef.current = 'failed';
-        const currentAuth = authRef.current;
-        const definitivelySignedOut = Boolean(
-          currentAuth?.enabled && !currentAuth.loading && !currentAuth.user && currentAuth.sessionStatus === 'resolved',
-        );
-        if (!definitivelySignedOut) {
-          setSyncAccessStatus('unavailable');
+        const staleChunk = isStaleChunkError(error);
+        chunkLoadFailedRef.current = staleChunk;
+        const errorType = staleChunk
+          ? 'ChunkLoadError'
+          : error instanceof Error
+            ? error.name
+            : 'UnknownError';
+
+        reportSentryException(error, {
+          feature: 'sync',
+          operation: 'load-sync-bridge',
+          error_type: errorType,
+        });
+        reportFallback('sync-unavailable', {
+          feature: 'sync',
+          operation: 'load-sync-bridge',
+          error_type: errorType,
+        });
+
+        if (staleChunk && (typeof navigator === 'undefined' || navigator.onLine)) {
+          void attemptStaleAssetRecovery('sync-bridge-chunk').then((recovered) => {
+            if (!activeRef.current || recovered) return;
+            markSyncLoadFailed();
+          });
+          return;
         }
+
+        markSyncLoadFailed();
       });
-  }, []);
+  }, [markSyncLoadFailed]);
 
   useEffect(() => onSyncAccessRetry(() => {
     if (process.env.NEXT_PUBLIC_BETTER_AUTH_ENABLED !== 'true') {
@@ -92,6 +120,10 @@ export function IdleClientServices() {
       return;
     }
     if (syncLoadStatusRef.current === 'loaded') return;
+    if (chunkLoadFailedRef.current) {
+      void attemptStaleAssetRecovery('sync-bridge-manual-retry', { force: true });
+      return;
+    }
     setSyncAccessStatus('checking');
     loadAccountSyncBridge(true);
   }), [loadAccountSyncBridge]);
