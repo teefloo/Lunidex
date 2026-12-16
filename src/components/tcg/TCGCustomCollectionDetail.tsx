@@ -484,9 +484,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                   {(valuationQuery.data?.unavailableCount ?? ownedPhysicalCount) > 0 && <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data?.unavailableCount ?? ownedPhysicalCount })}</p>}
                 </>
               )}
-              <p className="mt-3 text-[10px] leading-5 text-foreground/45">{t('tcg.custom_collections.value_market_only')}</p>
-              <p className="mt-1 text-[10px] leading-5 text-foreground/45">{t('tcg.custom_collections.value_no_trend')}</p>
-              <p className="mt-1 text-[10px] leading-5 text-foreground/45">{t('tcg.custom_collections.value_method')}</p>
+              {Boolean(valuationQuery.data?.groups.length) && <p className="mt-3 text-xs text-muted-foreground">{t('tcg.market_price_indicative')}</p>}
             </section>
 
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">

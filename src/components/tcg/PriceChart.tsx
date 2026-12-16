@@ -29,17 +29,11 @@ function formatDate(iso: string, locale: string): string {
   return new Date(iso).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
-function formatTimestamp(iso: string, locale: string): string | null {
-  const timestamp = new Date(iso);
-  if (!Number.isFinite(timestamp.getTime())) return null;
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
-}
-
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(amount);
 }
 
-function TrendBadge({ pct, label }: { pct: number | null; label: string }) {
+function TrendBadge({ pct, label, locale }: { pct: number | null; label: string; locale: string }) {
   if (pct == null) return null;
   const isPositive = pct > 0;
   const isNeutral = Math.abs(pct) < 0.5;
@@ -48,7 +42,12 @@ function TrendBadge({ pct, label }: { pct: number | null; label: string }) {
     isNeutral ? 'bg-foreground/10 text-muted-foreground' : isPositive ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-200' : 'bg-rose-500/15 text-rose-700 dark:text-rose-200',
   )}>
     {isNeutral ? <Minus className="h-3 w-3" /> : isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-    {label} {isPositive ? '+' : ''}{pct.toFixed(1)}%
+    {label} {new Intl.NumberFormat(locale, {
+      style: 'percent',
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+      signDisplay: 'exceptZero',
+    }).format(pct / 100)}
   </span>;
 }
 
@@ -76,19 +75,15 @@ export function PriceChart({ cardId, language }: PriceChartProps) {
   if (isPending) return <PriceChartSkeleton />;
 
   const variantLabel = (variant: TCGPriceVariant) => t(`tcg.price_history_variant_${variant}`);
-  const daysButtons: Array<{ label: string; value: Days }> = [
-    { label: '7d', value: 7 }, { label: '30d', value: 30 }, { label: '90d', value: 90 },
-  ];
-  const errorMessage = isError || historyStatus === 'unavailable' || historyStatus === 'empty'
+  const daysButtons: Days[] = [7, 30, 90];
+  const shortDays = new Intl.NumberFormat(interfaceLanguage, { style: 'unit', unit: 'day', unitDisplay: 'narrow' });
+  const longDays = new Intl.NumberFormat(interfaceLanguage, { style: 'unit', unit: 'day', unitDisplay: 'long' });
+  const errorMessage = isError || historyStatus === 'unavailable' || historyStatus === 'empty' || historyStatus === 'unqualified-history'
     ? t('tcg.price_history_unavailable')
-    : historyStatus === 'unqualified-history'
-      ? t('tcg.price_history_unqualified')
-      : historyStatus === 'insufficient-data'
-        ? t('tcg.price_history_insufficient')
-        : null;
+    : historyStatus === 'insufficient-data'
+      ? t('tcg.price_history_insufficient')
+      : null;
 
-  const latest = history?.at(-1);
-  const latestSnapshotLabel = latest ? formatTimestamp(latest.source_observed_at, interfaceLanguage) : null;
   const trend = computePriceTrend(history ?? []);
   const chartData = (history ?? []).map((entry) => ({
     date: formatDate(entry.source_observed_at, interfaceLanguage),
@@ -99,7 +94,7 @@ export function PriceChart({ cardId, language }: PriceChartProps) {
   return <section className="space-y-4 rounded-2xl border border-border/55 bg-background/20 p-4 sm:p-5">
     <div className="flex flex-wrap items-center gap-3">
       <h3 className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">{t('tcg.price_history')}</h3>
-      <TrendBadge pct={trend.eurChange} label="EUR" />
+      <TrendBadge pct={trend.eurChange} label="EUR" locale={interfaceLanguage} />
       {availableVariants.length > 1 ? <label className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
         <span>{t('tcg.price_history_variant')}</span>
         <select value={selectedVariant} onChange={(event) => setRequestedVariant(event.currentTarget.value as TCGPriceVariant)} className="glass-control h-11 rounded-lg px-3 text-xs text-foreground">
@@ -107,10 +102,10 @@ export function PriceChart({ cardId, language }: PriceChartProps) {
         </select>
       </label> : null}
       <div className="ml-auto flex gap-1">
-        {daysButtons.map(({ label, value }) => <button key={value} type="button" onClick={() => setDays(value)} aria-pressed={days === value} className={cn(
+        {daysButtons.map((value) => <button key={value} type="button" onClick={() => setDays(value)} aria-label={longDays.format(value)} aria-pressed={days === value} className={cn(
           'touch-target min-w-11 rounded-lg border px-2.5 text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card',
           days === value ? 'border-primary bg-primary text-primary-foreground shadow-[var(--shadow-pixel-sm)]' : 'border-border/50 bg-card/50 text-muted-foreground hover:border-primary/40 hover:bg-card/70 hover:text-foreground',
-        )}>{label}</button>)}
+        )}>{shortDays.format(value)}</button>)}
       </div>
     </div>
 
@@ -126,11 +121,10 @@ export function PriceChart({ cardId, language }: PriceChartProps) {
       </ResponsiveContainer>
     </div>}
 
-    <div className="space-y-1 text-right text-[11px] text-muted-foreground">
-      <p>{t('tcg.price_history_metric')} · {t(`tcg.price_history_variant_${selectedVariant}`)}</p>
-      <p>{t('tcg.price_history_scope')}</p>
-      {latestSnapshotLabel ? <p>{t('tcg.price_history_last_snapshot', { date: latestSnapshotLabel })}</p> : null}
-      <p>{t('tcg.price_history_capture_note')}</p>
-    </div>
+    {!errorMessage && (
+      <p className="text-xs text-muted-foreground">
+        {t('tcg.price_history_metric')} · {t(`tcg.price_history_variant_${selectedVariant}`)} · {t('tcg.price_history_scope')}
+      </p>
+    )}
   </section>;
 }

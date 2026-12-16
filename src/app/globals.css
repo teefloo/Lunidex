@@ -1251,10 +1251,6 @@ h1 { letter-spacing: -0.025em; }
   color: var(--primary);
 }
 
-.sealed-subnav-menu {
-  position: relative;
-}
-
 .sealed-subnav-menu-trigger {
   list-style: none;
 }
@@ -1270,16 +1266,28 @@ h1 { letter-spacing: -0.025em; }
 .sealed-subnav-menu-panel {
   position: absolute;
   top: calc(100% + 0.25rem);
-  left: 0;
+  left: clamp(0px, var(--sealed-menu-left, 100%), max(0px, calc(100% - 12rem)));
   z-index: 30;
   display: grid;
-  min-width: 12rem;
+  width: min(12rem, 100%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   gap: 0.15rem;
   border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
   border-radius: 0.6rem;
   background: var(--card);
   box-shadow: 0 0.9rem 2.25rem color-mix(in oklab, var(--pixel-shadow) 65%, transparent);
   padding: 0.4rem;
+}
+
+.sealed-subnav-menu-panel[data-side='top'] {
+  top: auto;
+  bottom: calc(100% + 0.25rem);
+}
+
+.sealed-subnav-menu-panel .sealed-subnav-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sealed-subnav :focus-visible {
@@ -1566,20 +1574,6 @@ h1 { letter-spacing: -0.025em; }
     max-width: 100%;
     overflow-wrap: anywhere;
     white-space: normal;
-  }
-
-  .sealed-subnav-menu[open] {
-    flex: 1 1 100%;
-    min-width: 0;
-    width: 100%;
-  }
-
-  .sealed-subnav-menu-panel {
-    position: static;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    margin-top: 0.25rem;
   }
 
   .tcg-local-navigation-links {
