@@ -251,6 +251,109 @@ const specification = {
         } },
       }),
     },
+    '/binders': {
+      get: secured('List custom card binders', {
+        parameters: [
+          { name: 'q', in: 'query', schema: { type: 'string', maxLength: 120 } },
+          { name: 'cursor', in: 'query', schema: { type: 'string' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 } },
+        ],
+        responses: { ...privateResponses, '200': {
+          description: 'Paged custom binders; cursor becomes 409 after binder changes.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: [{ id: '00000000-0000-4000-8000-000000000010', name: 'Trade Binder', description: null, cardCount: 12, physicalCount: 18, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:00:00Z' }], meta: { limit: 25, total: 1, nextCursor: null } } } },
+        } },
+      }),
+      post: secured('Create a custom card binder', {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BinderCreateWrite' }, example: { name: 'Trade Binder', description: 'Cards available for trade' } } },
+        },
+        responses: { ...privateErrorResponses, '201': {
+          description: 'Custom binder created.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { binder: { id: '00000000-0000-4000-8000-000000000010', name: 'Trade Binder', description: 'Cards available for trade', cardCount: 0, physicalCount: 0, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:00:00Z' }, updatedAt: '2026-09-26T10:00:00Z' } } } },
+        } },
+      }),
+    },
+    '/binders/{binderId}': {
+      parameters: [{ name: 'binderId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      get: secured('Get one custom binder and its paged cards', {
+        parameters: [
+          { name: 'cursor', in: 'query', schema: { type: 'string' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 } },
+          { name: 'language', in: 'query', schema: { type: 'string' } },
+          { name: 'q', in: 'query', schema: { type: 'string', maxLength: 120 } },
+        ],
+        responses: { ...privateResponses, '200': {
+          description: 'Custom binder summary and paged card entries with global holdings.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { binder: { id: '00000000-0000-4000-8000-000000000010', name: 'Trade Binder', description: null, cardCount: 1, physicalCount: 2, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:00:00Z' }, cards: [{ cardId: 'base1-001', language: 'en', cardName: 'Alakazam', quantity: 2, addedAt: '2026-09-26T10:00:00Z', holdings: [{ setId: 'base1', variant: 'holo', quantity: 2 }] }] }, meta: { limit: 25, total: 1, nextCursor: null } } } },
+        } },
+      }),
+      patch: secured('Update a custom binder name or description', {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BinderUpdateWrite' }, example: { name: 'Updated Binder' } } },
+        },
+        responses: { ...privateResponses, '200': {
+          description: 'Updated custom binder summary.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { binder: { id: '00000000-0000-4000-8000-000000000010', name: 'Updated Binder', description: null, cardCount: 1, physicalCount: 2, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:05:00Z' }, updatedAt: '2026-09-26T10:05:00Z' } } } },
+        } },
+      }),
+    },
+    '/binders/{binderId}/cards': {
+      parameters: [{ name: 'binderId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      post: secured('Add cards to a custom binder in batch', {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BinderCardsAddWrite' }, example: { cards: [{ cardId: 'base1-001', language: 'en', variant: 'holo', quantity: 1 }], onDuplicate: 'increment', syncCollection: true } } },
+        },
+        responses: { ...privateResponses, '200': {
+          description: 'Updated binder summary and per-card batch results.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { binder: { id: '00000000-0000-4000-8000-000000000010', name: 'Trade Binder', description: null, cardCount: 1, physicalCount: 1, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:05:00Z' }, results: [{ cardId: 'base1-001', language: 'en', status: 'added', quantity: 1 }], updatedAt: '2026-09-26T10:05:00Z' } } } },
+        } },
+      }),
+    },
+    '/binders/{binderId}/cards/{cardId}': {
+      parameters: [
+        { name: 'binderId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        { name: 'cardId', in: 'path', required: true, schema: { type: 'string' } },
+      ],
+      put: secured('Set a card quantity inside a custom binder', {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BinderCardQuantityWrite' }, example: { language: 'en', quantity: 3, variant: 'holo', syncCollection: true } } },
+        },
+        responses: { ...privateResponses, '200': {
+          description: 'Updated binder card entry and binder summary.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { card: { cardId: 'base1-001', language: 'en', cardName: 'Alakazam', quantity: 3, addedAt: '2026-09-26T10:00:00Z', holdings: [{ setId: 'base1', variant: 'holo', quantity: 3 }] }, binder: { id: '00000000-0000-4000-8000-000000000010', name: 'Trade Binder', description: null, cardCount: 1, physicalCount: 3, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:05:00Z' }, updatedAt: '2026-09-26T10:05:00Z' } } } },
+        } },
+      }),
+    },
+    '/binders/{binderId}/cards/remove': {
+      parameters: [{ name: 'binderId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      post: secured('Remove cards from a custom binder without deleting global holdings', {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BinderCardsRemoveWrite' }, example: { cards: [{ cardId: 'base1-001', language: 'en' }] } } },
+        },
+        responses: { ...privateResponses, '200': {
+          description: 'Updated binder summary with removed and not-found entries.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { binder: { id: '00000000-0000-4000-8000-000000000010', name: 'Trade Binder', description: null, cardCount: 0, physicalCount: 0, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:05:00Z' }, removed: [{ cardId: 'base1-001', language: 'en' }], notFound: [], updatedAt: '2026-09-26T10:05:00Z' } } } },
+        } },
+      }),
+    },
+    '/binders/{binderId}/cards/move': {
+      parameters: [{ name: 'binderId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      post: secured('Move cards atomically from one custom binder to another', {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BinderCardsMoveWrite' }, example: { targetBinderId: '00000000-0000-4000-8000-000000000011', cards: [{ cardId: 'base1-001', language: 'en', quantity: 1 }] } } },
+        },
+        responses: { ...privateResponses, '200': {
+          description: 'Updated source and target binder summaries and moved entries.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { sourceBinder: { id: '00000000-0000-4000-8000-000000000010', name: 'Trade Binder', description: null, cardCount: 1, physicalCount: 1, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:05:00Z' }, targetBinder: { id: '00000000-0000-4000-8000-000000000011', name: 'Vault', description: null, cardCount: 1, physicalCount: 1, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:05:00Z' }, moved: [{ cardId: 'base1-001', language: 'en', quantity: 1 }], updatedAt: '2026-09-26T10:05:00Z' } } } },
+        } },
+      }),
+    },
     '/sealed/catalogue': {
       get: secured('Search the Cardmarket sealed product catalogue', {
         parameters: [
@@ -375,6 +478,78 @@ const specification = {
           cardId: { type: 'string' }, collectionKey: { type: 'string' }, setId: { type: ['string', 'null'] },
           language: { type: ['string', 'null'] }, variant: { type: 'string' }, quantity: { type: 'integer', minimum: 0 },
           legacy: { type: 'boolean' },
+        },
+      },
+      BinderSummary: {
+        type: 'object', required: ['id', 'name', 'description', 'cardCount', 'physicalCount', 'createdAt', 'updatedAt'], properties: {
+          id: { type: 'string', format: 'uuid' },
+          name: { type: 'string', minLength: 1, maxLength: 120 },
+          description: { type: ['string', 'null'], maxLength: 2000 },
+          cardCount: { type: 'integer', minimum: 0 },
+          physicalCount: { type: 'integer', minimum: 0 },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      BinderCreateWrite: {
+        type: 'object', required: ['name'], properties: {
+          name: { type: 'string', minLength: 1, maxLength: 120 },
+          description: { type: ['string', 'null'], maxLength: 2000 },
+        },
+      },
+      BinderUpdateWrite: {
+        type: 'object', properties: {
+          name: { type: 'string', minLength: 1, maxLength: 120 },
+          description: { type: ['string', 'null'], maxLength: 2000 },
+        },
+      },
+      BinderCardAddItem: {
+        type: 'object', required: ['cardId', 'language'], properties: {
+          cardId: { type: 'string' },
+          language: { type: 'string', example: 'en' },
+          variant: { type: 'string', enum: ['unspecified', 'normal', 'reverse', 'holo'], default: 'unspecified' },
+          quantity: { type: 'integer', minimum: 0, maximum: 9999, default: 1 },
+        },
+      },
+      BinderCardsAddWrite: {
+        type: 'object', required: ['cards'], properties: {
+          cards: { type: 'array', minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/BinderCardAddItem' } },
+          onDuplicate: { type: 'string', enum: ['increment', 'set', 'skip'], default: 'increment' },
+          syncCollection: { type: 'boolean', default: true },
+        },
+      },
+      BinderCardQuantityWrite: {
+        type: 'object', required: ['language', 'quantity'], properties: {
+          language: { type: 'string', example: 'en' },
+          quantity: { type: 'integer', minimum: 0, maximum: 9999 },
+          variant: { type: 'string', enum: ['unspecified', 'normal', 'reverse', 'holo'], default: 'unspecified' },
+          syncCollection: { type: 'boolean', default: true },
+        },
+      },
+      BinderCardsRemoveWrite: {
+        type: 'object', required: ['cards'], properties: {
+          cards: {
+            type: 'array', minItems: 1, maxItems: 100, items: {
+              type: 'object', required: ['cardId', 'language'], properties: {
+                cardId: { type: 'string' },
+                language: { type: 'string', example: 'en' },
+              },
+            },
+          },
+        },
+      },
+      BinderCardsMoveWrite: {
+        type: 'object', required: ['targetBinderId', 'cards'], properties: {
+          targetBinderId: { type: 'string', format: 'uuid' },
+          cards: {
+            type: 'array', minItems: 1, maxItems: 100, items: {
+              type: 'object', required: ['cardId', 'language'], properties: {
+                cardId: { type: 'string' },
+                language: { type: 'string', example: 'en' },
+                quantity: { type: 'integer', minimum: 1, maximum: 9999 },
+              },
+            },
+          },
         },
       },
       SealedPosition: {

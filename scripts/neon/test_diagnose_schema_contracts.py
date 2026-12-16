@@ -632,7 +632,7 @@ class WorkflowSafetyTests(unittest.TestCase):
 
         self.assertIn("pull_request:", workflow)
         self.assertIn("workflow_dispatch:", workflow)
-        self.assertIn("image: postgres:17", workflow)
+        self.assertRegex(workflow, r"image: (?:mirror\.gcr\.io/library/)?postgres:17")
         self.assertIn("LUNIDEX_EPHEMERAL_POSTGRES: 'true'", workflow)
         self.assertIn("python3 scripts/neon/test_corrective_migrations.py", workflow)
         self.assertNotIn("MIGRATION_SOURCE_DATABASE_URL", workflow)
