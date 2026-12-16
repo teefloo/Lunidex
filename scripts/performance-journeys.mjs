@@ -128,7 +128,10 @@ try {
         () => page.waitForURL('**tcgLang=fr**'));
       await tcgSearch.fill('');
       await page.waitForFunction(() => !new URL(location.href).searchParams.has('q'));
-      await record('tcg-set', () => page.getByRole('combobox', { name: 'Extension', exact: true }).selectOption('base1'),
+      await record('tcg-set', async () => {
+        await page.getByRole('combobox', { name: 'Extension', exact: true }).click();
+        await page.getByRole('option').filter({ hasText: /base1/i }).first().click();
+      },
         () => page.getByRole('button', { name: /Voir les détails de Dracaufeu/i }).first().waitFor());
       await page.getByRole('button', { name: 'Filtres', exact: true }).click();
       await record('tcg-view', () => page.getByRole('radio', { name: 'Vue liste', exact: true }).click(),

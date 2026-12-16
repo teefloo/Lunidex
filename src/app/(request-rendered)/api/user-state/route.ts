@@ -14,6 +14,10 @@ interface UserStateRow {
   updated_at: string;
 }
 
+interface UpdatedUserStateRow {
+  updated_at: string;
+}
+
 interface UserStatePayload {
   data?: unknown;
   expectedUpdatedAt?: unknown;
@@ -126,22 +130,22 @@ async function putUserState(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
   }
 
-  let updatedRows: UserStateRow[];
+  let updatedRows: UpdatedUserStateRow[];
   try {
     updatedRows = expectedUpdatedAt === null || expectedUpdatedAt === undefined
       ? await sql`
         insert into public.user_state (user_id, data)
         values (${user.id}::uuid, ${serialized}::jsonb)
         on conflict (user_id) do nothing
-        returning data, updated_at::text as updated_at
-      ` as UserStateRow[]
+        returning updated_at::text as updated_at
+      ` as UpdatedUserStateRow[]
       : await sql`
         update public.user_state
         set data = ${serialized}::jsonb
         where user_id = ${user.id}::uuid
           and updated_at = ${expectedUpdatedAt}::timestamptz
-        returning data, updated_at::text as updated_at
-      ` as UserStateRow[];
+        returning updated_at::text as updated_at
+      ` as UpdatedUserStateRow[];
   } catch (error) {
     if (isInactiveAccountError(error)) {
       return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
@@ -152,7 +156,7 @@ async function putUserState(request: NextRequest): Promise<NextResponse> {
 
   const updated = updatedRows[0];
   if (updated) {
-    return NextResponse.json({ ok: true, data: updated.data, updatedAt: updated.updated_at }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json({ ok: true, data: normalizedData, updatedAt: updated.updated_at }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
 
   const current = await getCurrentState(sql, user.id);

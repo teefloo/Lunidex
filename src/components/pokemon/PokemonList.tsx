@@ -26,8 +26,10 @@ import {
   comparePokemonMeasurements,
   getExactNumericPokemonId,
   isHeightWithinRange,
+  matchesPokemonSearch,
   normalizeSearchText,
   needsDetailedPokemonData,
+  type PokemonSearchNameCache,
   shouldShowInitialPokemonListError,
   shouldUseCompletePokemonSummary,
 } from '@/lib/pokemon-filter-utils';
@@ -61,6 +63,8 @@ interface PokemonResultItem {
   shape?: string;
   species?: Partial<PokemonSpecies>;
 }
+
+const pokemonSearchNameCache: PokemonSearchNameCache = new WeakMap();
 
 export default function PokemonList({
   initialDisplayCount = POKEDEX_DEFAULT_DISPLAY_COUNT,
@@ -333,11 +337,7 @@ export default function PokemonList({
         const normalizedSearch = normalizeSearchText(searchTerm);
         const exactId = getExactNumericPokemonId(searchTerm);
         const partialIdSearch = searchTerm.trim();
-        results = results.filter((p) =>
-          normalizeSearchText(p.name).includes(normalizedSearch) ||
-          (exactId !== null ? p.id === exactId : p.id.toString().includes(partialIdSearch)) ||
-          p.localizedNames?.some((n: { name: string }) => normalizeSearchText(n.name).includes(normalizedSearch))
-        );
+        results = results.filter((p) => matchesPokemonSearch(p, normalizedSearch, exactId, partialIdSearch, pokemonSearchNameCache));
       }
 
       if (showFavoritesOnly) results = results.filter(p => favoritesSet?.has(p.id) ?? false);

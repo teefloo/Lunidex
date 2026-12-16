@@ -4,8 +4,10 @@ import { supportedLanguages } from './languages';
 import {
   getEditorialClientTranslations,
   getPublicClientTranslations,
+  getStaticLocaleClientTranslations,
   getServerTranslations,
   isEditorialClientRoute,
+  STATIC_LOCALE_CLIENT_TRANSLATION_PATHS,
 } from './server-i18n';
 
 const serverOnlyNamespaces = ['editorial', 'anniversary_30', 'faq', 'about', 'quiz_guide'] as const;
@@ -76,6 +78,35 @@ describe('getEditorialClientTranslations', () => {
       expect(serverTcg.nav_catalog).toEqual(expect.any(String));
       expect(editorialTranslations).toHaveProperty('tcg.nav_catalog', serverTcg.nav_catalog);
       expect(editorialTranslations).toHaveProperty('investments.title', (serverTranslations.investments as { title: string }).title);
+    }
+  });
+});
+
+describe('getStaticLocaleClientTranslations', () => {
+  it('ships only the shared shell, home, and Pokédex strings for every locale', () => {
+    for (const language of supportedLanguages) {
+      const selected = getStaticLocaleClientTranslations(language) as unknown as Record<string, unknown>;
+      const serverTranslations = getServerTranslations(language) as unknown as Record<string, unknown>;
+
+      for (const path of STATIC_LOCALE_CLIENT_TRANSLATION_PATHS) {
+        const segments = path.split('.');
+        let selectedValue: unknown = selected;
+        let serverValue: unknown = serverTranslations;
+
+        for (const segment of segments) {
+          selectedValue = (selectedValue as Record<string, unknown> | undefined)?.[segment];
+          serverValue = (serverValue as Record<string, unknown> | undefined)?.[segment];
+        }
+
+        expect(serverValue, `${language}:${path} should exist`).not.toBeUndefined();
+        expect(selectedValue, `${language}:${path}`).toEqual(serverValue);
+      }
+
+      expect(selected).not.toHaveProperty('editorial');
+      expect(selected).not.toHaveProperty('tcg.sets');
+      expect(selected).not.toHaveProperty('tcg.collection');
+      expect(selected).not.toHaveProperty('dashboard.overview_heading');
+      expect(Buffer.byteLength(JSON.stringify(selected))).toBeLessThan(30_000);
     }
   });
 });

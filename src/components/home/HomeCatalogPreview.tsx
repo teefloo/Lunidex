@@ -6,7 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { TCGCard } from '@/types/tcg';
 import { TCG_CARD_PLACEHOLDER, getTCGCardImageCandidates } from '@/lib/tcg-images';
-import { useTranslation } from '@/lib/i18n';
+import { loadLanguage, useTranslation } from '@/lib/i18n';
 import { localeHref } from '@/lib/seo';
 import { getCanonicalTcgRarity } from '@/lib/tcg-rarity';
 import {
@@ -18,8 +18,11 @@ import {
 } from '@/lib/home-catalog-preview';
 import type { SupportedLanguage } from '@/lib/languages';
 
+const loadTCGCardDetailModal = () =>
+  import('@/components/tcg/TCGCardDetailModal').then((module) => module.TCGCardDetailModal);
+
 const TCGCardDetailModal = dynamic(
-  () => import('@/components/tcg/TCGCardDetailModal').then((module) => module.TCGCardDetailModal),
+  () => loadTCGCardDetailModal().then((component) => ({ default: component })),
   { ssr: false },
 );
 
@@ -94,7 +97,7 @@ function getCardSlots(cards: readonly HomeCatalogPreviewCard[]): (HomeCatalogPre
 }
 
 export default function HomeCatalogPreview({ cards, language }: HomeCatalogPreviewProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [initialSelection] = useState(() => getInitialHomeCatalogSelection(cards));
   const [visibleCards, setVisibleCards] = useState(initialSelection);
   const visibleCardsRef = useRef<HomeCatalogPreviewCard[]>(initialSelection);
@@ -259,14 +262,31 @@ export default function HomeCatalogPreview({ cards, language }: HomeCatalogPrevi
             onClick={(event) => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
-              setSelectedCard({
+              const selectedCard = {
                 id: card.id,
                 localId: card.localId,
                 name: card.name,
                 rarity: card.rarity,
                 image: card.image,
                 set: card.set,
-              });
+              };
+
+              // The initial static-route bundle omits the large TCG detail
+              // dictionary. Load it only when the visitor opens a card.
+              const detailUrl = localeHref(`/tcg/cards/${encodeURIComponent(card.id)}`, language);
+              void Promise.all([
+                loadLanguage(i18n, language),
+                loadTCGCardDetailModal(),
+              ]).then(([loaded]) => {
+                if (loaded) {
+                  setSelectedCard(selectedCard);
+                  return;
+                }
+
+                // Keep the linked detail route available if an on-demand
+                // asset cannot be recovered.
+                window.location.assign(detailUrl);
+              }).catch(() => window.location.assign(detailUrl));
             }}
             className="home-catalog-preview-card"
             tabIndex={isLayerAccessible ? undefined : -1}

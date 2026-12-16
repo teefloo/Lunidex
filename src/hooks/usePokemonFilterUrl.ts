@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { usePrimeDexStore } from '@/store/primedex';
 import {
   parseHomeFilters,
@@ -10,7 +10,6 @@ import {
 } from '@/lib/pokemon-filter-url';
 
 export function usePokemonFilterUrl(): void {
-  const router = useRouter();
   const pathname = usePathname();
   const hydrated = usePrimeDexStore((state) => state._hasHydrated);
   const searchTerm = usePrimeDexStore((state) => state.searchTerm);
@@ -169,9 +168,9 @@ export function usePokemonFilterUrl(): void {
     const nextUrl = nextSearch ? `${pathname}?${nextSearch}` : pathname;
     const updateUrl = () => {
       if (searchChanged) {
-        router.replace(nextUrl, { scroll: false });
+        window.history.replaceState(null, '', nextUrl);
       } else {
-        router.push(nextUrl, { scroll: false });
+        window.history.pushState(null, '', nextUrl);
       }
       setUrlSearch(nextSearch);
     };
@@ -186,7 +185,6 @@ export function usePokemonFilterUrl(): void {
   }, [
     hydrated,
     pathname,
-    router,
     searchTerm,
     selectedTypes,
     selectedGeneration,

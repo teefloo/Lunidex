@@ -135,10 +135,7 @@ describe('/api/user-state', () => {
       data: { favorites: [25], tcgWishlistCards: ['base1-4'] },
       expectedUpdatedAt: '2026-10-20T10:00:00.000Z',
     };
-    mocks.sql.mockResolvedValueOnce([{
-      data: payload.data,
-      updated_at: '2026-10-20T10:01:00.000Z',
-    }]);
+    mocks.sql.mockResolvedValueOnce([{ updated_at: '2026-10-20T10:01:00.000Z' }]);
 
     const response = await PUT(makePutRequest(payload));
 
@@ -148,6 +145,9 @@ describe('/api/user-state', () => {
       data: payload.data,
       updatedAt: '2026-10-20T10:01:00.000Z',
     });
+    const queryText = (mocks.sql.mock.calls[0]?.[0] as TemplateStringsArray).join('?');
+    expect(queryText).toMatch(/returning\s+updated_at::text as updated_at/i);
+    expect(queryText).not.toMatch(/returning\s+data\b/i);
   });
 
   it('returns 409 on PUT /api/user-state when optimistic lock conflicts', async () => {

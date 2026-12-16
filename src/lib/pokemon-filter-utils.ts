@@ -18,12 +18,53 @@ export function normalizeSearchText(value: string): string {
     .trim();
 }
 
+export type PokemonSearchNameCache = WeakMap<object, {
+  normalizedName: string;
+  normalizedLocalizedNames?: string[];
+}>;
+
+export function matchesPokemonSearch(
+  pokemon: {
+    id: number;
+    name: string;
+    localizedNames?: readonly { name: string }[];
+  },
+  normalizedSearch: string,
+  exactId: number | null,
+  partialIdSearch: string,
+  cache?: PokemonSearchNameCache,
+): boolean {
+  const cached = cache?.get(pokemon);
+  const normalizedName = cached?.normalizedName ?? normalizeSearchText(pokemon.name);
+  if (normalizedName.includes(normalizedSearch)) {
+    if (!cached) cache?.set(pokemon, { normalizedName });
+    return true;
+  }
+
+  if (exactId !== null ? pokemon.id === exactId : pokemon.id.toString().includes(partialIdSearch)) {
+    if (!cached) cache?.set(pokemon, { normalizedName });
+    return true;
+  }
+
+  const normalizedLocalizedNames = cached?.normalizedLocalizedNames
+    ?? pokemon.localizedNames?.map(({ name }) => normalizeSearchText(name))
+    ?? [];
+  if (cache && cached?.normalizedLocalizedNames === undefined) {
+    cache.set(pokemon, { normalizedName, normalizedLocalizedNames });
+  }
+  return normalizedLocalizedNames.some((name) => name.includes(normalizedSearch));
+}
+
 /** A debounced search may update global state only while it still represents user input. */
 export function shouldCommitPokemonSearch(
   localSearch: string,
   pendingUserSearch: string | null,
 ): boolean {
   return pendingUserSearch !== null && pendingUserSearch === localSearch;
+}
+
+export function getPokemonSearchDebounceMs(hasCachedSummary: boolean): number {
+  return hasCachedSummary ? 80 : 300;
 }
 
 export function getPokemonSearchFromUrl(search: string): string {

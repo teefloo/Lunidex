@@ -31,7 +31,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { ShareButton } from '@/components/share/ShareButton';
-import { useMemo, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import { analyzeTeam, calculateSynergyScore } from '@/lib/team-analysis';
@@ -73,6 +73,7 @@ const MoveCoverageChecker = dynamic(
 
 export default function TeamPage() {
   const actionsMenuRef = useRef<HTMLDetailsElement>(null);
+  const actionsMenuFrameRef = useRef<number | null>(null);
   const { team: savedTeam, addToTeam, removeFromTeam, clearTeam } = usePrimeDexStore(useShallow((state) => ({
     team: state.team,
     addToTeam: state.addToTeam,
@@ -94,18 +95,66 @@ export default function TeamPage() {
 
   const resolvedLang = useClientLanguage();
 
-  const keepActionsMenuVisible = () => {
-    window.requestAnimationFrame(() => {
-      const menu = actionsMenuRef.current;
-      const panel = menu?.querySelector<HTMLElement>('.team-actions-menu-panel');
-      if (!menu?.open || !panel) return;
+  const keepActionsMenuVisible = useCallback(() => {
+    if (actionsMenuFrameRef.current !== null) {
+      window.cancelAnimationFrame(actionsMenuFrameRef.current);
+    }
 
-      const bottomNav = document.querySelector<HTMLElement>('.primary-bottom-nav');
-      const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
-      const overflow = panel.getBoundingClientRect().bottom - visibleBottom;
-      if (overflow > 0) window.scrollBy({ top: overflow + 12, behavior: 'auto' });
+    actionsMenuFrameRef.current = window.requestAnimationFrame(() => {
+      actionsMenuFrameRef.current = window.requestAnimationFrame(() => {
+        actionsMenuFrameRef.current = null;
+        const menu = actionsMenuRef.current;
+        const panel = menu?.querySelector<HTMLElement>('.team-actions-menu-panel');
+        if (!menu?.open || !panel) return;
+
+        const bottomNav = document.querySelector<HTMLElement>('.primary-bottom-nav');
+        const visibleBottom = bottomNav?.getBoundingClientRect().top ?? window.innerHeight;
+        const overflow = panel.getBoundingClientRect().bottom - visibleBottom;
+        if (overflow > 0) window.scrollBy({ top: overflow + 12, behavior: 'auto' });
+      });
     });
-  };
+  }, []);
+
+  useLayoutEffect(() => {
+    const menu = actionsMenuRef.current;
+    const panel = menu?.querySelector<HTMLElement>('.team-actions-menu-panel');
+    if (!menu || !panel) return;
+
+    const bottomNav = document.querySelector<HTMLElement>('.primary-bottom-nav');
+    const pageHeader = menu.closest<HTMLElement>('.page-header-surface');
+    const resizeObserver = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => {
+        if (menu.open) keepActionsMenuVisible();
+      });
+    const mainContent = document.getElementById('main-content');
+    const main = menu.closest<HTMLElement>('main');
+
+    resizeObserver?.observe(panel);
+    resizeObserver?.observe(menu);
+    if (pageHeader) resizeObserver?.observe(pageHeader);
+    if (main) resizeObserver?.observe(main);
+    if (mainContent) resizeObserver?.observe(mainContent);
+    resizeObserver?.observe(document.body);
+    resizeObserver?.observe(document.documentElement);
+    if (bottomNav) resizeObserver?.observe(bottomNav);
+
+    const handleViewportResize = () => keepActionsMenuVisible();
+    window.addEventListener('resize', handleViewportResize);
+
+    // A native <details> can open before React hydrates and miss onToggle.
+    // Reconcile its current state once the page's client layout is attached.
+    if (menu.open) keepActionsMenuVisible();
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', handleViewportResize);
+      if (actionsMenuFrameRef.current !== null) {
+        window.cancelAnimationFrame(actionsMenuFrameRef.current);
+        actionsMenuFrameRef.current = null;
+      }
+    };
+  }, [isSharedTeam, keepActionsMenuVisible]);
 
   useEffect(() => {
     const closeOnOutsidePointer = (event: PointerEvent) => {

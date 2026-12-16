@@ -43,5 +43,9 @@ export default async function LocaleRootLayout({
   const { locale } = await params;
   if (!isSupportedLanguage(locale)) notFound();
 
-  return <RootLayoutDocument lang={locale}>{children}</RootLayoutDocument>;
+  return (
+    <RootLayoutDocument lang={locale} staticLocaleRoutes>
+      {children}
+    </RootLayoutDocument>
+  );
 }

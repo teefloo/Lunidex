@@ -244,8 +244,14 @@ export function TCGResearchDesk({
     const query = params.toString();
     const current = searchParams.toString();
     if (query === current) return;
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }, [hasHydrated, isCatalogRoute, mounted, pathname, resolvedLang, router, searchParams, urlFilters, viewMode]);
+    const nextUrl = query ? `${pathname}?${query}` : pathname;
+    const urlDataLanguage = parsedState.tcgLang ?? initialTcgLanguage;
+    if (urlDataLanguage === resolvedLang) {
+      window.history.replaceState(null, '', nextUrl);
+    } else {
+      router.replace(nextUrl, { scroll: false });
+    }
+  }, [hasHydrated, initialTcgLanguage, isCatalogRoute, mounted, parsedState.tcgLang, pathname, resolvedLang, router, searchParams, urlFilters, viewMode]);
 
   const ownershipQueryKey = effectiveFilters.ownedState && effectiveFilters.ownedState !== 'all'
     ? { owned: tcgOwnedCards, wishlist: tcgWishlistCards }
@@ -275,7 +281,17 @@ export function TCGResearchDesk({
     refetch: refetchCatalog,
   } = useInfiniteQuery({
     queryKey: tcgKeys.catalog(effectiveFilters, resolvedLang, 24, ownershipQueryKey),
-    queryFn: async ({ pageParam, signal }) => searchCards(effectiveFilters, resolvedLang, pageParam, 24, signal, ownedIds, wishlistIds, false),
+    queryFn: async ({ pageParam, signal }) => searchCards(
+      effectiveFilters,
+      resolvedLang,
+      pageParam,
+      24,
+      signal,
+      ownedIds,
+      wishlistIds,
+      false,
+      { hydrateVisualMetadata: false },
+    ),
     initialPageParam: 1,
     getNextPageParam: (lastPage, pages) => lastPage.hasMore ? pages.length + 1 : undefined,
     enabled: mounted && hasHydrated && !isResolvingDefaultSet,

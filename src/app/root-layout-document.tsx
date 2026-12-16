@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import {
   getEditorialClientTranslations,
   getPublicClientTranslations,
+  getStaticLocaleClientTranslations,
   getServerTForLanguage,
   isEditorialClientRoute,
 } from '@/lib/server-i18n';
@@ -48,6 +49,7 @@ export interface RootLayoutDocumentProps {
   children: ReactNode;
   lang: SupportedLanguage;
   requestPathname?: string;
+  staticLocaleRoutes?: boolean;
   modal?: ReactNode;
   initialTheme?: ThemePreference;
 }
@@ -153,6 +155,7 @@ export default function RootLayoutDocument({
   children,
   lang,
   requestPathname = '',
+  staticLocaleRoutes = false,
   modal = null,
   initialTheme,
 }: RootLayoutDocumentProps) {
@@ -161,7 +164,9 @@ export default function RootLayoutDocument({
   const isEditorialRoute = isEditorialClientRoute(requestPathname);
   const initialTranslations = isEditorialRoute
     ? getEditorialClientTranslations(lang)
-    : getPublicClientTranslations(lang);
+    : staticLocaleRoutes
+      ? getStaticLocaleClientTranslations(lang)
+      : getPublicClientTranslations(lang);
   const baseUrl = SITE_URL;
   const description = t('lunidex_home.meta_description', { defaultValue: SITE_DESCRIPTION });
 
@@ -245,7 +250,8 @@ export default function RootLayoutDocument({
         <Providers
           initialLanguage={lang}
           initialTranslations={initialTranslations}
-          initialTranslationsPartial={isEditorialRoute}
+          initialTranslationsPartial={isEditorialRoute || staticLocaleRoutes}
+          deferFullTranslationsUntilIdle={isEditorialRoute}
         >
           <AppContent>
             <div id="main-content" tabIndex={-1}>
