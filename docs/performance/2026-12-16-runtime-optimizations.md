@@ -2,7 +2,7 @@
 
 La baseline est le commit `f1c5f42c`. Les mesures utilisent Node 22, Chromium et deux builds Next.js de production isolés. Les profils navigateur utilisent des contextes neufs, un service worker désactivé et des caches serveur préchauffés. Les résultats varient selon le réseau, le matériel et la charge concurrente.
 
-Aucun gain global de 10× n'a été mesuré. Les résultats montrent des gains ciblés sur certaines réponses et certains parcours, mais aucun gain CPU navigateur n'a été démontré. Les chiffres ci-dessous ne doivent pas être extrapolés à l'ensemble de l'application.
+Aucun gain global de 10× n'a été mesuré. Les gains sont ciblés et les chiffres ci-dessous ne doivent pas être extrapolés à l'ensemble de l'application. La hausse CPU ponctuelle de 15 % sur l'accueil n'a pas été reproduite dans une campagne mobile isolée; les derniers passages montrent un faible écart froid de 5 à 7 %, sans hausse des tâches longues, et une charge plus faible à chaud.
 
 ## Résultats ciblés
 
@@ -11,7 +11,7 @@ Aucun gain global de 10× n'a été mesuré. Les résultats montrent des gains c
 - Deux interactions TCG réelles sur un serveur local, recherche et changement de vue : deux réponses RSC totalisant 164 921 octets décodés à zéro, dans chacun des trois passages.
 - PostgreSQL 17 éphémère, 30 écritures d'un état synthétique avec 5 000 cartes inchangées : médiane 15,04 à 5,16 ms et p95 16,02 à 7,92 ms. Les résultats incluent les triggers de projection. Le profil garde les horodatages et vérifie les changements de champs, la réparation de snapshots, les insertions et suppressions.
 
-La migration `0015` vérifie les définitions et triggers installés avant toute modification. Son application à une base existante nécessite une répétition sur un schéma représentatif, une sauvegarde et une procédure de retour arrière validées. Aucun déploiement ne l'applique automatiquement.
+La migration `0015` vérifie les définitions et triggers installés avant toute modification. Un script de répétition utilise les 16 migrations et des fixtures synthétiques sur PostgreSQL 17 éphémère, vérifie la sauvegarde/restauration chiffrée, le retour arrière par restauration pré-`0015`, les projections et un conflit d'écriture entre deux connexions. Aucun snapshot de production n'est utilisé et aucun déploiement ne l'applique automatiquement.
 
 ## Bottleneck identifié → changement appliqué
 
@@ -20,7 +20,7 @@ La migration `0015` vérifie les définitions et triggers installés avant toute
 - **Démarrage des pages localisées — dictionnaire client trop large.** Les pages statiques d'accueil et du Pokédex sérialisaient un ensemble de traductions plus large que celui utilisé dans leur shell et leurs interactions. Le layout de ces routes envoie maintenant une liste explicite de chemins de traduction, en conservant les dictionnaires complets côté serveur. Les diminutions HTML gzip et LCP observées figurent dans la comparaison intégrée.
 - **PostgreSQL — projections utilisateur recalculées sur des données inchangées.** Les triggers recomposaient les projections même lorsque l'état source des 5 000 cartes n'avait pas changé. La migration `0015` valide les définitions et triggers présents, puis permet d'ignorer ces recalculs inutiles tout en laissant les mises à jour réelles, réparations, insertions et suppressions couvertes par le profil. Le gain mesuré vient d'un cluster PostgreSQL 17 temporaire local, pas d'une base de production.
 
-Le fixture de collection personnelle (100 cartes, authentification simulée) a donné des médianes plus lentes après changement dans cette comparaison non appariée sous charge locale variable : affichage prêt à 384→480 ms à froid et 239→376 ms à chaud; tâches longues observées à 213→320 ms et 120→191 ms. Ces mesures sont bruitées et ne permettent pas d'attribuer l'écart à un changement précis. Aucun gain de performance de la collection n'est revendiqué.
+La collection personnelle a été remesurée avec un benchmark apparié de cinq passages sur 0, 100, 1 000 et 5 000 cartes, authentification simulée et GET distant retardé d'une seconde. Avec un cache IndexedDB chaud, les résumés visibles apparaissent en 208–229 ms avant la réponse distante dans les cinq passages pour chaque taille. Sans cache local préalable, le rendu prend environ 1,54 s et attend la réponse distante. Ces temps ne croissent pas avec le nombre de cartes : aucun recalcul ou coût de rendu proportionnel visible n'est démontré. La page `view=custom` saute maintenant la lecture serveur du catalogue d'extensions, inutile à cette vue; une seule mesure de réponse complète avant préchauffage est passée de 352 à 174 ms, chiffre à considérer comme indicatif seulement. Le temps d'affichage navigateur n'a pas changé de façon mesurable. Aucun changement de synchronisation client n'est justifié.
 
 ## Reproduction
 
@@ -30,7 +30,7 @@ Le fixture de collection personnelle (100 cartes, authentification simulée) a d
 - `node scripts/performance-audit.mjs --base http://127.0.0.1:3165 --output /tmp/lunidex-audit --runs 3 --profiles desktop,mobile --routes /fr,/fr/pokedex,/fr/tcg,/fr/tcg/collection,/fr/tcg/cards/sv03.5-199`.
 - `node scripts/performance-journeys.mjs --base http://127.0.0.1:3165 --output /tmp/lunidex-journeys --runs 3 --profiles desktop,mobile`.
 
-Les benchmarks synthétiques isolent un parcours ou une opération et ne prédisent pas un gain global. Les appels directs TCGdex ont confirmé deux listes d'extensions complètes, mais ne constituent pas une étude des quotas ni une mesure de trafic réel. La vérification Auth complète et les simulations de concurrence multi-appareils exigent encore une campagne représentative avant mise en production.
+Les benchmarks synthétiques isolent un parcours ou une opération et ne prédisent pas un gain global. Les appels directs TCGdex ne constituent pas une étude des quotas ni une mesure du temps de calcul serveur. La répétition PostgreSQL valide le schéma et les fixtures isolées; les conflits multi-appareils sont exercés par deux connexions DB et les scénarios client 409 simulés, sans session Auth réelle sur deux appareils ni snapshot de données réelles.
 
 ## Comparaison intégrée finale
 
@@ -46,10 +46,29 @@ Trois passages par profil et version ont produit 60 chargements par version, san
 | Changement d'extension TCG mobile, résultat | 12 564 ms | 6 092 ms |
 | Navigation mobile vers une fiche Pokémon | 439 ms | 430 ms |
 
-Le CPU navigateur cumulé mobile à 15 secondes sur l'accueil est passé de 1 485 à 1 707 ms, et le tas JavaScript observé de 11 à 10 Mio. Sur le Pokédex, ces valeurs sont passées de 2 121 à 2 187 ms et de 17 à 12 Mio. Ces observations ponctuelles incluent le chargement de ressources ; elles ne démontrent pas un gain CPU. L'INP est cumulatif par document, et non une mesure isolée de l'arrivée des résultats réseau.
+La première campagne avait observé 1 485→1 707 ms de `TaskDuration` sur l'accueil mobile (soit +15 %), mais les profils desktop et mobile s'exécutaient alors en parallèle et les échantillons n'étaient pas appariés. Dans la campagne isolée de clôture, cinq passages donnent 1 370→1 432 ms à froid (+4,5 %) et 364→343 ms à chaud (-5,7 %); trois paires alternées donnent 1 355→1 450 ms à froid (+7,0 %) et 359→296 ms à chaud (-17,4 %). Les médianes LCP froid passent de 1 360 à 1 100 ms. Le total des tâches longues reste stable ou baisse (66→63 ms à froid; 57→55 ms à chaud). Le profil CPU Chrome échantillonné place le temps supplémentaire dans des frames anonymes de bundles minifiés partagés et le ramasse-miettes; il ne montre pas de nouvelle tâche longue ni de hotspot applicatif attribuable. La hausse de 15 % n'est donc pas reproductible; aucun correctif micro-optimisé n'est justifié par ces mesures. L'INP reste cumulatif par document et n'est pas une mesure isolée d'arrivée des résultats réseau.
 
-La suite Vitest a obtenu 1 391 réussites et deux tests ignorés. Sur la matrice Playwright publique, 58 tests passent et le test de contraste accueil/scellés échoue aussi sur la baseline. La suite PWA et collection authentifiée simulée compte 41 réussites et un échec d'historique de prix également reproduit sur la baseline. Sur le build local de production final, les huit locales ont été vérifiées en ligne pour l'accueil et `/pokedex` (16 routes), sans erreur JavaScript. Après activation du service worker, seul l'accueil français a été vérifié hors ligne; il a répondu HTTP 200.
+La suite Vitest complète a obtenu 1 394 réussites et deux tests ignorés. `npm run lint`, `npm run typecheck`, le typecheck core, `npm run seo:check` et `npm run build` réussissent. Le lint conserve sept avertissements préexistants dans `production-deploy-safety.test.mjs` et `useSupabaseSync.ts`. La répétition de récupération PostgreSQL et le profil de triggers passent sur PostgreSQL 17 éphémère.
 
 Après mise à jour de l'attente obsolète sur l'historique de prix et activation clavier directe du bouton `moveLater`, la suite complète `npm run test:e2e:tcg-custom` passe : 29 réussites, 0 échec, 0 ignoré. L'échec clavier précédent était intermittent et propre au build optimisé : deux passages baseline ont réussi et deux passages optimisés ont échoué; avec `moveLater.press('Enter')`, le test passe trois fois sur le build optimisé et une fois sur la baseline. L'échec de contraste de la suite publique (58 réussites, 1 échec) et l'assertion d'historique de prix de la suite mock-auth (41 réussites, 1 échec) sont des problèmes de baseline. Le commit `33e3…` avait échoué uniquement sur des assertions obsolètes. Les quatre vérifications du head final `63b5d268` sont réussies : `ci`, E2E déterministes, migration PostgreSQL éphémère et pré-vérification du schéma.
 
 Aucune migration n'a été appliquée en production et aucun déploiement n'a été effectué.
+
+## Mesures de clôture ciblées — 2026-12-16
+
+Les mesures collection utilisent les mêmes builds Node 22, cinq passages par taille, contextes navigateur neufs, auth et données synthétiques, service worker bloqué et délai distant fixe de 1 000 ms. Chaque passage froid est suivi d'un rechargement chaud dans le même contexte. Les profils CPU utilisent Chromium mobile à 4× CPU, 150 ms de latence et 200 Ko/s en téléchargement; cinq passages par build ont été complétés puis trois paires baseline/final ont été alternées.
+
+| Cartes de collection | Froid avant → après | Chaud avant → après | Données locales affichées avant le GET distant (froid / chaud) |
+| ---: | ---: | ---: | ---: |
+| 0 | 1 545 → 1 536 ms | 228 → 229 ms | 0/5 / 5/5 |
+| 100 | 1 546 → 1 536 ms | 208 → 222 ms | 0/5 / 5/5 |
+| 1 000 | 1 541 → 1 537 ms | 223 → 220 ms | 0/5 / 5/5 |
+| 5 000 | 1 538 → 1 539 ms | 222 → 208 ms | 0/5 / 5/5 |
+
+L'écran mesure le badge de résumé du classeur, pas le chargement de toutes les vignettes de cartes. La campagne confirme que l'IndexedDB existante fournit les données chaudes avant la synchronisation distante, sans ralentissement observable jusqu'à 5 000 cartes. Les mesures froides n'ont pas de copie locale à afficher et attendent donc le GET synthétique. Le changement de route custom évite une lecture d'extensions non utilisée, mais n'a pas déplacé le temps visible de façon mesurable.
+
+Sur le parcours TCG mobile final (cinq passages, même émulation réseau), le changement d'extension donne 6 119 ms; l'intervalle de requêtes TCGdex observé par CDP est de 5 322 ms pour neuf requêtes médianes, dont la somme des durées atteint 12 830 ms en raison des chevauchements. Le résumé `/v2/fr/sets/base1` met environ 4,5–5,2 s à revenir. La recherche donne 2 014 ms; sa requête `/v2/en/cards` dure 1 399 ms et le résultat apparaît environ 20–30 ms après son corps. Le délai résiduel inclut la saisie, le debounce de 300 ms et le rendu. Trois GET directs non bridés ont pris 30–133 ms pour le résumé et 89–241 ms pour la recherche; ces mesures directes n'isolent pas le calcul du serveur TCGdex et ne sont pas comparables au réseau mobile émulé. Le temps dominant reste l'aller-retour upstream sur le profil mobile; aucune hausse de concurrence ou nouvelle couche de cache n'est proposée.
+
+La répétition de récupération de migration a appliqué les 16 migrations, réappliqué `0015` sans effet non idempotent, créé deux sauvegardes chiffrées, puis confirmé les empreintes des projections et fonctions après restauration. Les sessions et codes de vérification ont été invalidés, les clés/configurations d'auth exclues. Une restauration d'avant `0015` a retrouvé les empreintes antérieures. Le conflit simulé entre deux connexions a accepté la première écriture, refusé l'écriture obsolète, puis accepté la fusion avec les favoris `[25, 150, 300, 400]`. Toute cette campagne est restée sur des bases PostgreSQL 17 temporaires liées à loopback.
+
+La PR #131 était ouverte, en brouillon et `mergeable=clean` sur le head `544f2819` par rapport à `master=079632d0`; ses quatre checks étaient verts avant l'ajout de cette campagne. Le commit de clôture relancera les checks sur le nouveau head. Recommandation : **GO pour la revue et la fusion après checks verts; GO conditionnel pour la mise en production après validation explicite de l'utilisateur**. Aucune intervention de production n'est autorisée par ce rapport.

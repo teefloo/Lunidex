@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   syncStatus: 'checking' as 'checking' | 'loading' | 'ready' | 'unauthenticated' | 'unavailable',
   search: '',
   routerReplace: vi.fn(),
+  catalogQueryEnabled: [] as boolean[],
   store: {
     tcgBrowseLanguage: 'fr',
     _hasHydrated: true,
@@ -32,7 +33,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: [], isPending: false, isError: false, refetch: vi.fn() }),
+  useQuery: (options: { enabled?: boolean }) => {
+    mocks.catalogQueryEnabled.push(options.enabled ?? true);
+    return { data: [], isPending: false, isError: false, refetch: vi.fn() };
+  },
 }));
 vi.mock('next/link', async () => {
   const { createElement } = await import('react');
@@ -141,6 +145,7 @@ describe('TCGCollectionPage access states', () => {
     mocks.syncStatus = 'checking';
     mocks.search = '';
     mocks.routerReplace.mockClear();
+    mocks.catalogQueryEnabled.length = 0;
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -177,6 +182,21 @@ describe('TCGCollectionPage access states', () => {
     expect(retry).toBeInstanceOf(HTMLButtonElement);
     await act(async () => retry?.click());
     expect(mocks.auth.retrySession).toHaveBeenCalledOnce();
+  });
+
+  it('reenables the set query when returning from custom collections to the series view', async () => {
+    await renderPage();
+    expect(mocks.catalogQueryEnabled.at(-1)).toBe(true);
+
+    const customTab = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Custom');
+    await act(async () => customTab?.click());
+    mocks.search = 'view=custom';
+    await renderPage();
+    expect(mocks.catalogQueryEnabled.at(-1)).toBe(false);
+
+    mocks.search = '';
+    await renderPage();
+    expect(mocks.catalogQueryEnabled.at(-1)).toBe(true);
   });
 
   it('keeps the authenticated sync-unavailable panel and its retry action', async () => {
