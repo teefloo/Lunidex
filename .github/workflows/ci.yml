@@ -13,7 +13,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:17
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_USER: lunidex_smoke
           POSTGRES_DB: lunidex_sitemap_smoke

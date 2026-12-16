@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:22.23.4-bookworm-slim AS base
+FROM mirror.gcr.io/library/node:22.23.4-bookworm-slim AS base
 
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -54,7 +54,7 @@ RUN --mount=type=secret,id=sentry_auth_token,required=false \
     fi \
     && npm run build
 
-FROM node:22.23.4-bookworm-slim AS runner
+FROM mirror.gcr.io/library/node:22.23.4-bookworm-slim AS runner
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

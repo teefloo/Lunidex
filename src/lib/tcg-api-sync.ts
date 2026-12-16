@@ -2,6 +2,8 @@ import {
   decodeTCGCollectionCardKey,
   getTCGCollectionCardIdentity,
 } from '@primedex/core/lib/tcg-collections';
+import { getTCGCustomCollectionCardIdentity } from '@primedex/core/lib/tcg-custom-collections';
+import type { TCGCardLanguage } from '@primedex/core/lib/tcg-language';
 
 const SYNC_KEY = '__sync';
 const COLLECTION_KEYS = [
@@ -10,6 +12,9 @@ const COLLECTION_KEYS = [
   'tcgCollections',
   'tcgCollectionCards',
   'tcgActiveCollections',
+  'tcgCustomCollections',
+  'tcgCustomCollectionCards',
+  'tcgCustomCollectionLayouts',
 ] as const;
 
 type TcgCollectionKey = (typeof COLLECTION_KEYS)[number];
@@ -30,6 +35,23 @@ function asObject(value: unknown): Record<string, unknown> {
 }
 
 function identity(key: TcgCollectionKey, value: unknown): string | null {
+  if (key === 'tcgCustomCollections') {
+    const obj = asObject(value);
+    return typeof obj.id === 'string' && obj.id.length > 0 ? obj.id : null;
+  }
+  if (key === 'tcgCustomCollectionCards') {
+    const obj = asObject(value);
+    if (typeof obj.collectionId === 'string' && typeof obj.cardId === 'string' && typeof obj.language === 'string') {
+      return getTCGCustomCollectionCardIdentity(obj.collectionId, obj.cardId, obj.language as TCGCardLanguage);
+    }
+    return null;
+  }
+  if (key === 'tcgCustomCollectionLayouts') {
+    const obj = asObject(value);
+    return typeof obj.collectionId === 'string' && obj.collectionId.length > 0
+      ? obj.collectionId.toLowerCase()
+      : null;
+  }
   if (typeof value !== 'string') return null;
   if (key !== 'tcgCollectionCards') return value;
   const decoded = decodeTCGCollectionCardKey(value);
@@ -38,12 +60,12 @@ function identity(key: TcgCollectionKey, value: unknown): string | null {
     : value;
 }
 
-function values(state: TcgApiState, key: TcgCollectionKey): string[] {
+function values(state: TcgApiState, key: TcgCollectionKey): unknown[] {
   const raw = state[key];
-  return Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === 'string') : [];
+  return Array.isArray(raw) ? raw : [];
 }
 
-function valueMap(state: TcgApiState, key: TcgCollectionKey): Map<string, string> {
+function valueMap(state: TcgApiState, key: TcgCollectionKey): Map<string, unknown> {
   return new Map(values(state, key).flatMap((value) => {
     const id = identity(key, value);
     return id === null ? [] : [[id, value] as const];
@@ -115,7 +137,7 @@ export function advanceTcgApiSyncMetadata(
       if (!entries[id]) entries[id] = { clock: 0, deviceId: 'legacy', present: true };
     }
     for (const id of new Set([...before.keys(), ...after.keys()])) {
-      if (before.get(id) === after.get(id)) continue;
+      if (JSON.stringify(before.get(id)) === JSON.stringify(after.get(id))) continue;
       metadata.clock += 1;
       entries[id] = { clock: metadata.clock, deviceId, present: after.has(id) };
     }

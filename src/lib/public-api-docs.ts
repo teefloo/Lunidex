@@ -29,6 +29,50 @@ export const API_GUIDE_OPERATIONS = [
     parameters: [{ name: 'cardId', location: 'path', required: true }],
   },
   {
+    group: 'cards', method: 'GET', path: '/binders', translationKey: 'binders_list',
+    parameters: [
+      { name: 'q', location: 'query' },
+      { name: 'cursor', location: 'query' },
+      { name: 'limit', location: 'query' },
+    ],
+  },
+  {
+    group: 'cards', method: 'POST', path: '/binders', translationKey: 'binder_create',
+  },
+  {
+    group: 'cards', method: 'GET', path: '/binders/{binderId}', translationKey: 'binder_detail',
+    parameters: [
+      { name: 'binderId', location: 'path', required: true },
+      { name: 'cursor', location: 'query' },
+      { name: 'limit', location: 'query' },
+      { name: 'language', location: 'query' },
+      { name: 'q', location: 'query' },
+    ],
+  },
+  {
+    group: 'cards', method: 'PATCH', path: '/binders/{binderId}', translationKey: 'binder_update',
+    parameters: [{ name: 'binderId', location: 'path', required: true }],
+  },
+  {
+    group: 'cards', method: 'POST', path: '/binders/{binderId}/cards', translationKey: 'binder_cards_add',
+    parameters: [{ name: 'binderId', location: 'path', required: true }],
+  },
+  {
+    group: 'cards', method: 'PUT', path: '/binders/{binderId}/cards/{cardId}', translationKey: 'binder_card_write',
+    parameters: [
+      { name: 'binderId', location: 'path', required: true },
+      { name: 'cardId', location: 'path', required: true },
+    ],
+  },
+  {
+    group: 'cards', method: 'POST', path: '/binders/{binderId}/cards/remove', translationKey: 'binder_cards_remove',
+    parameters: [{ name: 'binderId', location: 'path', required: true }],
+  },
+  {
+    group: 'cards', method: 'POST', path: '/binders/{binderId}/cards/move', translationKey: 'binder_cards_move',
+    parameters: [{ name: 'binderId', location: 'path', required: true }],
+  },
+  {
     group: 'sealed', method: 'GET', path: '/sealed/catalogue', translationKey: 'sealed_catalogue',
     parameters: [
       { name: 'q', location: 'query' },
