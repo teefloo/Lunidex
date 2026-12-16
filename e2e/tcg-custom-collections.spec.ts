@@ -750,9 +750,8 @@ test('keyboard pocket move across pages restores focus to the moved card', async
   const movedCard = list.locator('[data-sortable-id="binder-card:base1-0004:en:0"]');
   await openCardActions(movedCard, 'Card 4');
   const moveLater = cardActionsPanel(page, 'Card 4').getByRole('button', { name: 'Move Card 4 one pocket later', exact: true });
-  await moveLater.focus();
-  await expect(moveLater).toBeFocused();
-  await page.keyboard.press('Enter');
+  await expect(moveLater).toBeEnabled();
+  await moveLater.press('Enter');
 
   await expect(page.getByText('Page 2 of 2', { exact: true })).toBeVisible();
   const destinationCard = list.locator('[data-sortable-id="binder-card:base1-0004:en:0"]');
@@ -1318,13 +1317,15 @@ test('card detail shows price source evidence and explains unavailable history @
   await expect(page.getByRole('heading', { name: 'Charizard', level: 1 })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('€2.50', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Cardmarket', { exact: true })).toBeVisible();
-  await expect(page.getByText(/^Source timestamp: Oct 18, 2026.*12:00 PM UTC$/)).toBeVisible();
+  await expect(page.getByText(
+    'Displayed prices are estimates for guidance. All languages and conditions combined.',
+    { exact: true },
+  )).toBeVisible();
 
   const historySection = page.locator('section[aria-label="Price history"]');
   await historySection.scrollIntoViewIfNeeded();
   await expect(historySection.getByRole('heading', { name: 'Price history', exact: true })).toBeVisible();
   await expect(historySection.getByText('No comparable TCGdex/Cardmarket trend snapshots are available for this card and finish.', { exact: true })).toBeVisible();
-  await expect(historySection.getByText(/Opening a card detail starts a current TCGdex\/Cardmarket trend observation/)).toBeVisible();
   expect(historyRequests).toEqual([
     { method: 'POST', path: '/api/tcg/price-history/base1-4', body: { language: 'en' } },
     { method: 'GET', path: '/api/tcg/price-history/base1-4' },

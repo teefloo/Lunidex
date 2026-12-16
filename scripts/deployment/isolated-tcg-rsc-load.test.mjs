@@ -194,7 +194,7 @@ test('workflow accurately describes free public standard runner usage and manual
   assert.doesNotMatch(candidateBuild, /--secret|SENTRY_AUTH_TOKEN|DATABASE_URL|BETTER_AUTH_SECRET|docker push/);
   assert.match(workflow, /if: inputs\.image == 'production'[\s\S]*?docker pull "\$PRODUCTION_IMAGE"/);
   assert.doesNotMatch(workflow, /docker push/);
-  assert.match(dockerfile, /FROM node:22\.23\.4-bookworm-slim AS base/);
+  assert.match(dockerfile, /FROM (?:mirror\.gcr\.io\/library\/)?node:22\.23\.4-bookworm-slim AS base/);
   assert.match(workflow, /target:[\s\S]*?required: true[\s\S]*?default: tcg-card[\s\S]*?type: choice[\s\S]*?options:[\s\S]*?- tcg-card[\s\S]*?- pokemon-detail[\s\S]*?- healthz[\s\S]*?- home/);
   assert.match(workflow, /ISOLATED_TCG_TARGET=/);
   assert.match(phaseRunner, /ISOLATED_TCG_TARGET=\$DIAGNOSTIC_TARGET/);
