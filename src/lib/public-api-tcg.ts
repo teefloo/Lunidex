@@ -68,6 +68,11 @@ function toNormalizedState(raw: unknown): TcgApiState {
     tcgCollections: Array.isArray(state.tcgCollections) ? state.tcgCollections : [],
     tcgCollectionCards: Array.isArray(state.tcgCollectionCards) ? state.tcgCollectionCards : [],
     tcgActiveCollections: Array.isArray(state.tcgActiveCollections) ? state.tcgActiveCollections : [],
+    tcgCustomCollections: Array.isArray(state.tcgCustomCollections) ? state.tcgCustomCollections : [],
+    tcgCustomCollectionCards: Array.isArray(state.tcgCustomCollectionCards) ? state.tcgCustomCollectionCards : [],
+    ...(Array.isArray(state.tcgCustomCollectionLayouts)
+      ? { tcgCustomCollectionLayouts: state.tcgCustomCollectionLayouts }
+      : {}),
     tcgCollectionModelVersion: MODEL_VERSION,
   };
 }

@@ -138,4 +138,35 @@ describe('public API OpenAPI contract', () => {
       type: 'array', items: { required: ['lotId', 'quantity'] },
     });
   });
+
+  it('documents custom binder endpoints and request/response schemas', async () => {
+    const response = await GET();
+    const document = await response.json() as {
+      paths: Record<string, Record<string, { responses?: Record<string, unknown> }>>;
+      components: { schemas: Record<string, unknown> };
+    };
+
+    expect(document.paths['/binders']).toHaveProperty('get');
+    expect(document.paths['/binders']).toHaveProperty('post');
+    expect(document.paths['/binders'].post.responses).toHaveProperty('201');
+    expect(document.paths['/binders/{binderId}']).toHaveProperty('get');
+    expect(document.paths['/binders/{binderId}']).toHaveProperty('patch');
+    expect(document.paths['/binders/{binderId}/cards']).toHaveProperty('post');
+    expect(document.paths['/binders/{binderId}/cards/{cardId}']).toHaveProperty('put');
+    expect(document.paths['/binders/{binderId}/cards/remove']).toHaveProperty('post');
+    expect(document.paths['/binders/{binderId}/cards/move']).toHaveProperty('post');
+
+    for (const schemaName of [
+      'BinderSummary',
+      'BinderCreateWrite',
+      'BinderUpdateWrite',
+      'BinderCardAddItem',
+      'BinderCardsAddWrite',
+      'BinderCardQuantityWrite',
+      'BinderCardsRemoveWrite',
+      'BinderCardsMoveWrite',
+    ]) {
+      expect(document.components.schemas).toHaveProperty(schemaName);
+    }
+  });
 });
