@@ -63,19 +63,21 @@ export function isLanguageBundlePartial(instance: I18nInstance, lang: SupportedL
 export const loadLanguage = async (
   instance: I18nInstance,
   lang: SupportedLanguage,
-): Promise<void> => {
-  if (!languageResources[lang]) return;
+): Promise<boolean> => {
+  if (!languageResources[lang]) return false;
 
   const hasResourceBundle = instance.hasResourceBundle(lang, 'translation');
-  if (hasResourceBundle && !isLanguageBundlePartial(instance, lang)) return;
+  if (hasResourceBundle && !isLanguageBundlePartial(instance, lang)) return true;
 
   try {
     const langModule = await languageResources[lang]?.();
-    if (!langModule) return;
+    if (!langModule) return false;
     instance.addResourceBundle(lang, 'translation', langModule.default.translation, true, true);
     partialLanguageBundles.get(instance)?.delete(lang);
+    return true;
   } catch (error) {
     console.error(`Failed to load language: ${lang}`, error);
+    return false;
   }
 };
 

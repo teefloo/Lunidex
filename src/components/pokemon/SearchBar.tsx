@@ -3,12 +3,14 @@
 import { usePrimeDexStore } from '@/store/primedex';
 import { Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/lib/i18n';
 import { capturePostHogEvent } from '@/lib/posthog-capture';
 import { POSTHOG_EVENTS } from '@/lib/posthog-events';
-import { getPokemonSearchFromUrl, shouldCommitPokemonSearch } from '@/lib/pokemon-filter-utils';
+import { getPokemonSearchDebounceMs, getPokemonSearchFromUrl, shouldCommitPokemonSearch } from '@/lib/pokemon-filter-utils';
 import { shouldFocusPokedexSearchOnSlash } from '@/lib/focus-management';
+import { pokemonKeys } from '@/lib/api/keys';
 
 export default function SearchBar() {
   const searchTerm = usePrimeDexStore(s => s.searchTerm);
@@ -18,6 +20,9 @@ export default function SearchBar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingUserSearchRef = useRef<string | null>(null);
   const pendingSearchTimerRef = useRef<number | null>(null);
+  const pendingTelemetryTimerRef = useRef<number | null>(null);
+  const latestUserSearchRef = useRef<string | null>(null);
+  const queryClient = useQueryClient();
   const { t } = useTranslation();
   const searchPlaceholder = t('search.placeholder');
   const searchAriaLabel = t('search.placeholder');
@@ -31,22 +36,31 @@ export default function SearchBar() {
   useEffect(() => {
     if (!shouldCommitPokemonSearch(localSearch, pendingUserSearchRef.current)) return;
     const nextSearch = localSearch;
-    const timer = window.setTimeout(() => {
+    const hasCachedSummary = queryClient.getQueryData(pokemonKeys.allSummary()) !== undefined;
+    const searchDebounceMs = getPokemonSearchDebounceMs(hasCachedSummary);
+    const searchTimer = window.setTimeout(() => {
       pendingSearchTimerRef.current = null;
       if (!shouldCommitPokemonSearch(nextSearch, pendingUserSearchRef.current)) return;
       pendingUserSearchRef.current = null;
       setSearchTerm(nextSearch);
+    }, searchDebounceMs);
+    const telemetryTimer = window.setTimeout(() => {
+      pendingTelemetryTimerRef.current = null;
+      if (latestUserSearchRef.current !== nextSearch) return;
       const length = nextSearch.trim().length;
       capturePostHogEvent(POSTHOG_EVENTS.pokemonSearchSubmitted, {
         query_length_bucket: length === 0 ? 'empty' : length <= 3 ? '1_3' : length <= 8 ? '4_8' : '9_plus',
       });
     }, 300);
-    pendingSearchTimerRef.current = timer;
+    pendingSearchTimerRef.current = searchTimer;
+    pendingTelemetryTimerRef.current = telemetryTimer;
     return () => {
-      window.clearTimeout(timer);
-      if (pendingSearchTimerRef.current === timer) pendingSearchTimerRef.current = null;
+      window.clearTimeout(searchTimer);
+      window.clearTimeout(telemetryTimer);
+      if (pendingSearchTimerRef.current === searchTimer) pendingSearchTimerRef.current = null;
+      if (pendingTelemetryTimerRef.current === telemetryTimer) pendingTelemetryTimerRef.current = null;
     };
-  }, [localSearch, setSearchTerm]);
+  }, [localSearch, queryClient, setSearchTerm]);
 
   useEffect(() => {
     const syncSearchFromHistory = () => {
@@ -54,7 +68,12 @@ export default function SearchBar() {
         window.clearTimeout(pendingSearchTimerRef.current);
         pendingSearchTimerRef.current = null;
       }
+      if (pendingTelemetryTimerRef.current !== null) {
+        window.clearTimeout(pendingTelemetryTimerRef.current);
+        pendingTelemetryTimerRef.current = null;
+      }
       pendingUserSearchRef.current = null;
+      latestUserSearchRef.current = null;
       setLocalSearch(getPokemonSearchFromUrl(window.location.search));
     };
 
@@ -109,6 +128,7 @@ export default function SearchBar() {
           onChange={(e) => {
             const nextSearch = e.target.value;
             pendingUserSearchRef.current = nextSearch;
+            latestUserSearchRef.current = nextSearch;
             setLocalSearch(nextSearch);
           }}
           className="pokedex-search-input glass-control w-full py-6 pl-12 pr-12 text-base font-medium text-foreground placeholder:text-muted-foreground focus-visible:border-primary/30 focus-visible:ring-2 focus-visible:ring-primary/30 md:text-lg"
@@ -125,7 +145,12 @@ export default function SearchBar() {
               window.clearTimeout(pendingSearchTimerRef.current);
               pendingSearchTimerRef.current = null;
             }
+            if (pendingTelemetryTimerRef.current !== null) {
+              window.clearTimeout(pendingTelemetryTimerRef.current);
+              pendingTelemetryTimerRef.current = null;
+            }
             pendingUserSearchRef.current = null;
+            latestUserSearchRef.current = null;
             setLocalSearch('');
             setSearchTerm('');
           }}

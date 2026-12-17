@@ -157,6 +157,7 @@ interface ProvidersProps {
   initialLanguage: SupportedLanguage;
   initialTranslations: ResourceLanguage;
   initialTranslationsPartial?: boolean;
+  deferFullTranslationsUntilIdle?: boolean;
 }
 
 const BROWSER_QUERY_GC_TIME_MS = 60 * 60 * 1_000;
@@ -192,6 +193,7 @@ export default function Providers({
   initialLanguage,
   initialTranslations,
   initialTranslationsPartial = false,
+  deferFullTranslationsUntilIdle = true,
 }: ProvidersProps) {
   const [translationInstance] = useState(() => createClientI18n(
     initialLanguage,
@@ -223,7 +225,7 @@ export default function Providers({
               <SyncAuthPrompt />
               <ThemeProvider translationInstance={translationInstance}>
                 <DeferredInitialLanguageBundle
-                  enabled={initialTranslationsPartial}
+                  enabled={initialTranslationsPartial && deferFullTranslationsUntilIdle}
                   language={initialLanguage}
                   translationInstance={translationInstance}
                 />

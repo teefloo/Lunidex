@@ -147,6 +147,10 @@ const getInitialTcgCatalogPersistent = unstable_cache(
         1,
         24,
         controller.signal,
+        undefined,
+        undefined,
+        false,
+        { hydrateVisualMetadata: false },
       ).catch(() => ({ cards: [], hasMore: false }));
 
       return {

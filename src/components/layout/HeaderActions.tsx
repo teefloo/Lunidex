@@ -50,6 +50,7 @@ export function HeaderActions({ placement = 'toolbar', onInteraction, onRequestA
       {!isSheet ? (
         <button
           type="button"
+          disabled={!mounted}
           onClick={() => window.dispatchEvent(new CustomEvent('primedex:open-command-palette'))}
           aria-label={searchLabel}
           title={searchPlaceholder}

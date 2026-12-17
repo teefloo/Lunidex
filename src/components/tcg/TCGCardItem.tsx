@@ -1,8 +1,10 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
+import type { ReactNode, RefCallback } from 'react';
 import { PackageCheck, Plus } from 'lucide-react';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import type { TCGCard } from '@/types/tcg';
 import { useTranslation } from '@/lib/i18n';
 import { useMounted } from '@/hooks/useMounted';
@@ -19,6 +21,43 @@ import { getTCGCardOwnershipTogglePresentation } from '@/lib/tcg-card-ownership-
 import { getTCGCardAccessibleName } from '@/lib/tcg-album-card-actions';
 import { TCGMarketSummary } from './TCGMarketSummary';
 import { TCGRarityBadge } from './TCGRarityBadge';
+import { getTCGCardForCatalog, needsTCGCardVisualMetadata } from '@/lib/api/tcg';
+import { tcgKeys } from '@/lib/api/keys';
+
+interface TCGCatalogVisualMetadataProps {
+  card: TCGCard;
+  language: TCGCardLanguage;
+  children: (displayCard: TCGCard, articleRef: RefCallback<HTMLElement>) => ReactNode;
+}
+
+function TCGCatalogVisualMetadata({ card, language, children }: TCGCatalogVisualMetadataProps) {
+  const mounted = useMounted();
+  const [articleElement, setArticleElement] = useState<HTMLElement | null>(null);
+  const [nearViewport, setNearViewport] = useState(false);
+  const needsMetadata = needsTCGCardVisualMetadata(card);
+
+  useEffect(() => {
+    if (!needsMetadata || !articleElement || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      setNearViewport(true);
+      observer.disconnect();
+    }, { rootMargin: '500px 0px' });
+    observer.observe(articleElement);
+    return () => observer.disconnect();
+  }, [articleElement, needsMetadata]);
+
+  const isNearViewport = nearViewport || typeof IntersectionObserver === 'undefined';
+  const { data: visualMetadata } = useQuery({
+    queryKey: [...tcgKeys.card(card.id, language), 'catalog-visual'],
+    queryFn: ({ signal }) => getTCGCardForCatalog(card.id, language, signal),
+    enabled: mounted && needsMetadata && isNearViewport,
+    staleTime: 60 * 60 * 1000,
+  });
+
+  return children(visualMetadata ?? card, setArticleElement);
+}
 
 interface TCGCardItemProps {
   card: TCGCard;
@@ -42,7 +81,6 @@ export const TCGCardItem = memo(function TCGCardItem({
   collectionKey,
 }: TCGCardItemProps) {
   const { t } = useTranslation();
-  const accessibleCardName = getTCGCardAccessibleName(card.name, card.localId);
   const mounted = useMounted();
   const localeHref = useLocaleHref();
   const {
@@ -75,6 +113,7 @@ export const TCGCardItem = memo(function TCGCardItem({
   }));
 
   const selectedLanguage = tcgLanguage ?? browseLanguage;
+
   const owned = mounted && storeOwned;
   const ownershipPresentation = getTCGCardOwnershipTogglePresentation(owned);
   const isList = variant === 'list';
@@ -82,15 +121,19 @@ export const TCGCardItem = memo(function TCGCardItem({
     ? cn('min-w-0 flex flex-1 flex-col gap-1', isList && 'py-1')
     : cn('min-w-0 flex-1 space-y-3', isList && 'py-1');
 
-  return (
-    <article
+  const renderCard = (displayCard: TCGCard, articleRef?: RefCallback<HTMLElement>) => {
+    const accessibleCardName = getTCGCardAccessibleName(displayCard.name, displayCard.localId);
+
+    return (
+      <article
+      ref={articleRef}
       className={cn(
         'tcg-product-card flex h-full flex-col gap-3',
         isList && 'sm:flex-row sm:items-start',
       )}
     >
       <TCGHolographicCard
-        card={card}
+        card={displayCard}
         onClick={onClick}
         priority={index === 0}
         quality="high"
@@ -108,49 +151,49 @@ export const TCGCardItem = memo(function TCGCardItem({
             <div className="min-w-0">
               <h3 className="line-clamp-2 min-h-7 overflow-hidden break-normal text-sm font-black leading-snug tracking-tight text-foreground">
                 <Link
-                  href={getCardHref?.(card) ?? `${localeHref(`/tcg/cards/${card.id}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
+                  href={getCardHref?.(displayCard) ?? `${localeHref(`/tcg/cards/${displayCard.id}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
                   prefetch={false}
                   onClick={(event) => event.stopPropagation()}
-                  title={card.name}
-                  aria-label={card.name}
+                  title={displayCard.name}
+                  aria-label={displayCard.name}
                   className="block max-w-full transition-colors hover:text-primary"
                 >
-                  {card.name}
+                  {displayCard.name}
                 </Link>
               </h3>
               <p
-                title={card.set?.name}
+                title={displayCard.set?.name}
                 className="line-clamp-2 min-h-5 overflow-hidden break-normal text-[11px] font-bold leading-snug tracking-wide text-foreground/60 sm:text-xs"
               >
-                {card.set?.id ? (
+                {displayCard.set?.id ? (
                   <Link
-                    href={`${localeHref(`/tcg/sets/${encodeURIComponent(card.set.id)}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
+                    href={`${localeHref(`/tcg/sets/${encodeURIComponent(displayCard.set.id)}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
                     prefetch={false}
                     onClick={(event) => event.stopPropagation()}
-                    title={card.set.name}
-                    aria-label={card.set.name}
+                    title={displayCard.set.name}
+                    aria-label={displayCard.set.name}
                     className="block max-w-full transition-colors hover:text-primary"
                   >
-                    {card.set.name}
+                    {displayCard.set.name}
                   </Link>
                 ) : (
-                  card.set?.name ?? t('tcg.unknown')
+                  displayCard.set?.name ?? t('tcg.unknown')
                 )}
               </p>
             </div>
 
             <div className="flex min-w-0 items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wide text-foreground/65">
               <span className="inline-flex min-h-7 shrink-0 items-center rounded-sm border border-border/40 bg-muted/40 px-1.5 tabular-nums">
-                {card.localId ? `#${card.localId}` : '—'}
+                {displayCard.localId ? `#${displayCard.localId}` : '—'}
               </span>
               <TCGRarityBadge
-                rarity={card.rarity}
+                rarity={displayCard.rarity}
                 compact
                 className="shrink-0"
               />
             </div>
 
-            <TCGMarketSummary card={card} catalogView />
+            <TCGMarketSummary card={displayCard} catalogView />
           </>
         ) : (
           <>
@@ -158,56 +201,56 @@ export const TCGCardItem = memo(function TCGCardItem({
               <div className="min-w-0 flex-1">
                 <h3 className="line-clamp-2 max-w-full overflow-hidden break-words text-xs font-black uppercase tracking-tight text-foreground sm:text-[13px]">
                   <Link
-                    href={getCardHref?.(card) ?? `${localeHref(`/tcg/cards/${card.id}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
+                    href={getCardHref?.(displayCard) ?? `${localeHref(`/tcg/cards/${displayCard.id}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
                     prefetch={false}
                     onClick={(event) => event.stopPropagation()}
                     className="inline-block min-h-11 max-w-full py-2 align-middle transition-colors hover:text-primary"
                   >
-                    {card.name}
+                    {displayCard.name}
                   </Link>
                 </h3>
                 <p className="mt-0.5 line-clamp-2 whitespace-normal break-words text-[11px] font-black uppercase leading-snug tracking-[0.1em] text-foreground/60 sm:text-xs">
-                  {card.set?.id ? (
+                  {displayCard.set?.id ? (
                     <Link
-                      href={`${localeHref(`/tcg/sets/${encodeURIComponent(card.set.id)}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
+                      href={`${localeHref(`/tcg/sets/${encodeURIComponent(displayCard.set.id)}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
                       prefetch={false}
                       onClick={(event) => event.stopPropagation()}
                       className="block min-h-11 max-w-full py-2 leading-snug transition-colors hover:text-primary [overflow-wrap:anywhere]"
                     >
-                      {card.set.name}
+                      {displayCard.set.name}
                     </Link>
                   ) : (
-                    card.set?.name ?? t('tcg.unknown')
+                    displayCard.set?.name ?? t('tcg.unknown')
                   )}
                 </p>
               </div>
 
               <span className="min-w-0 max-w-[48%] break-words rounded-sm border border-border/50 bg-card/65 px-1 py-0.5 text-right text-[11px] font-black uppercase leading-tight tracking-[0.1em] text-foreground/70 sm:max-w-none sm:shrink-0 sm:text-xs">
-                {getTCGRarityLabel(card.rarity, t)}
+                {getTCGRarityLabel(displayCard.rarity, t)}
               </span>
             </div>
 
             <div className="flex min-w-0 flex-wrap items-center gap-1 text-[10px] font-black uppercase tracking-[0.08em] text-foreground/65 sm:text-xs">
-              <span className="shrink-0 rounded-sm border border-border/40 bg-muted/40 px-1.5 py-0.5 tabular-nums">#{card.localId}</span>
-              {card.category && (
+              <span className="shrink-0 rounded-sm border border-border/40 bg-muted/40 px-1.5 py-0.5 tabular-nums">#{displayCard.localId}</span>
+              {displayCard.category && (
                 <span className="shrink-0 rounded-sm border border-border/40 bg-muted/40 px-1.5 py-0.5">
-                  {getTCGCategoryLabel(card.category, t)}
+                  {getTCGCategoryLabel(displayCard.category, t)}
                 </span>
               )}
-              {card.hp ? (
+              {displayCard.hp ? (
                 <span className="shrink-0 rounded-sm border border-border/40 bg-muted/40 px-1.5 py-0.5">
-                  HP {card.hp}
+                  HP {displayCard.hp}
                 </span>
               ) : null}
             </div>
 
-            <TCGMarketSummary card={card} compact />
+            <TCGMarketSummary card={displayCard} compact />
 
             <button
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
-                void trackProductEvent('tcg_first_card_interacted', undefined, undefined, { set_id: card.set?.id, interaction: 'ownership' });
+                void trackProductEvent('tcg_first_card_interacted', undefined, undefined, { set_id: displayCard.set?.id, interaction: 'ownership' });
                 if (!resolvedCollectionKey) {
                   toggleTCGOwned(card.id);
                 } else if (owned) {
@@ -216,7 +259,7 @@ export const TCGCardItem = memo(function TCGCardItem({
                   setTCGCollectionVariantQuantity(
                     resolvedCollectionKey,
                     card.id,
-                    getTCGDefaultPhysicalVariant(card.variants) ?? 'unspecified',
+                    getTCGDefaultPhysicalVariant(displayCard.variants) ?? 'unspecified',
                     1,
                   );
                 }
@@ -238,8 +281,19 @@ export const TCGCardItem = memo(function TCGCardItem({
           </>
         )}
       </div>
-    </article>
-  );
+      </article>
+    );
+  };
+
+  if (catalogView) {
+    return (
+      <TCGCatalogVisualMetadata card={card} language={selectedLanguage}>
+        {(displayCard, articleRef) => renderCard(displayCard, articleRef)}
+      </TCGCatalogVisualMetadata>
+    );
+  }
+
+  return renderCard(card);
 });
 
 export const TCGCardItemSkeleton = () => {

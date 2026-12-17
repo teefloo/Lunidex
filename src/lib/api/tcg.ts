@@ -153,6 +153,11 @@ const TCG_ILLUSTRATOR_INDEX_TTL_MS = 24 * 60 * 60 * 1000;
 const tcgIllustratorIndexMemoryCache = createMemoryCache<string[]>({ maxEntries: 32, ttlMs: TCG_ILLUSTRATOR_INDEX_TTL_MS });
 const tcgIllustratorCardsMemoryCache = createMemoryCache<TCGCard[]>({ maxEntries: 64, ttlMs: TCG_MEMORY_CACHE_TTL_MS });
 const tcgFailureLogCache = createMemoryCache<boolean>({ maxEntries: 512, ttlMs: TCG_FAILURE_CACHE_TTL_MS });
+const TCG_SEARCH_MEMORY_CACHE_TTL_MS = TCG_FAILURE_CACHE_TTL_MS;
+const tcgSearchMemoryCache = createMemoryCache<TCGCatalogPageResult>({
+  maxEntries: 32,
+  ttlMs: TCG_SEARCH_MEMORY_CACHE_TTL_MS,
+});
 const pendingTcgCardRequests = new Map<string, Promise<TCGCard | null>>();
 const pendingTcgCardPageDetailRequests = new Map<string, Promise<TCGCard | null>>();
 const pendingTcgSetCardsRequests = new Map<string, Promise<TCGCard[]>>();
@@ -160,6 +165,7 @@ const pendingTcgSetRequests = new Map<string, Promise<TCGSet | null>>();
 const pendingTcgIllustratorIndexRequests = new Map<string, Promise<string[]>>();
 const pendingTcgIllustratorCardsRequests = new Map<string, Promise<TCGCard[]>>();
 const pendingSetCollectionCardsRequests = new Map<string, Promise<TCGCollectionCard[]>>();
+const pendingTcgSearchRequests = new Map<string, Promise<TCGCatalogPageResult>>();
 export const TCG_COLLECTION_VALUATION_MAX_UNIQUE_CARDS = 600;
 
 function getWithOptionalSignal<T>(url: string, signal?: AbortSignal) {
@@ -808,6 +814,69 @@ export interface TCGCustomCollectionCardDetail {
   unavailable: boolean;
 }
 
+interface PendingTCGCatalogDetail {
+  cardId: string;
+  language: string;
+  signal?: AbortSignal;
+  resolve: (card: TCGCard | null) => void;
+  reject: (error: unknown) => void;
+  abortHandler: () => void;
+}
+
+const pendingTCGCatalogDetails: PendingTCGCatalogDetail[] = [];
+let activeTCGCatalogDetails = 0;
+
+function startPendingTCGCatalogDetails(): void {
+  while (activeTCGCatalogDetails < VISUAL_METADATA_CONCURRENCY && pendingTCGCatalogDetails.length > 0) {
+    const pending = pendingTCGCatalogDetails.shift();
+    if (!pending) return;
+    pending.signal?.removeEventListener('abort', pending.abortHandler);
+
+    if (pending.signal?.aborted) {
+      pending.reject(pending.signal.reason ?? new DOMException('Aborted', 'AbortError'));
+      continue;
+    }
+
+    activeTCGCatalogDetails += 1;
+    void getTCGCard(pending.cardId, pending.language).then(pending.resolve, pending.reject).finally(() => {
+      activeTCGCatalogDetails -= 1;
+      startPendingTCGCatalogDetails();
+    });
+  }
+}
+
+/** Load visible catalog metadata while keeping nearby tile requests bounded. */
+export function getTCGCardForCatalog(
+  cardId: string,
+  lang = 'en',
+  signal?: AbortSignal,
+): Promise<TCGCard | null> {
+  return new Promise((resolve, reject) => {
+    const pending: PendingTCGCatalogDetail = {
+      cardId,
+      language: lang,
+      signal,
+      resolve,
+      reject,
+      abortHandler: () => {
+        const index = pendingTCGCatalogDetails.indexOf(pending);
+        if (index < 0) return;
+        pendingTCGCatalogDetails.splice(index, 1);
+        reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+      },
+    };
+
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+
+    signal?.addEventListener('abort', pending.abortHandler, { once: true });
+    pendingTCGCatalogDetails.push(pending);
+    startPendingTCGCatalogDetails();
+  });
+}
+
 /** Hydrate only the visible binder page, with a bounded number of requests. */
 export async function getTCGCustomCollectionCardDetails(
   refs: TCGCustomCollectionCard[],
@@ -829,11 +898,64 @@ export async function getTCGCustomCollectionCardDetails(
   });
 }
 
-async function hydrateCardsForVisualEffects(cards: TCGCard[], lang: string, signal?: AbortSignal, options: { allowEnglishFallback?: boolean } = {}): Promise<TCGCard[]> {
+export interface TCGSearchOptions {
+  allowEnglishFallback?: boolean;
+  hydrateVisualMetadata?: boolean;
+}
+
+function hasOnlySelectedSetFilter(filters: TCGCardFilters): boolean {
+  return Boolean(filters.selectedSet?.trim())
+    && !filters.searchTerm?.trim()
+    && (!filters.selectedCategory || filters.selectedCategory === 'all')
+    && !filters.selectedTypes?.length
+    && !filters.selectedRarity
+    && !filters.selectedPhase
+    && !filters.selectedTrainerTypes?.length
+    && !filters.selectedEnergyTypes?.length
+    && filters.minHp === undefined
+    && filters.maxHp === undefined
+    && !filters.illustrator?.trim()
+    && !filters.regulationMark
+    && !filters.legalities?.length
+    && filters.priceMin === undefined
+    && filters.priceMax === undefined
+    && !filters.releaseStart
+    && !filters.releaseEnd
+    && (!filters.ownedState || filters.ownedState === 'all');
+}
+
+function isCanonicalTcgSetId(value: string): boolean {
+  return value === value.trim()
+    && value.length <= 128
+    && /^[a-z0-9][a-z0-9._-]*$/.test(value);
+}
+
+function hasCompleteSetSummaryList(cards: TCGCard[], setId: string): boolean {
+  if (cards.length === 0) return false;
+  const declaredCounts = cards.map((card) => card.set?.cardCount?.total ?? card.set?.totalCards);
+  const declaredTotal = declaredCounts[0];
+  if (!Number.isSafeInteger(declaredTotal) || declaredTotal !== cards.length) return false;
+  if (!declaredCounts.every((count) => count === declaredTotal)) return false;
+
+  const normalizedSetId = setId.toLocaleLowerCase();
+  const cardIds = new Set<string>();
+  for (const card of cards) {
+    const normalizedCardId = card.id.toLocaleLowerCase();
+    const cardSetId = card.set?.id?.toLocaleLowerCase();
+    if (cardSetId !== normalizedSetId || cardIds.has(normalizedCardId)) return false;
+    cardIds.add(normalizedCardId);
+  }
+
+  return true;
+}
+
+async function hydrateCardsForVisualEffects(cards: TCGCard[], lang: string, signal?: AbortSignal, options: TCGSearchOptions = {}): Promise<TCGCard[]> {
+  if (options.hydrateVisualMetadata === false) return cards;
+
   return mapWithConcurrency(cards, VISUAL_METADATA_CONCURRENCY, async (card) => {
     throwIfAborted(signal);
 
-    if (!needsVisualMetadata(card)) return card;
+    if (!needsTCGCardVisualMetadata(card)) return card;
 
     try {
       const fullCard = await getTCGCard(card.id, lang, signal, options);
@@ -846,7 +968,7 @@ async function hydrateCardsForVisualEffects(cards: TCGCard[], lang: string, sign
   });
 }
 
-function needsVisualMetadata(card: TCGCard): boolean {
+export function needsTCGCardVisualMetadata(card: TCGCard): boolean {
   if (!card.image && !card.imageUrl) return true;
   if (!card.rarity || !card.category) return true;
 
@@ -2107,7 +2229,7 @@ export const getSetById = async (setId: string, lang = 'en'): Promise<TCGSet | n
  * Search for cards with filters and pagination.
  * When fetchAll is true, ignores pagination and returns all matching cards.
  */
-export const searchCards = async (
+const searchCardsUncached = async (
   filters: TCGCardFilters,
   lang = 'en',
   page = 1,
@@ -2116,7 +2238,7 @@ export const searchCards = async (
   ownedIds?: Set<string>,
   wishlistIds?: Set<string>,
   fetchAll = false,
-  options: { allowEnglishFallback?: boolean } = {},
+  options: TCGSearchOptions = {},
 ): Promise<TCGCatalogPageResult> => {
   const tcgLang = resolveTcgLang(lang);
   const safePage = normalizeTcgPositiveInteger(page, 1);
@@ -2148,12 +2270,42 @@ export const searchCards = async (
     ? `tcg-catalog-all-v14-${tcgLang}-${query}-${serializeLocalOnlyFilters(filters)}-${sortBy}-${sortOrder}`
     : `tcg-catalog-v14-${tcgLang}-${query}-p${safePage}-l${safeLimit}-local-${serializeLocalOnlyFilters(filters)}-${sortBy}-${sortOrder}`;
 
-  const searchCacheKey = options.allowEnglishFallback === false ? `${cacheKey}-localized-only` : cacheKey;
+  const responseShapeKey = options.hydrateVisualMetadata === false ? `${cacheKey}-summary-v1` : cacheKey;
+  const searchCacheKey = options.allowEnglishFallback === false ? `${responseShapeKey}-localized-only` : responseShapeKey;
 
   try {
     if (!dependsOnLocalOwnership) {
       const cached = await getCachedData<TCGCatalogPageResult>(searchCacheKey);
       if (cached) return cached;
+    }
+
+    const canUseSetSummaryList = options.hydrateVisualMetadata === false
+      && !fetchAll
+      && hasOnlySelectedSetFilter(filters)
+      && Boolean(filters.selectedSet && isCanonicalTcgSetId(filters.selectedSet))
+      && (sortBy === 'id' || sortBy === 'number');
+    if (canUseSetSummaryList && filters.selectedSet) {
+      let setCards: TCGCard[] | null = null;
+      try {
+        // Catalog set summaries must stay in the requested language, matching
+        // the localized card-search endpoint's behavior.
+        setCards = await getCardsBySet(filters.selectedSet, tcgLang, signal, { allowEnglishFallback: false });
+      } catch {
+        throwIfAborted(signal);
+      }
+      throwIfAborted(signal);
+
+      if (setCards && hasCompleteSetSummaryList(setCards, filters.selectedSet)) {
+        const sortedCards = [...setCards].sort((a, b) => compareCards(a, b, sortBy, sortOrder));
+        const pageCards = sortedCards.slice((safePage - 1) * safeLimit, safePage * safeLimit);
+        const result = {
+          cards: pageCards,
+          hasMore: sortedCards.length > safePage * safeLimit,
+        };
+
+        if (!dependsOnLocalOwnership) await setCachedData(searchCacheKey, result);
+        return result;
+      }
     }
 
     if (!hasLocalOnlyFilters && !requiresLocalSorting && !requiresFullDatasetSort) {
@@ -2255,6 +2407,45 @@ export const searchCards = async (
     if (staleCached) return staleCached;
     throw error;
   }
+};
+
+/**
+ * Reuse public search results across server requests in the same process.
+ * Browser calls already have IndexedDB caching, while abortable and
+ * ownership-scoped calls must remain independent.
+ */
+export const searchCards = (
+  filters: TCGCardFilters,
+  lang = 'en',
+  page = 1,
+  limit = 48,
+  signal?: AbortSignal,
+  ownedIds?: Set<string>,
+  wishlistIds?: Set<string>,
+  fetchAll = false,
+  options: TCGSearchOptions = {},
+): Promise<TCGCatalogPageResult> => {
+  const ownedState = Boolean(filters.ownedState && filters.ownedState !== 'all');
+  if (typeof window !== 'undefined' || signal || ownedIds || wishlistIds || ownedState || fetchAll) {
+    return searchCardsUncached(filters, lang, page, limit, signal, ownedIds, wishlistIds, fetchAll, options);
+  }
+
+  const cacheKey = JSON.stringify([
+    resolveTcgLang(lang),
+    filters,
+    String(page),
+    String(limit),
+    options.allowEnglishFallback !== false,
+    options.hydrateVisualMetadata !== false,
+  ]);
+  const cached = tcgSearchMemoryCache.get(cacheKey);
+  if (cached) return Promise.resolve(cached);
+
+  return dedupeTcgRequest(pendingTcgSearchRequests, cacheKey, async () => {
+    const results = await searchCardsUncached(filters, lang, page, limit, undefined, undefined, undefined, false, options);
+    tcgSearchMemoryCache.set(cacheKey, results);
+    return results;
+  });
 };
 
 /**

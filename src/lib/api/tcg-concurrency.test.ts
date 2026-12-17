@@ -60,6 +60,315 @@ describe('TCG cancellation and shared requests', () => {
     );
   });
 
+  it('reuses results for repeated public server catalog searches', async () => {
+    const card = {
+      id: 'base1-4',
+      localId: '4',
+      name: 'Charizard',
+      category: 'Pokemon',
+      rarity: 'Rare Holo',
+      image: 'https://assets.tcgdex.net/en/base/base1/4',
+      stage: 'Basic',
+      types: ['Fire'],
+      set: { id: 'base1', name: 'Base Set' },
+    };
+    mocks.get.mockResolvedValue({ data: [card] });
+
+    const { searchCards } = await import('./tcg');
+    const filters = { searchTerm: 'Charizard', selectedSet: 'base1', sortBy: 'name' as const };
+    const results = [];
+    for (let run = 0; run < 5; run += 1) {
+      results.push(await searchCards(filters, 'en', 1, 48));
+    }
+
+    expect(results).toHaveLength(5);
+    expect(results.every((result) => result.cards[0]?.id === 'base1-4')).toBe(true);
+    expect(mocks.get).toHaveBeenCalledOnce();
+  });
+
+  it('keeps summary catalog results separate from fully enriched results', async () => {
+    const summary = {
+      id: 'base1-4',
+      localId: '4',
+      name: 'Charizard',
+      image: 'https://assets.tcgdex.net/en/base/base1/4',
+    };
+    const detail = {
+      ...summary,
+      category: 'Pokemon',
+      rarity: 'Rare Holo',
+      stage: 'Basic',
+      types: ['Fire'],
+    };
+    mocks.get.mockImplementation((path: string) => Promise.resolve({
+      data: path.includes('/cards?') ? [summary] : detail,
+    }));
+
+    const { searchCards } = await import('./tcg');
+    const filters = { searchTerm: 'Charizard', sortBy: 'name' as const };
+    const summaryResult = await searchCards(
+      filters,
+      'en',
+      1,
+      48,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      { hydrateVisualMetadata: false },
+    );
+    const fullResult = await searchCards(filters, 'en', 1, 48);
+
+    expect(summaryResult.cards[0]).not.toHaveProperty('rarity');
+    expect(fullResult.cards[0]).toMatchObject({ rarity: 'Rare Holo', stage: 'Basic' });
+    expect(mocks.get.mock.calls.map(([path]) => path)).toEqual([
+      expect.stringMatching(/^\/en\/cards\?/),
+      expect.stringMatching(/^\/en\/cards\?/),
+      '/en/cards/base1-4',
+    ]);
+    const persistedSearchKeys = mocks.setCachedData.mock.calls
+      .map(([key]) => key as string)
+      .filter((key) => key.includes('tcg-catalog'));
+    expect(persistedSearchKeys).toHaveLength(2);
+    expect(new Set(persistedSearchKeys).size).toBe(2);
+    expect(persistedSearchKeys.some((key) => key.includes('-summary-v1'))).toBe(true);
+  });
+
+  it('bounds nearby catalog detail requests and removes queued work after abort', async () => {
+    let active = 0;
+    let maximumActive = 0;
+    const resolvers = new Map<string, (response: { data: TCGCard }) => void>();
+    mocks.get.mockImplementation((path: string) => new Promise((resolve) => {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      resolvers.set(path, (response) => {
+        active -= 1;
+        resolve(response);
+      });
+    }));
+
+    const { getTCGCardForCatalog } = await import('./tcg');
+    const cardIds = Array.from({ length: 10 }, (_, index) => `base1-${index + 1}`);
+    const requests = cardIds.map((cardId) => getTCGCardForCatalog(cardId, 'en'));
+    const cancelledController = new AbortController();
+    const cancelledRequest = getTCGCardForCatalog(cardIds[9], 'en', cancelledController.signal);
+    const cancelledRejection = expect(cancelledRequest).rejects.toMatchObject({ name: 'AbortError' });
+
+    await vi.waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(8));
+    cancelledController.abort();
+    await cancelledRejection;
+
+    for (const cardId of cardIds) {
+      const requestPath = `/en/cards/${cardId}`;
+      await vi.waitFor(() => expect(resolvers.has(requestPath)).toBe(true));
+      resolvers.get(requestPath)?.({
+        data: {
+          id: cardId,
+          localId: cardId.slice(cardId.lastIndexOf('-') + 1),
+          name: `Card ${cardId}`,
+          image: `https://assets.tcgdex.net/en/base/base1/${cardId.split('-')[1]}`,
+          category: 'Pokemon',
+          rarity: 'Common',
+          stage: 'Basic',
+          types: ['Fire'],
+        },
+      });
+    }
+
+    const results = await Promise.all(requests);
+    expect(results).toHaveLength(10);
+    expect(results.every((card) => card !== null)).toBe(true);
+    expect(maximumActive).toBe(8);
+    expect(mocks.get).toHaveBeenCalledTimes(10);
+  });
+
+  it('uses complete localized set summaries for unfiltered catalog ID and number pages', async () => {
+    const rawCards: TCGCard[] = [
+      { id: 'base1-1', localId: '1', name: 'Dracaufeu A', image: 'https://assets.tcgdex.net/fr/base/base1/1', category: 'Pokemon', rarity: 'Common', stage: 'Basic', types: ['Fire'] },
+      { id: 'base1-2', localId: '2', name: 'Dracaufeu B', image: 'https://assets.tcgdex.net/fr/base/base1/2', category: 'Pokemon', rarity: 'Common', stage: 'Basic', types: ['Fire'] },
+      { id: 'base1-2a', localId: '2a', name: 'Promo Dracaufeu', image: 'https://assets.tcgdex.net/fr/base/base1/2a', category: 'Pokemon', rarity: 'Promo', stage: 'Basic', types: ['Fire'] },
+      { id: 'base1-3', localId: '3', name: 'Dracaufeu C', image: 'https://assets.tcgdex.net/fr/base/base1/3', category: 'Pokemon', rarity: 'Common', stage: 'Basic', types: ['Fire'] },
+      { id: 'base1-4', localId: 'PROMO-1', name: 'Dracaufeu D', image: 'https://assets.tcgdex.net/fr/base/base1/4', category: 'Pokemon', rarity: 'Promo', stage: 'Basic', types: ['Fire'] },
+    ];
+    mocks.get.mockImplementation((path: string) => {
+      if (path === '/fr/sets/base1') {
+        return Promise.resolve({ data: { id: 'base1', name: 'Édition de Base', cardCount: { total: rawCards.length }, cards: rawCards } });
+      }
+
+      const page = Number(path.match(/pagination(?:%3A|:)page=(\d+)/i)?.[1] ?? 1);
+      const offset = (page - 1) * 3;
+      return Promise.resolve({ data: rawCards.slice(offset, offset + 3) });
+    });
+
+    const { searchCards } = await import('./tcg');
+    const baseFilters = { selectedSet: 'base1', selectedCategory: 'all' as const, ownedState: 'all' as const, sortOrder: 'asc' as const };
+
+    for (const sortBy of ['id', 'number'] as const) {
+      const summaryPages = await Promise.all([1, 2, 3].map((page) => searchCards(
+        { ...baseFilters, sortBy },
+        'fr',
+        page,
+        2,
+        undefined,
+        undefined,
+        undefined,
+        false,
+        { hydrateVisualMetadata: false },
+      )));
+      const setRequests = mocks.get.mock.calls.filter(([path]) => path === '/fr/sets/base1');
+      expect(setRequests).toHaveLength(sortBy === 'id' ? 1 : 0);
+      expect(summaryPages.map(({ hasMore }) => hasMore)).toEqual([true, true, false]);
+
+      mocks.get.mockClear();
+      const paginatedPages = await Promise.all([1, 2, 3].map((page) => searchCards(
+        { ...baseFilters, sortBy },
+        'fr',
+        page,
+        2,
+      )));
+
+      expect(summaryPages.flatMap(({ cards }) => cards.map(({ id }) => id)))
+        .toEqual(paginatedPages.flatMap(({ cards }) => cards.map(({ id }) => id)));
+      expect(summaryPages.map(({ cards }) => cards.map(({ id }) => id)))
+        .toEqual(paginatedPages.map(({ cards }) => cards.map(({ id }) => id)));
+      expect(summaryPages.map(({ hasMore }) => hasMore)).toEqual(paginatedPages.map(({ hasMore }) => hasMore));
+      expect(mocks.get.mock.calls.every(([path]) => typeof path === 'string' && path.includes('/fr/cards?'))).toBe(true);
+      expect(mocks.get.mock.calls.some(([path]) => String(path).includes('/en/'))).toBe(false);
+    }
+  });
+
+  it('falls back to paginated search when a set response fails the exact card-count guard', async () => {
+    const cards: TCGCard[] = Array.from({ length: 5 }, (_, index) => ({
+      id: `base1-${index + 1}`,
+      localId: String(index + 1),
+      name: `Card ${index + 1}`,
+      image: `https://assets.tcgdex.net/en/base/base1/${index + 1}`,
+      category: 'Pokemon',
+      rarity: 'Common',
+      stage: 'Basic',
+      types: ['Fire'],
+    }));
+    mocks.get.mockImplementation((path: string) => {
+      if (path === '/en/sets/base1') {
+        return Promise.resolve({ data: { id: 'base1', name: 'Base Set', cardCount: { total: 5 }, cards: cards.slice(0, 4) } });
+      }
+      const page = Number(path.match(/pagination(?:%3A|:)page=(\d+)/i)?.[1] ?? 1);
+      const pageSize = Number(path.match(/pagination(?:%3A|:)itemsPerPage=(\d+)/i)?.[1] ?? 4);
+      const offset = (page - 1) * pageSize;
+      return Promise.resolve({ data: cards.slice(offset, offset + pageSize) });
+    });
+
+    const { searchCards } = await import('./tcg');
+    const result = await searchCards(
+      { selectedSet: 'base1', sortBy: 'id', sortOrder: 'asc' },
+      'en',
+      1,
+      3,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      { hydrateVisualMetadata: false },
+    );
+
+    expect(result.cards.map(({ id }) => id)).toEqual(cards.slice(0, 3).map(({ id }) => id));
+    expect(result.hasMore).toBe(true);
+    expect(mocks.get.mock.calls.some(([path]) => path === '/en/sets/base1')).toBe(true);
+    expect(mocks.get.mock.calls.some(([path]) => String(path).startsWith('/en/cards?'))).toBe(true);
+  });
+
+  it('keeps URL-supplied noncanonical set IDs on the encoded card-search path', async () => {
+    mocks.get.mockResolvedValue({ data: [] });
+    const { searchCards } = await import('./tcg');
+
+    await searchCards(
+      { selectedSet: '../private', sortBy: 'id', sortOrder: 'asc' },
+      'en',
+      1,
+      24,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      { hydrateVisualMetadata: false },
+    );
+
+    expect(mocks.get).toHaveBeenCalledOnce();
+    expect(String(mocks.get.mock.calls[0]?.[0])).toMatch(/^\/en\/cards\?/);
+    expect(String(mocks.get.mock.calls[0]?.[0])).not.toContain('/sets/');
+  });
+
+  it('shares one public server search while identical requests are in flight', async () => {
+    const card = {
+      id: 'base1-4',
+      localId: '4',
+      name: 'Charizard',
+      category: 'Pokemon',
+      rarity: 'Rare Holo',
+      image: 'https://assets.tcgdex.net/en/base/base1/4',
+      stage: 'Basic',
+      types: ['Fire'],
+    };
+    let finishRequest!: (response: { data: typeof card[] }) => void;
+    mocks.get.mockImplementation(() => new Promise((resolve) => {
+      finishRequest = resolve;
+    }));
+
+    const { searchCards } = await import('./tcg');
+    const filters = { searchTerm: 'Charizard', selectedSet: 'base1', sortBy: 'name' as const };
+    const requests = Array.from({ length: 10 }, () => searchCards(filters, 'en', 1, 48));
+    await vi.waitFor(() => expect(mocks.get).toHaveBeenCalledOnce());
+    finishRequest({ data: [card] });
+
+    const results = await Promise.all(requests);
+    expect(results).toHaveLength(10);
+    expect(results.every((result) => result.cards[0]?.id === 'base1-4')).toBe(true);
+    expect(mocks.get).toHaveBeenCalledOnce();
+  });
+
+  it('does not reuse a result across different page inputs', async () => {
+    const card = {
+      id: 'base1-4',
+      localId: '4',
+      name: 'Charizard',
+      category: 'Pokemon',
+      rarity: 'Rare Holo',
+      image: 'https://assets.tcgdex.net/en/base/base1/4',
+      stage: 'Basic',
+      types: ['Fire'],
+    };
+    mocks.get.mockResolvedValue({ data: [card] });
+
+    const { searchCards } = await import('./tcg');
+    const filters = { searchTerm: 'Charizard', sortBy: 'name' as const };
+    await searchCards(filters, 'en', 1, 1);
+    await searchCards(filters, 'en', 2, 1);
+
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps abortable server searches independent', async () => {
+    const card = {
+      id: 'base1-4',
+      localId: '4',
+      name: 'Charizard',
+      category: 'Pokemon',
+      rarity: 'Rare Holo',
+      image: 'https://assets.tcgdex.net/en/base/base1/4',
+      stage: 'Basic',
+      types: ['Fire'],
+    };
+    mocks.get.mockResolvedValue({ data: [card] });
+
+    const { searchCards } = await import('./tcg');
+    const filters = { searchTerm: 'Charizard', selectedSet: 'base1', sortBy: 'name' as const };
+    const controller = new AbortController();
+    await searchCards(filters, 'en', 1, 48, controller.signal);
+    await searchCards(filters, 'en', 1, 48, controller.signal);
+
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+  });
+
   it('bounds the complete set catalog route and direct fallback sequence', async () => {
     vi.useFakeTimers();
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
@@ -347,6 +656,25 @@ describe('TCG cancellation and shared requests', () => {
 
     await expect(searchCards({ ...DEFAULT_TCG_CARD_FILTERS, searchTerm: 'Dracaufeu', sortBy: 'name' }, 'fr', 1, 48, undefined, undefined, undefined, false, { allowEnglishFallback: false }))
       .resolves.toMatchObject({ cards: [{ id: 'base1-4', name: 'Dracaufeu' }] });
+  });
+  it('retries incomplete public search results after the short cache window', async () => {
+    vi.useFakeTimers();
+    const card = { id: 'base1-4', localId: '4', name: 'Charizard' };
+    mocks.get.mockImplementation((path: string) => {
+      if (path.startsWith('/en/cards?')) return Promise.resolve({ data: [card] });
+      return Promise.reject(Object.assign(new Error('TCGdex unavailable'), { response: { status: 503 } }));
+    });
+    const { searchCards } = await import('./tcg');
+    const filters = { searchTerm: 'Charizard', sortBy: 'name' as const };
+
+    await expect(searchCards(filters, 'en')).resolves.toMatchObject({ cards: [card] });
+    const initialRequestCount = mocks.get.mock.calls.length;
+    await searchCards(filters, 'en');
+    expect(mocks.get).toHaveBeenCalledTimes(initialRequestCount);
+
+    await vi.advanceTimersByTimeAsync(30_001);
+    await searchCards(filters, 'en');
+    expect(mocks.get).toHaveBeenCalledTimes(initialRequestCount * 2);
   });
   it('keeps English fallback data out of strict localized card lookups', async () => {
     let frenchRequests = 0;

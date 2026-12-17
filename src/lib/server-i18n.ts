@@ -133,21 +133,72 @@ const EDITORIAL_CLIENT_TRANSLATION_PATHS = [
   'pwa',
 ] as const;
 
+/**
+ * The static locale root layout currently serves only the home page and the
+ * Pokédex. These are the client-facing shell and feature strings used by both
+ * routes. Keep this explicit list aligned with the interactive components;
+ * server components continue using the complete locale dictionary.
+ */
+export const STATIC_LOCALE_CLIENT_TRANSLATION_PATHS = [
+  'common',
+  'nav',
+  'header',
+  'settings',
+  'languages',
+  'pwa',
+  'auth',
+  'command_palette',
+  'search',
+  'filters',
+  'list',
+  'sort',
+  'types',
+  'regions',
+  'caught_filter',
+  'card',
+  'compare',
+  'generations',
+  'egg_groups',
+  'colors',
+  'shapes',
+  'stats',
+  'detail.total',
+  'lunidex_home',
+  'legal.banner',
+  'dashboard.title',
+  'friends.title',
+  'investments.title',
+  'booster_guides.links.pull',
+  'booster_guides.links.value',
+  'nuzlocke.title',
+  'collection_guide.nav_label',
+  'team_guide.nav_label',
+  'quiz_guide.nav_label',
+  'nuzlocke_guide.nav_label',
+  'comparison.nav_label',
+  'about.heading',
+  'contact.title',
+  'tcg.nav_catalog',
+  'tcg.nav_collection',
+  'tcg.nav_wishlist',
+  'tcg.nav_sealed_market',
+  'tcg.nav_deck_builder',
+  'tcg.sealed.title',
+  'tcg.demo.start_title',
+  'tcg.demo.try_checklist',
+] as const;
+
 function isTranslationRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * Editorial pages render their article copy on the server. Keep only the
- * client-facing shell strings in the RSC payload; the complete locale bundle
- * remains available through `loadLanguage` when an interactive feature needs
- * it or the user changes language.
- */
-export function getEditorialClientTranslations(lang: SupportedLanguage): ResourceLanguage {
-  const source = serverResources[lang].translation as unknown as Record<string, unknown>;
+function selectTranslationPaths(
+  source: Record<string, unknown>,
+  paths: readonly string[],
+): ResourceLanguage {
   const selected: Record<string, unknown> = {};
 
-  for (const path of EDITORIAL_CLIENT_TRANSLATION_PATHS) {
+  for (const path of paths) {
     const segments = path.split('.');
     let sourceValue: unknown = source;
     let target: Record<string, unknown> = selected;
@@ -161,6 +212,7 @@ export function getEditorialClientTranslations(lang: SupportedLanguage): Resourc
         }
         break;
       }
+
       const existing = target[segment];
       if (!isTranslationRecord(existing)) {
         target[segment] = {};
@@ -170,6 +222,27 @@ export function getEditorialClientTranslations(lang: SupportedLanguage): Resourc
   }
 
   return selected as ResourceLanguage;
+}
+
+/**
+ * Editorial pages render their article copy on the server. Keep only the
+ * client-facing shell strings in the RSC payload; the complete locale bundle
+ * remains available through `loadLanguage` when an interactive feature needs
+ * it or the user changes language.
+ */
+export function getEditorialClientTranslations(lang: SupportedLanguage): ResourceLanguage {
+  const source = serverResources[lang].translation as unknown as Record<string, unknown>;
+  return selectTranslationPaths(source, EDITORIAL_CLIENT_TRANSLATION_PATHS);
+}
+
+/**
+ * Return the small client bundle needed by the two statically rendered locale
+ * routes. Deep paths keep the shared TCG navigation labels without serializing
+ * the large interactive TCG workspace translations.
+ */
+export function getStaticLocaleClientTranslations(lang: SupportedLanguage): ResourceLanguage {
+  const source = serverResources[lang].translation as unknown as Record<string, unknown>;
+  return selectTranslationPaths(source, STATIC_LOCALE_CLIENT_TRANSLATION_PATHS);
 }
 
 // Synchronous, language-explicit translator. Used where the locale comes from

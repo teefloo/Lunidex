@@ -3,8 +3,10 @@ import {
   comparePokemonMeasurements,
   getPokemonSearchFromUrl,
   getExactNumericPokemonId,
+  getPokemonSearchDebounceMs,
   isHeightWithinRange,
   normalizeSearchText,
+  matchesPokemonSearch,
   needsDetailedPokemonData,
   shouldCommitPokemonSearch,
   shouldShowInitialPokemonListError,
@@ -32,6 +34,27 @@ describe('pokemon filter utilities', () => {
     expect(normalizeSearchText('Salamèche')).toBe('salameche');
   });
 
+  it('caches normalized names lazily while preserving name and ID search behavior', () => {
+    const localizedNames = [
+      { language: 'fr', name: 'Flamèche' },
+      { language: 'ja', name: 'ヒトカゲ' },
+    ];
+    const pokemon = {
+      id: 4,
+      name: 'Charmander',
+      localizedNames,
+    };
+    const cache = new WeakMap<object, { normalizedName: string; normalizedLocalizedNames?: string[] }>();
+
+    expect(matchesPokemonSearch(pokemon, 'charm', null, 'charm', cache)).toBe(true);
+    expect(cache.get(pokemon)?.normalizedLocalizedNames).toBeUndefined();
+    expect(matchesPokemonSearch(pokemon, 'flameche', null, 'flameche', cache)).toBe(true);
+    expect(matchesPokemonSearch(pokemon, normalizeSearchText('ヒトカゲ'), null, 'ヒトカゲ', cache)).toBe(true);
+    expect(matchesPokemonSearch(pokemon, 'squirtle', null, 'squirtle', cache)).toBe(false);
+    expect(matchesPokemonSearch(pokemon, '004', getExactNumericPokemonId('#004'), '004', cache)).toBe(true);
+    expect(matchesPokemonSearch({ id: 25, name: 'Pikachu', localizedNames }, '025', getExactNumericPokemonId('#025'), '025')).toBe(true);
+  });
+
   it('recognizes exact lookups for padded and hash-prefixed IDs', () => {
     expect(getExactNumericPokemonId('001')).toBe(1);
     expect(getExactNumericPokemonId('#025')).toBe(25);
@@ -43,6 +66,11 @@ describe('pokemon filter utilities', () => {
     expect(shouldCommitPokemonSearch('', null)).toBe(false);
     expect(shouldCommitPokemonSearch('Pikachu', 'Pikachu')).toBe(true);
     expect(shouldCommitPokemonSearch('Pikachu', 'Pika')).toBe(false);
+  });
+
+  it('uses the shorter search debounce only when the complete summary is cached', () => {
+    expect(getPokemonSearchDebounceMs(false)).toBe(300);
+    expect(getPokemonSearchDebounceMs(true)).toBe(80);
   });
 
   it('reads the search value restored by browser history navigation', () => {

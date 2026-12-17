@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Menu, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useTranslation } from '@/lib/i18n';
+import { useMounted } from '@/hooks/useMounted';
 import { AuthModalBoundary } from '@/components/auth/AuthModalBoundary';
 import { getFocusTrapTarget } from '@/lib/focus-management';
 import { resolveNavigationDestination } from '@/lib/navigation-registry';
@@ -17,6 +18,7 @@ const AuthModal = dynamic(() => import('@/components/auth/AuthModal'), { ssr: fa
 
 export function HeaderMobileNav() {
   const { t } = useTranslation();
+  const mounted = useMounted();
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -92,6 +94,7 @@ export function HeaderMobileNav() {
       <button
         type="button"
         ref={triggerRef}
+        disabled={!mounted}
         onClick={() => setIsOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
