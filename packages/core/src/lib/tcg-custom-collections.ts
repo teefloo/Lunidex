@@ -221,6 +221,55 @@ export function moveTCGCustomCollectionLayoutCard(
   };
 }
 
+/** Swap two physical pockets while leaving the rest of the compact order untouched. */
+export function swapTCGCustomCollectionLayoutCards(
+  cardOrder: readonly TCGCustomCollectionLayoutCardRef[],
+  movingCard: TCGCustomCollectionLayoutCardRef,
+  requestedIndex: number,
+): {
+  cardOrder: TCGCustomCollectionLayoutCardRef[];
+  sourceIndex: number;
+  destinationIndex: number;
+  swappedWith: TCGCustomCollectionLayoutCardRef | null;
+} | null {
+  const sourceIndex = getTCGCustomCollectionLayoutCardIndex(cardOrder, movingCard);
+  const totalCards = getTCGCustomCollectionLayoutCardCount(cardOrder);
+  if (sourceIndex < 0 || totalCards < 1) return null;
+  const destinationIndex = Math.max(0, Math.min(Math.trunc(requestedIndex), totalCards - 1));
+  if (sourceIndex === destinationIndex) {
+    return {
+      cardOrder: compressTCGCustomCollectionLayoutCardRefs(cardOrder),
+      sourceIndex,
+      destinationIndex,
+      swappedWith: null,
+    };
+  }
+
+  const lowIndex = Math.min(sourceIndex, destinationIndex);
+  const highIndex = Math.max(sourceIndex, destinationIndex);
+  const [prefix, fromLow] = splitLayoutCardRefsAt(cardOrder, lowIndex);
+  const [lowRun, afterLow] = splitLayoutCardRefsAt(fromLow, 1);
+  const [middle, fromHigh] = splitLayoutCardRefsAt(afterLow, highIndex - lowIndex - 1);
+  const [highRun, suffix] = splitLayoutCardRefsAt(fromHigh, 1);
+  const lowCopy = lowRun[0];
+  const highCopy = highRun[0];
+  if (!lowCopy || !highCopy) return null;
+
+  const destinationCopy = sourceIndex < destinationIndex ? highCopy : lowCopy;
+  return {
+    cardOrder: compressTCGCustomCollectionLayoutCardRefs([
+      ...prefix,
+      makeLayoutCardRef(highCopy, getLayoutCardRefCopyIndex(highCopy)),
+      ...middle,
+      makeLayoutCardRef(lowCopy, getLayoutCardRefCopyIndex(lowCopy)),
+      ...suffix,
+    ]),
+    sourceIndex,
+    destinationIndex,
+    swappedWith: makeLayoutCardRef(destinationCopy, getLayoutCardRefCopyIndex(destinationCopy)),
+  };
+}
+
 function getLayoutPageCardSlots(
   cardOrder: readonly TCGCustomCollectionLayoutCardRef[],
   start: number,

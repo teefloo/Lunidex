@@ -354,6 +354,42 @@ const specification = {
         } },
       }),
     },
+    '/binders/{binderId}/layout': {
+      parameters: [{ name: 'binderId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      get: secured('Read the grid layout and page pockets for a custom binder', {
+        parameters: [
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          { name: 'includeMetadata', in: 'query', schema: { type: 'boolean', default: false } },
+        ],
+        responses: { ...privateResponses, '200': {
+          description: 'Binder grid preset, dimensions, snapshot hash, and page pocket assignments.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' } } },
+        } },
+      }),
+      put: secured('Replace the grid preset and/or full card order for a custom binder atomically', {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BinderLayoutWrite' }, example: { gridPreset: '3x3', cardOrder: [{ cardId: 'base1-001', language: 'en', copyIndex: 0 }] } } },
+        },
+        responses: { ...privateResponses, '200': {
+          description: 'Updated binder layout and sync timestamp.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' } } },
+        } },
+      }),
+    },
+    '/binders/{binderId}/layout/move': {
+      parameters: [{ name: 'binderId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      post: secured('Move or swap a physical card pocket inside a custom binder layout', {
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BinderLayoutMoveWrite' }, example: { cardId: 'base1-001', language: 'en', copyIndex: 0, targetPage: 1, targetSlot: 2, mode: 'swap' } } },
+        },
+        responses: { ...privateResponses, '200': {
+          description: 'Updated binder layout and move details.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' } } },
+        } },
+      }),
+    },
     '/sealed/catalogue': {
       get: secured('Search the Cardmarket sealed product catalogue', {
         parameters: [
@@ -550,6 +586,33 @@ const specification = {
               },
             },
           },
+        },
+      },
+      BinderLayoutWrite: {
+        type: 'object', properties: {
+          gridPreset: { type: 'string', enum: ['2x2', '3x3', '4x3', '4x4'] },
+          cardOrder: {
+            type: 'array', items: {
+              type: 'object', required: ['cardId', 'language'], properties: {
+                cardId: { type: 'string' },
+                language: { type: 'string', example: 'en' },
+                copyIndex: { type: 'integer', minimum: 0 },
+                copyCount: { type: 'integer', minimum: 1 },
+              },
+            },
+          },
+          expectedSnapshot: { type: 'string' },
+        },
+      },
+      BinderLayoutMoveWrite: {
+        type: 'object', required: ['cardId', 'language', 'targetPage', 'targetSlot'], properties: {
+          cardId: { type: 'string' },
+          language: { type: 'string', example: 'en' },
+          copyIndex: { type: 'integer', minimum: 0, default: 0 },
+          targetPage: { type: 'integer', minimum: 1 },
+          targetSlot: { type: 'integer', minimum: 1 },
+          mode: { type: 'string', enum: ['insert', 'swap'], default: 'insert' },
+          expectedSnapshot: { type: 'string' },
         },
       },
       SealedPosition: {
