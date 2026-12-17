@@ -155,6 +155,9 @@ describe('public API OpenAPI contract', () => {
     expect(document.paths['/binders/{binderId}/cards/{cardId}']).toHaveProperty('put');
     expect(document.paths['/binders/{binderId}/cards/remove']).toHaveProperty('post');
     expect(document.paths['/binders/{binderId}/cards/move']).toHaveProperty('post');
+    expect(document.paths['/binders/{binderId}/layout']).toHaveProperty('get');
+    expect(document.paths['/binders/{binderId}/layout']).toHaveProperty('put');
+    expect(document.paths['/binders/{binderId}/layout/move']).toHaveProperty('post');
 
     for (const schemaName of [
       'BinderSummary',
@@ -165,6 +168,8 @@ describe('public API OpenAPI contract', () => {
       'BinderCardQuantityWrite',
       'BinderCardsRemoveWrite',
       'BinderCardsMoveWrite',
+      'BinderLayoutWrite',
+      'BinderLayoutMoveWrite',
     ]) {
       expect(document.components.schemas).toHaveProperty(schemaName);
     }

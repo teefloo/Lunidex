@@ -16,6 +16,7 @@ import {
   normalizeTCGCustomCollectionLayouts,
   normalizeTCGCustomCollections,
   removeTCGCustomCollectionCard,
+  swapTCGCustomCollectionLayoutCards,
 } from './tcg-custom-collections';
 
 const firstId = '126e8648-39da-4fc9-88b2-fd194d28cc5a';
@@ -318,5 +319,79 @@ describe('custom TCG collections', () => {
 
     expect(isTCGCustomCollectionLayoutWithinSyncBudget([compact])).toBe(true);
     expect(isTCGCustomCollectionLayoutWithinSyncBudget([expanded])).toBe(false);
+  });
+
+  it('swaps cards across compressed runs, multi-copy cards, pages, and bounds', () => {
+    // 1. Swap between two compressed runs: [set-1 x3, set-2 x2] -> swap set-1#1 (idx 1) with idx 3 (set-2#0)
+    const twoRuns = [
+      { cardId: 'set-1', language: 'en' as const, copyIndex: 0, copyCount: 3 },
+      { cardId: 'set-2', language: 'fr' as const, copyIndex: 0, copyCount: 2 },
+    ];
+    const swappedRuns = swapTCGCustomCollectionLayoutCards(twoRuns, { cardId: 'set-1', language: 'en', copyIndex: 1 }, 3);
+    expect(swappedRuns).toEqual({
+      sourceIndex: 1,
+      destinationIndex: 3,
+      swappedWith: { cardId: 'set-2', language: 'fr', copyIndex: 0 },
+      cardOrder: [
+        { cardId: 'set-1', language: 'en', copyIndex: 0 },
+        { cardId: 'set-2', language: 'fr', copyIndex: 0 },
+        { cardId: 'set-1', language: 'en', copyIndex: 2 },
+        { cardId: 'set-1', language: 'en', copyIndex: 1 },
+        { cardId: 'set-2', language: 'fr', copyIndex: 1 },
+      ],
+    });
+
+    // 2. Swap within the same multi-copy card: [set-1 x3] -> swap copyIndex 2 (idx 2) with idx 0 (copyIndex 0)
+    const singleRun = [{ cardId: 'set-1', language: 'en' as const, copyIndex: 0, copyCount: 3 }];
+    const swappedSameCard = swapTCGCustomCollectionLayoutCards(singleRun, { cardId: 'set-1', language: 'en', copyIndex: 2 }, 0);
+    expect(swappedSameCard).toEqual({
+      sourceIndex: 2,
+      destinationIndex: 0,
+      swappedWith: { cardId: 'set-1', language: 'en', copyIndex: 0 },
+      cardOrder: [
+        { cardId: 'set-1', language: 'en', copyIndex: 2 },
+        { cardId: 'set-1', language: 'en', copyIndex: 1 },
+        { cardId: 'set-1', language: 'en', copyIndex: 0 },
+      ],
+    });
+
+    // 3. Swap across pages (2x2 binder with 6 cards): page 1 slot 1 (idx 0) <-> page 2 slot 2 (idx 5)
+    const sixCards = [
+      { cardId: 'set-1', language: 'en' as const, copyIndex: 0, copyCount: 4 },
+      { cardId: 'set-2', language: 'fr' as const, copyIndex: 0, copyCount: 2 },
+    ];
+    const swappedAcrossPages = swapTCGCustomCollectionLayoutCards(sixCards, { cardId: 'set-1', language: 'en', copyIndex: 0 }, 5);
+    expect(swappedAcrossPages).toEqual({
+      sourceIndex: 0,
+      destinationIndex: 5,
+      swappedWith: { cardId: 'set-2', language: 'fr', copyIndex: 1 },
+      cardOrder: [
+        { cardId: 'set-2', language: 'fr', copyIndex: 1 },
+        { cardId: 'set-1', language: 'en', copyIndex: 1, copyCount: 3 },
+        { cardId: 'set-2', language: 'fr', copyIndex: 0 },
+        { cardId: 'set-1', language: 'en', copyIndex: 0 },
+      ],
+    });
+
+    // 4. Bounds & no-op & missing card
+    expect(swapTCGCustomCollectionLayoutCards(twoRuns, { cardId: 'set-1', language: 'en', copyIndex: 0 }, -10)).toEqual({
+      sourceIndex: 0,
+      destinationIndex: 0,
+      swappedWith: null,
+      cardOrder: twoRuns,
+    });
+    expect(swapTCGCustomCollectionLayoutCards(twoRuns, { cardId: 'set-1', language: 'en', copyIndex: 0 }, 999)).toEqual({
+      sourceIndex: 0,
+      destinationIndex: 4,
+      swappedWith: { cardId: 'set-2', language: 'fr', copyIndex: 1 },
+      cardOrder: [
+        { cardId: 'set-2', language: 'fr', copyIndex: 1 },
+        { cardId: 'set-1', language: 'en', copyIndex: 1, copyCount: 2 },
+        { cardId: 'set-2', language: 'fr', copyIndex: 0 },
+        { cardId: 'set-1', language: 'en', copyIndex: 0 },
+      ],
+    });
+    expect(swapTCGCustomCollectionLayoutCards([], { cardId: 'set-1', language: 'en', copyIndex: 0 }, 0)).toBeNull();
+    expect(swapTCGCustomCollectionLayoutCards(twoRuns, { cardId: 'missing-1', language: 'en', copyIndex: 0 }, 1)).toBeNull();
   });
 });

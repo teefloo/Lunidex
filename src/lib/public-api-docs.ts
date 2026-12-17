@@ -73,6 +73,22 @@ export const API_GUIDE_OPERATIONS = [
     parameters: [{ name: 'binderId', location: 'path', required: true }],
   },
   {
+    group: 'cards', method: 'GET', path: '/binders/{binderId}/layout', translationKey: 'binder_layout_get',
+    parameters: [
+      { name: 'binderId', location: 'path', required: true },
+      { name: 'page', location: 'query' },
+      { name: 'includeMetadata', location: 'query' },
+    ],
+  },
+  {
+    group: 'cards', method: 'PUT', path: '/binders/{binderId}/layout', translationKey: 'binder_layout_set',
+    parameters: [{ name: 'binderId', location: 'path', required: true }],
+  },
+  {
+    group: 'cards', method: 'POST', path: '/binders/{binderId}/layout/move', translationKey: 'binder_layout_move',
+    parameters: [{ name: 'binderId', location: 'path', required: true }],
+  },
+  {
     group: 'sealed', method: 'GET', path: '/sealed/catalogue', translationKey: 'sealed_catalogue',
     parameters: [
       { name: 'q', location: 'query' },

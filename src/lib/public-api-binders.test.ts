@@ -8,14 +8,19 @@ import {
   addCardsToBinder,
   createBinder,
   getBinderDetail,
+  getBinderLayout,
   listBinders,
+  moveBinderCard,
   moveCardsBetweenBinders,
   removeCardsFromBinder,
   setBinderCardQuantity,
+  setBinderLayout,
   updateBinder,
 } from '@/lib/public-api-binders';
 import { GET as getBindersRoute, POST as postBinderRoute } from '@/app/(request-rendered)/api/v1/binders/route';
 import { GET as getBinderRoute, PATCH as patchBinderRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/route';
+import { GET as getBinderLayoutRoute, PUT as putBinderLayoutRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/layout/route';
+import { POST as postMoveBinderLayoutRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/layout/move/route';
 import { POST as postBinderCardsRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/cards/route';
 import { PUT as putBinderCardRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/cards/[cardId]/route';
 import { POST as postRemoveBinderCardsRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/cards/remove/route';
@@ -488,5 +493,338 @@ describe('public API custom binders', () => {
       makeRequest('https://lunidex.app/api/v1/binders', { method: 'POST', token: db.writeToken, body: { name: 'Created via API' } }),
     );
     expect(createdRes.status).toBe(201);
+  });
+
+  it('reads multi-page binder layouts with empty pockets and price-free metadata', async () => {
+    const db = createFakeDb({
+      [USER_A]: {
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        data: {
+          tcgCollectionModelVersion: 3,
+          tcgCustomCollections: [
+            { id: BINDER_1, name: '2x2 Binder', createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' },
+          ],
+          tcgCustomCollectionCards: [
+            { collectionId: BINDER_1, cardId: 'sv03-1', language: 'en', cardName: 'Oddish', addedAt: '2026-09-01T00:01:00.000Z', quantity: 2 },
+            { collectionId: BINDER_1, cardId: 'sv03-1', language: 'fr', cardName: 'Mystherbe', addedAt: '2026-09-01T00:02:00.000Z', quantity: 1 },
+            { collectionId: BINDER_1, cardId: 'sv03-2', language: 'en', cardName: 'Gloom', addedAt: '2026-09-01T00:03:00.000Z', quantity: 3 },
+          ],
+          tcgCustomCollectionLayouts: [
+            {
+              collectionId: BINDER_1,
+              gridPreset: '2x2',
+              cardOrder: [
+                { cardId: 'sv03-1', language: 'en', copyIndex: 0, copyCount: 2 },
+                { cardId: 'sv03-1', language: 'fr', copyIndex: 0 },
+                { cardId: 'sv03-2', language: 'en', copyIndex: 0, copyCount: 3 },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    getTCGCardCached.mockImplementation(async (cardId: string, language: string) => ({
+      id: cardId,
+      localId: cardId.split('-')[1],
+      name: `${cardId}-${language}`,
+      rarity: 'Common',
+      category: 'Pokemon',
+      types: ['Grass'],
+      stage: 'Basic',
+      evolveFrom: undefined,
+      dexId: [43],
+      illustrator: 'Artist',
+      image: `https://img.example/${cardId}.png`,
+      set: { id: 'sv03', name: 'Obsidian Flames' },
+      pricing: { cardmarket: { avg: 99.99 } },
+      variants_detailed: [{ type: 'normal', pricing: { trend: 50 } }],
+    }));
+
+    getPostgresClient.mockReturnValue(db.sql);
+    const fullLayout = await getBinderLayout(db.getUserState(USER_A)!, BINDER_1, { includeMetadata: true });
+    expect(fullLayout.gridPreset).toBe('2x2');
+    expect(fullLayout.dimensions).toEqual({ columns: 2, rows: 2, capacity: 4 });
+    expect(fullLayout.totalPockets).toBe(6);
+    expect(fullLayout.pageCount).toBe(2);
+    expect(fullLayout.pages).toHaveLength(2);
+    expect(fullLayout.pages[0].slots.map((slot) => slot.occupied)).toEqual([true, true, true, true]);
+    expect(fullLayout.pages[1].slots.map((slot) => slot.occupied)).toEqual([true, true, false, false]);
+    expect(fullLayout.pages[1].slots[2]).toEqual({ page: 2, slot: 3, position: 6, occupied: false, card: null });
+
+    const firstMeta = fullLayout.pages[0].slots[0].card?.metadata;
+    expect(firstMeta).toEqual({
+      localId: '1',
+      setId: 'sv03',
+      setName: 'Obsidian Flames',
+      rarity: 'Common',
+      category: 'Pokemon',
+      types: ['Grass'],
+      stage: 'Basic',
+      evolveFrom: null,
+      dexId: [43],
+      illustrator: 'Artist',
+      image: 'https://img.example/sv03-1.png',
+    });
+    expect(firstMeta).not.toHaveProperty('pricing');
+    expect(firstMeta).not.toHaveProperty('variants_detailed');
+
+    // Route GET /layout?page=2&includeMetadata=false
+    const routeRes = await getBinderLayoutRoute(
+      makeRequest(`https://lunidex.app/api/v1/binders/${BINDER_1}/layout?page=2&includeMetadata=false`, { token: db.readToken }),
+      { params: Promise.resolve({ binderId: BINDER_1 }) },
+    );
+    expect(routeRes.status).toBe(200);
+    const routeJson = await routeRes.json() as { data: Awaited<ReturnType<typeof getBinderLayout>> };
+    expect(routeJson.data.pages).toHaveLength(1);
+    expect(routeJson.data.pages[0].page).toBe(2);
+    expect(routeJson.data.pages[0].slots[0].card?.metadata).toBeUndefined();
+  });
+
+  it('moves, swaps, and moves cards across pages while preserving quantities, copies, and languages', async () => {
+    const db = createFakeDb({
+      [USER_A]: {
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        data: {
+          tcgCollectionModelVersion: 3,
+          tcgCustomCollections: [
+            { id: BINDER_1, name: 'Layout Binder', createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' },
+          ],
+          tcgCustomCollectionCards: [
+            { collectionId: BINDER_1, cardId: 'sv03-1', language: 'en', cardName: 'Oddish', addedAt: '2026-09-01T00:01:00.000Z', quantity: 3 },
+            { collectionId: BINDER_1, cardId: 'sv03-1', language: 'fr', cardName: 'Mystherbe', addedAt: '2026-09-01T00:02:00.000Z', quantity: 1 },
+            { collectionId: BINDER_1, cardId: 'sv03-2', language: 'en', cardName: 'Gloom', addedAt: '2026-09-01T00:03:00.000Z', quantity: 2 },
+          ],
+          tcgCustomCollectionLayouts: [
+            {
+              collectionId: BINDER_1,
+              gridPreset: '2x2',
+              cardOrder: [
+                { cardId: 'sv03-1', language: 'en', copyIndex: 0, copyCount: 3 },
+                { cardId: 'sv03-1', language: 'fr', copyIndex: 0 },
+                { cardId: 'sv03-2', language: 'en', copyIndex: 0, copyCount: 2 },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    // 1. Swap across pages: sv03-1 (en, copyIndex 0) at page 1 slot 1 <-> sv03-2 (en, copyIndex 1) at page 2 slot 2
+    const swapped = await moveBinderCard(db.sql, USER_A, 'key-1', BINDER_1, {
+      cardId: 'sv03-1',
+      language: 'en',
+      copyIndex: 0,
+      targetPage: 2,
+      targetSlot: 2,
+      mode: 'swap',
+    });
+    expect(swapped.move).toEqual({
+      sourceIndex: 0,
+      destinationIndex: 5,
+      mode: 'swap',
+      swappedWith: { cardId: 'sv03-2', language: 'en', copyIndex: 1 },
+    });
+    expect(swapped.layout.pages[0].slots[0].card).toMatchObject({ cardId: 'sv03-2', language: 'en', copyIndex: 1, quantity: 2 });
+    expect(swapped.layout.pages[1].slots[1].card).toMatchObject({ cardId: 'sv03-1', language: 'en', copyIndex: 0, quantity: 3 });
+
+    // 2. Swap onto an empty trailing slot on page 2 (slot 4) -> moves to last pocket (index 5) with swappedWith: null
+    const movedToEmpty = await moveBinderCard(db.sql, USER_A, 'key-1', BINDER_1, {
+      cardId: 'sv03-1',
+      language: 'fr',
+      copyIndex: 0,
+      targetPage: 2,
+      targetSlot: 4,
+      mode: 'swap',
+    });
+    expect(movedToEmpty.move).toEqual({
+      sourceIndex: 3,
+      destinationIndex: 5,
+      mode: 'swap',
+      swappedWith: null,
+    });
+    expect(movedToEmpty.layout.pages[1].slots[1].card).toMatchObject({ cardId: 'sv03-1', language: 'fr', copyIndex: 0, quantity: 1 });
+
+    // Verify binder card quantities and global collection were untouched
+    const userData = db.getUserState(USER_A)!;
+    expect(userData.tcgCustomCollectionCards).toHaveLength(3);
+    expect(userData.tcgCollectionCards).toEqual([]);
+  });
+
+  it('replaces layout atomically via setBinderLayout and rejects invalid/partial layouts', async () => {
+    const db = createFakeDb({
+      [USER_A]: {
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        data: {
+          tcgCollectionModelVersion: 3,
+          tcgCustomCollections: [
+            { id: BINDER_1, name: 'Atomic Binder', createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' },
+          ],
+          tcgCustomCollectionCards: [
+            { collectionId: BINDER_1, cardId: 'sv03-1', language: 'en', cardName: 'Oddish', addedAt: '2026-09-01T00:01:00.000Z', quantity: 2 },
+            { collectionId: BINDER_1, cardId: 'sv03-2', language: 'fr', cardName: 'Ortide', addedAt: '2026-09-01T00:02:00.000Z', quantity: 1 },
+          ],
+        },
+      },
+    });
+
+    // Reject missing card
+    await expect(setBinderLayout(db.sql, USER_A, 'key-1', BINDER_1, {
+      gridPreset: '4x4',
+      cardOrder: [{ cardId: 'sv03-1', language: 'en', copyCount: 2 }],
+    })).rejects.toMatchObject({ status: 422, code: 'INVALID_LAYOUT' });
+
+    // Reject unknown card
+    await expect(setBinderLayout(db.sql, USER_A, 'key-1', BINDER_1, {
+      gridPreset: '4x4',
+      cardOrder: [
+        { cardId: 'sv03-1', language: 'en', copyCount: 2 },
+        { cardId: 'sv03-2', language: 'fr', copyIndex: 0 },
+        { cardId: 'sv03-99', language: 'en', copyIndex: 0 },
+      ],
+    })).rejects.toMatchObject({ status: 422, code: 'INVALID_LAYOUT' });
+
+    // Reject duplicate copyIndex
+    await expect(setBinderLayout(db.sql, USER_A, 'key-1', BINDER_1, {
+      cardOrder: [
+        { cardId: 'sv03-1', language: 'en', copyIndex: 0 },
+        { cardId: 'sv03-1', language: 'en', copyIndex: 0 },
+        { cardId: 'sv03-2', language: 'fr', copyIndex: 0 },
+      ],
+    })).rejects.toMatchObject({ status: 422, code: 'INVALID_LAYOUT' });
+
+    // None of the rejected calls persisted anything (gridPreset is still default 3x3)
+    expect(db.getUserState(USER_A)!.tcgCustomCollectionLayouts).toBeUndefined();
+
+    // Valid atomic update omitting copyIndex (auto-assigns 0 then 1) and changing gridPreset
+    const updated = await setBinderLayout(db.sql, USER_A, 'key-1', BINDER_1, {
+      gridPreset: '4x3',
+      cardOrder: [
+        { cardId: 'sv03-2', language: 'fr' },
+        { cardId: 'sv03-1', language: 'en' },
+        { cardId: 'sv03-1', language: 'en' },
+      ],
+    });
+    expect(updated.layout.gridPreset).toBe('4x3');
+    expect(updated.layout.cardOrder).toEqual([
+      { cardId: 'sv03-2', language: 'fr', copyIndex: 0 },
+      { cardId: 'sv03-1', language: 'en', copyIndex: 0, copyCount: 2 },
+    ]);
+  });
+
+  it('enforces expectedSnapshot 409 CONFLICT, DB CAS 409 STATE_CONFLICT, read 403, and cross-user 404 on layout routes', async () => {
+    const db = createFakeDb({
+      [USER_A]: {
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        data: {
+          tcgCollectionModelVersion: 3,
+          tcgCustomCollections: [
+            { id: BINDER_1, name: 'Constrained Binder', createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' },
+          ],
+          tcgCustomCollectionCards: [
+            { collectionId: BINDER_1, cardId: 'sv03-1', language: 'en', cardName: 'Oddish', addedAt: '2026-09-01T00:01:00.000Z', quantity: 2 },
+          ],
+        },
+      },
+      [USER_B]: {
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        data: {
+          tcgCollectionModelVersion: 3,
+          tcgCustomCollections: [
+            { id: BINDER_OTHER_USER, name: 'User B Binder', createdAt: '2026-09-01T00:00:00.000Z', updatedAt: '2026-09-01T00:00:00.000Z' },
+          ],
+        },
+      },
+    });
+
+    getPostgresClient.mockReturnValue(db.sql);
+
+    // Stale expectedSnapshot -> 409 CONFLICT
+    await expect(moveBinderCard(db.sql, USER_A, 'key-1', BINDER_1, {
+      cardId: 'sv03-1',
+      language: 'en',
+      copyIndex: 0,
+      targetPage: 1,
+      targetSlot: 2,
+      expectedSnapshot: 'stale-snapshot',
+    })).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    await expect(setBinderLayout(db.sql, USER_A, 'key-1', BINDER_1, {
+      gridPreset: '2x2',
+      expectedSnapshot: 'stale-snapshot',
+    })).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    // Read key gets 200 on GET /layout and 403 on PUT /layout and POST /layout/move
+    const readGet = await getBinderLayoutRoute(
+      makeRequest(`https://lunidex.app/api/v1/binders/${BINDER_1}/layout`, { token: db.readToken }),
+      { params: Promise.resolve({ binderId: BINDER_1 }) },
+    );
+    expect(readGet.status).toBe(200);
+
+    const readPut = await putBinderLayoutRoute(
+      makeRequest(`https://lunidex.app/api/v1/binders/${BINDER_1}/layout`, {
+        method: 'PUT',
+        token: db.readToken,
+        body: { gridPreset: '2x2' },
+      }),
+      { params: Promise.resolve({ binderId: BINDER_1 }) },
+    );
+    expect(readPut.status).toBe(403);
+
+    const readMove = await postMoveBinderLayoutRoute(
+      makeRequest(`https://lunidex.app/api/v1/binders/${BINDER_1}/layout/move`, {
+        method: 'POST',
+        token: db.readToken,
+        body: { cardId: 'sv03-1', language: 'en', targetPage: 1, targetSlot: 2 },
+      }),
+      { params: Promise.resolve({ binderId: BINDER_1 }) },
+    );
+    expect(readMove.status).toBe(403);
+
+    // Cross-user isolation -> 404 on all 3 routes
+    const crossGet = await getBinderLayoutRoute(
+      makeRequest(`https://lunidex.app/api/v1/binders/${BINDER_1}/layout`, { token: db.userBToken }),
+      { params: Promise.resolve({ binderId: BINDER_1 }) },
+    );
+    expect(crossGet.status).toBe(404);
+
+    const crossPut = await putBinderLayoutRoute(
+      makeRequest(`https://lunidex.app/api/v1/binders/${BINDER_1}/layout`, {
+        method: 'PUT',
+        token: db.userBToken,
+        body: { gridPreset: '2x2' },
+      }),
+      { params: Promise.resolve({ binderId: BINDER_1 }) },
+    );
+    expect(crossPut.status).toBe(404);
+
+    const crossMove = await postMoveBinderLayoutRoute(
+      makeRequest(`https://lunidex.app/api/v1/binders/${BINDER_1}/layout/move`, {
+        method: 'POST',
+        token: db.userBToken,
+        body: { cardId: 'sv03-1', language: 'en', targetPage: 1, targetSlot: 2 },
+      }),
+      { params: Promise.resolve({ binderId: BINDER_1 }) },
+    );
+    expect(crossMove.status).toBe(404);
+
+    // DB CAS conflict (3 failed update attempts) -> 409 STATE_CONFLICT
+    const conflictSql = vi.fn(async (strings: TemplateStringsArray) => {
+      const statement = strings.join('?');
+      if (statement.includes('select data, updated_at::text as updated_at')) {
+        return [{
+          data: structuredClone(db.getUserState(USER_A)!),
+          updated_at: '2026-10-01T00:00:00.000Z',
+        }];
+      }
+      if (statement.includes('update public.user_state')) {
+        return [];
+      }
+      return [];
+    }) as unknown as PostgresSql;
+
+    await expect(setBinderLayout(conflictSql, USER_A, 'key-1', BINDER_1, {
+      gridPreset: '2x2',
+    })).rejects.toMatchObject({ status: 409, code: 'STATE_CONFLICT' });
   });
 });

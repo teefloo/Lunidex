@@ -17,17 +17,26 @@ import {
   createTCGCustomCollection,
   editTCGCustomCollection,
   getTCGCustomCollectionCardIdentity,
+  getTCGCustomCollectionGridDimensions,
+  getTCGCustomCollectionLayout,
+  getTCGCustomCollectionLayoutCardCount,
+  getTCGCustomCollectionLayoutCardIndex,
+  getTCGCustomCollectionLayoutPage,
   isTCGCustomCollectionLayoutWithinSyncBudget,
+  moveTCGCustomCollectionLayoutCard,
   normalizeTCGCustomCollectionCards,
   normalizeTCGCustomCollectionLayouts,
   normalizeTCGCustomCollections,
   removeTCGCustomCollectionCard,
+  swapTCGCustomCollectionLayoutCards,
   TCG_CUSTOM_COLLECTION_CARD_NAME_MAX_LENGTH,
   TCG_CUSTOM_COLLECTION_DESCRIPTION_MAX_LENGTH,
   TCG_CUSTOM_COLLECTION_NAME_MAX_LENGTH,
   type TCGCustomCollection,
   type TCGCustomCollectionCard,
+  type TCGCustomCollectionGridPreset,
   type TCGCustomCollectionLayout,
+  type TCGCustomCollectionLayoutCardRef,
 } from '@primedex/core/lib/tcg-custom-collections';
 import {
   isTCGCardLanguage,
@@ -36,6 +45,7 @@ import {
 } from '@primedex/core/lib/tcg-language';
 import { getTCGCardCached } from '@/lib/api/server-cache';
 import type { PostgresSql } from '@/lib/database/postgres';
+import { sha256 } from '@/lib/public-api';
 import { getCardSnapshot, listCardHoldings, PublicCardError, type CardSnapshot } from '@/lib/public-api-tcg';
 import { advanceTcgApiSyncMetadata, attachTcgApiSyncMetadata, type TcgApiState } from '@/lib/tcg-api-sync';
 import { normalizeTcgCardId, normalizeUserStateData } from '@/lib/tcg-owned-cards';
@@ -1218,4 +1228,590 @@ export async function moveCardsBetweenBinders(
       },
     };
   });
+}
+
+const MAX_LAYOUT_METADATA_CARDS = 100;
+
+export type BinderLayoutMoveMode = 'insert' | 'swap';
+
+export interface BinderLayoutCardMetadata {
+  localId: string;
+  setId: string | null;
+  setName: string | null;
+  rarity: string | null;
+  category: string | null;
+  types: string[] | null;
+  stage: string | null;
+  evolveFrom: string | null;
+  dexId: number[] | null;
+  illustrator: string | null;
+  image: string | null;
+}
+
+export interface BinderLayoutSlotCard {
+  cardId: string;
+  language: TCGCardLanguage;
+  cardName: string;
+  copyIndex: number;
+  quantity: number;
+  holdings: BinderCardHolding[];
+  metadata?: BinderLayoutCardMetadata | null;
+}
+
+export interface BinderLayoutSlot {
+  page: number;
+  slot: number;
+  position: number;
+  occupied: boolean;
+  card: BinderLayoutSlotCard | null;
+}
+
+export interface BinderLayoutPage {
+  page: number;
+  slots: BinderLayoutSlot[];
+}
+
+export interface BinderLayoutResult {
+  binder: BinderSummary;
+  gridPreset: TCGCustomCollectionGridPreset;
+  dimensions: {
+    columns: number;
+    rows: number;
+    capacity: number;
+  };
+  totalPockets: number;
+  pageCount: number;
+  snapshot: string;
+  cardOrder: TCGCustomCollectionLayoutCardRef[];
+  pages: BinderLayoutPage[];
+}
+
+function readNormalizedLayouts(
+  state: TcgApiState,
+  collections: readonly TCGCustomCollection[],
+  cards: readonly TCGCustomCollectionCard[],
+): TCGCustomCollectionLayout[] {
+  return normalizeTCGCustomCollectionLayouts(
+    state.tcgCustomCollectionLayouts ?? [],
+    collections.map((collection) => collection.id),
+    cards,
+  ) ?? [];
+}
+
+function computeBinderLayoutSnapshot(
+  binderId: string,
+  layout: TCGCustomCollectionLayout,
+  binderCards: readonly TCGCustomCollectionCard[],
+): string {
+  return sha256(JSON.stringify([binderId, layout.gridPreset, layout.cardOrder, binderCards]));
+}
+
+function isGridPresetValue(value: unknown): value is TCGCustomCollectionGridPreset {
+  return value === '2x2' || value === '3x3' || value === '4x3' || value === '4x4';
+}
+
+function toBinderLayoutCardMetadata(card: CachedCard): BinderLayoutCardMetadata {
+  return {
+    localId: card.localId,
+    setId: card.set?.id ?? null,
+    setName: card.set?.name ?? null,
+    rarity: card.rarity ?? null,
+    category: card.category ?? null,
+    types: card.types ?? null,
+    stage: card.stage ?? null,
+    evolveFrom: card.evolveFrom ?? null,
+    dexId: card.dexId ?? null,
+    illustrator: card.illustrator ?? null,
+    image: card.image ?? card.imageUrl ?? null,
+  };
+}
+
+async function fetchLayoutMetadataBounded(
+  pairs: Array<{ cardId: string; language: TCGCardLanguage }>,
+): Promise<Map<string, BinderLayoutCardMetadata | null>> {
+  const unique = new Map<string, { cardId: string; language: TCGCardLanguage }>();
+  for (const pair of pairs) {
+    const key = `${pair.language}:${pair.cardId}`;
+    if (!unique.has(key)) {
+      unique.set(key, pair);
+      if (unique.size >= MAX_LAYOUT_METADATA_CARDS) break;
+    }
+  }
+  const entries = [...unique.entries()];
+  const results = new Map<string, BinderLayoutCardMetadata | null>();
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < entries.length) {
+      const index = cursor;
+      cursor += 1;
+      const [key, { cardId, language }] = entries[index];
+      try {
+        const card = await getTCGCardCached(cardId, language);
+        results.set(key, card ? toBinderLayoutCardMetadata(card) : null);
+      } catch {
+        results.set(key, null);
+      }
+    }
+  }
+
+  const workerCount = Math.min(CARD_FETCH_CONCURRENCY, entries.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+}
+
+function upsertCollectionLayout(
+  layouts: readonly TCGCustomCollectionLayout[],
+  nextLayout: TCGCustomCollectionLayout,
+  collections: readonly TCGCustomCollection[],
+  cards: readonly TCGCustomCollectionCard[],
+): TCGCustomCollectionLayout[] {
+  const withoutTarget = layouts.filter((entry) => entry.collectionId !== nextLayout.collectionId);
+  const normalized = normalizeTCGCustomCollectionLayouts(
+    [...withoutTarget, nextLayout],
+    collections.map((collection) => collection.id),
+    cards,
+  );
+  if (!normalized) {
+    throw new PublicCardError(422, 'INVALID_LAYOUT', 'The updated binder layout is invalid.');
+  }
+  if (!isTCGCustomCollectionLayoutWithinSyncBudget(normalized)) {
+    throw new PublicCardError(422, 'LAYOUT_TOO_LARGE', 'The binder layout exceeds the sync budget.');
+  }
+  return normalized;
+}
+
+function validateAndExpandCardOrderInput(
+  rawCardOrder: unknown[],
+  binderCards: readonly TCGCustomCollectionCard[],
+): TCGCustomCollectionLayoutCardRef[] {
+  const expectedByIdentity = new Map<string, {
+    desiredCopies: number;
+    assigned: Set<number>;
+    nextAutoIndex: number;
+  }>();
+
+  for (const card of binderCards) {
+    const identity = `${card.language}\u001f${card.cardId}`;
+    expectedByIdentity.set(identity, {
+      desiredCopies: Math.max(1, card.quantity ?? 1),
+      assigned: new Set<number>(),
+      nextAutoIndex: 0,
+    });
+  }
+
+  const expanded: TCGCustomCollectionLayoutCardRef[] = [];
+
+  for (const rawEntry of rawCardOrder) {
+    if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) {
+      throw new PublicCardError(422, 'INVALID_LAYOUT', 'Each cardOrder entry must be an object.');
+    }
+    const candidate = rawEntry as Record<string, unknown>;
+    const cardId = normalizeTcgCardId(candidate.cardId);
+    const language = typeof candidate.language === 'string'
+      ? normalizeTCGCardLanguage(candidate.language)
+      : null;
+    if (!cardId || !language || !isTCGCardLanguage(language)) {
+      throw new PublicCardError(422, 'INVALID_LAYOUT', 'cardOrder contains an invalid cardId or language.');
+    }
+
+    const expected = expectedByIdentity.get(`${language}\u001f${cardId}`);
+    if (!expected) {
+      throw new PublicCardError(422, 'INVALID_LAYOUT', `Card ${cardId} (${language}) is not in this binder.`);
+    }
+
+    let copyCount = 1;
+    if (candidate.copyCount !== undefined) {
+      if (typeof candidate.copyCount !== 'number' || !Number.isSafeInteger(candidate.copyCount) || candidate.copyCount < 1) {
+        throw new PublicCardError(422, 'INVALID_LAYOUT', 'copyCount must be a positive integer.');
+      }
+      copyCount = candidate.copyCount;
+    }
+
+    if (candidate.copyIndex !== undefined) {
+      if (typeof candidate.copyIndex !== 'number' || !Number.isSafeInteger(candidate.copyIndex) || candidate.copyIndex < 0) {
+        throw new PublicCardError(422, 'INVALID_LAYOUT', 'copyIndex must be a non-negative integer.');
+      }
+      for (let offset = 0; offset < copyCount; offset += 1) {
+        const index = candidate.copyIndex + offset;
+        if (index >= expected.desiredCopies) {
+          throw new PublicCardError(422, 'INVALID_LAYOUT', `copyIndex ${index} is out of bounds for ${cardId} (${language}).`);
+        }
+        if (expected.assigned.has(index)) {
+          throw new PublicCardError(422, 'INVALID_LAYOUT', `Duplicate copyIndex ${index} for ${cardId} (${language}).`);
+        }
+        expected.assigned.add(index);
+      }
+      expanded.push({
+        cardId,
+        language,
+        copyIndex: candidate.copyIndex,
+        ...(copyCount > 1 ? { copyCount } : {}),
+      });
+    } else {
+      for (let offset = 0; offset < copyCount; offset += 1) {
+        while (expected.assigned.has(expected.nextAutoIndex) && expected.nextAutoIndex < expected.desiredCopies) {
+          expected.nextAutoIndex += 1;
+        }
+        if (expected.nextAutoIndex >= expected.desiredCopies) {
+          throw new PublicCardError(422, 'INVALID_LAYOUT', `Too many copies specified for ${cardId} (${language}).`);
+        }
+        const index = expected.nextAutoIndex;
+        expected.assigned.add(index);
+        expected.nextAutoIndex += 1;
+        expanded.push({ cardId, language, copyIndex: index });
+      }
+    }
+  }
+
+  for (const expected of expectedByIdentity.values()) {
+    if (expected.assigned.size !== expected.desiredCopies) {
+      throw new PublicCardError(422, 'INVALID_LAYOUT', 'cardOrder must include every copy of every card in the binder.');
+    }
+  }
+
+  return expanded;
+}
+
+export async function getBinderLayout(
+  state: TcgApiState,
+  binderId: string,
+  options: { page?: number; includeMetadata?: boolean } = {},
+): Promise<BinderLayoutResult> {
+  if (!isUuid(binderId)) {
+    throw new PublicCardError(404, 'NOT_FOUND', 'Binder not found.');
+  }
+  const normalizedBinderId = binderId.toLowerCase();
+  const { collections, cards } = readNormalizedBinders(state);
+  const binder = collections.find((collection) => collection.id === normalizedBinderId);
+  if (!binder) {
+    throw new PublicCardError(404, 'NOT_FOUND', 'Binder not found.');
+  }
+
+  const layouts = readNormalizedLayouts(state, collections, cards);
+  const layout = getTCGCustomCollectionLayout(normalizedBinderId, layouts, cards);
+  const dimensions = getTCGCustomCollectionGridDimensions(layout.gridPreset);
+  const totalPockets = getTCGCustomCollectionLayoutCardCount(layout.cardOrder);
+  const pageCount = Math.max(1, Math.ceil(totalPockets / dimensions.capacity));
+
+  if (options.page !== undefined) {
+    if (!Number.isSafeInteger(options.page) || options.page < 1 || options.page > pageCount) {
+      throw new PublicCardError(422, 'VALIDATION_ERROR', `page must be an integer between 1 and ${pageCount}.`);
+    }
+  }
+
+  const binderCards = cards.filter((card) => card.collectionId === normalizedBinderId);
+  const binderCardMap = new Map<string, TCGCustomCollectionCard>(
+    binderCards.map((card) => [`${card.language}\u001f${card.cardId}`, card]),
+  );
+  const holdingsMap = buildHoldingsMap(state);
+  const snapshot = computeBinderLayoutSnapshot(normalizedBinderId, layout, binderCards);
+
+  const pageNumbers = options.page !== undefined
+    ? [options.page]
+    : Array.from({ length: pageCount }, (_, index) => index + 1);
+
+  const rawPages = pageNumbers.map((pageNumber) => ({
+    pageNumber,
+    data: getTCGCustomCollectionLayoutPage(layout, pageNumber),
+  }));
+
+  const includeMetadata = options.includeMetadata === true;
+  const metadataMap = includeMetadata
+    ? await fetchLayoutMetadataBounded(
+      rawPages.flatMap(({ data }) => data.cardOrder.map((ref) => ({ cardId: ref.cardId, language: ref.language }))),
+    )
+    : new Map<string, BinderLayoutCardMetadata | null>();
+
+  const pages: BinderLayoutPage[] = rawPages.map(({ pageNumber, data }) => {
+    const slots: BinderLayoutSlot[] = Array.from({ length: dimensions.capacity }, (_, slotIndex) => {
+      const slot = slotIndex + 1;
+      const position = (pageNumber - 1) * dimensions.capacity + slotIndex;
+      const ref = data.cardOrder[slotIndex];
+      if (!ref) {
+        return {
+          page: pageNumber,
+          slot,
+          position,
+          occupied: false,
+          card: null,
+        };
+      }
+      const key = `${ref.language}\u001f${ref.cardId}`;
+      const binderCard = binderCardMap.get(key);
+      const metadataKey = `${ref.language}:${ref.cardId}`;
+      return {
+        page: pageNumber,
+        slot,
+        position,
+        occupied: true,
+        card: {
+          cardId: ref.cardId,
+          language: ref.language,
+          cardName: binderCard?.cardName ?? ref.cardId,
+          copyIndex: ref.copyIndex ?? 0,
+          quantity: binderCard?.quantity ?? 1,
+          holdings: holdingsMap.get(key) ?? [],
+          ...(includeMetadata ? { metadata: metadataMap.get(metadataKey) ?? null } : {}),
+        },
+      };
+    });
+    return { page: pageNumber, slots };
+  });
+
+  return {
+    binder: toBinderSummary(binder, cards),
+    gridPreset: layout.gridPreset,
+    dimensions,
+    totalPockets,
+    pageCount,
+    snapshot,
+    cardOrder: layout.cardOrder,
+    pages,
+  };
+}
+
+export async function moveBinderCard(
+  sql: PostgresSql,
+  userId: string,
+  keyId: string,
+  binderId: string,
+  input: {
+    cardId: unknown;
+    language: unknown;
+    copyIndex?: unknown;
+    targetPage: unknown;
+    targetSlot: unknown;
+    mode?: unknown;
+    expectedSnapshot?: unknown;
+  },
+): Promise<{
+  layout: BinderLayoutResult;
+  move: {
+    sourceIndex: number;
+    destinationIndex: number;
+    mode: BinderLayoutMoveMode;
+    swappedWith: TCGCustomCollectionLayoutCardRef | null;
+  };
+  updatedAt: string;
+}> {
+  if (!isUuid(binderId)) {
+    throw new PublicCardError(404, 'NOT_FOUND', 'Binder not found.');
+  }
+  const normalizedBinderId = binderId.toLowerCase();
+  const cardId = parseCardId(input.cardId);
+  const language = parseLanguage(input.language);
+
+  const copyIndex = input.copyIndex === undefined ? 0 : input.copyIndex;
+  if (typeof copyIndex !== 'number' || !Number.isSafeInteger(copyIndex) || copyIndex < 0) {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'copyIndex must be a non-negative integer.');
+  }
+
+  const rawMode = input.mode === undefined ? 'insert' : input.mode;
+  if (rawMode !== 'insert' && rawMode !== 'swap') {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'mode must be insert or swap.');
+  }
+  const mode: BinderLayoutMoveMode = rawMode;
+
+  if (typeof input.targetPage !== 'number' || !Number.isSafeInteger(input.targetPage) || input.targetPage < 1) {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'targetPage must be a positive integer.');
+  }
+  const targetPage = input.targetPage;
+
+  if (typeof input.targetSlot !== 'number' || !Number.isSafeInteger(input.targetSlot) || input.targetSlot < 1) {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'targetSlot must be a positive integer.');
+  }
+  const targetSlot = input.targetSlot;
+
+  if (input.expectedSnapshot !== undefined && typeof input.expectedSnapshot !== 'string') {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'expectedSnapshot must be a string.');
+  }
+  const expectedSnapshot = input.expectedSnapshot;
+
+  const persisted = await persistBinderState(sql, userId, keyId, (current) => {
+    const { collections, cards } = readNormalizedBinders(current.state);
+    const binder = collections.find((collection) => collection.id === normalizedBinderId);
+    if (!binder) {
+      throw new PublicCardError(404, 'NOT_FOUND', 'Binder not found.');
+    }
+
+    const layouts = readNormalizedLayouts(current.state, collections, cards);
+    const layout = getTCGCustomCollectionLayout(normalizedBinderId, layouts, cards);
+    const dimensions = getTCGCustomCollectionGridDimensions(layout.gridPreset);
+    if (targetSlot > dimensions.capacity) {
+      throw new PublicCardError(422, 'VALIDATION_ERROR', `targetSlot must be between 1 and ${dimensions.capacity}.`);
+    }
+
+    const binderCards = cards.filter((card) => card.collectionId === normalizedBinderId);
+    const currentSnapshot = computeBinderLayoutSnapshot(normalizedBinderId, layout, binderCards);
+    if (expectedSnapshot !== undefined && expectedSnapshot !== currentSnapshot) {
+      throw new PublicCardError(409, 'CONFLICT', 'The binder layout has changed since the expected snapshot.');
+    }
+
+    const totalPockets = getTCGCustomCollectionLayoutCardCount(layout.cardOrder);
+    const pageCount = Math.max(1, Math.ceil(totalPockets / dimensions.capacity));
+    if (targetPage > pageCount) {
+      throw new PublicCardError(422, 'VALIDATION_ERROR', `targetPage must be between 1 and ${pageCount}.`);
+    }
+
+    const movingCard: TCGCustomCollectionLayoutCardRef = { cardId, language, copyIndex };
+    if (getTCGCustomCollectionLayoutCardIndex(layout.cardOrder, movingCard) < 0) {
+      throw new PublicCardError(404, 'NOT_FOUND', 'Card copy not found in binder layout.');
+    }
+
+    const requestedIndex = (targetPage - 1) * dimensions.capacity + (targetSlot - 1);
+    let nextCardOrder: TCGCustomCollectionLayoutCardRef[];
+    let sourceIndex: number;
+    let destinationIndex: number;
+    let swappedWith: TCGCustomCollectionLayoutCardRef | null = null;
+
+    if (mode === 'swap' && requestedIndex < totalPockets) {
+      const swapped = swapTCGCustomCollectionLayoutCards(layout.cardOrder, movingCard, requestedIndex);
+      if (!swapped) {
+        throw new PublicCardError(404, 'NOT_FOUND', 'Card copy not found in binder layout.');
+      }
+      nextCardOrder = swapped.cardOrder;
+      sourceIndex = swapped.sourceIndex;
+      destinationIndex = swapped.destinationIndex;
+      swappedWith = swapped.swappedWith;
+    } else {
+      const targetIndex = mode === 'swap' ? totalPockets - 1 : requestedIndex;
+      const moved = moveTCGCustomCollectionLayoutCard(layout.cardOrder, movingCard, targetIndex);
+      if (!moved) {
+        throw new PublicCardError(404, 'NOT_FOUND', 'Card copy not found in binder layout.');
+      }
+      nextCardOrder = moved.cardOrder;
+      sourceIndex = moved.sourceIndex;
+      destinationIndex = moved.destinationIndex;
+    }
+
+    const nextLayouts = upsertCollectionLayout(
+      layouts,
+      {
+        collectionId: normalizedBinderId,
+        gridPreset: layout.gridPreset,
+        cardOrder: nextCardOrder,
+      },
+      collections,
+      cards,
+    );
+
+    const nextState: TcgApiState = {
+      ...current.state,
+      tcgCustomCollections: collections,
+      tcgCustomCollectionCards: cards,
+      tcgCustomCollectionLayouts: nextLayouts,
+    };
+
+    return {
+      nextState,
+      result: {
+        nextState,
+        move: {
+          sourceIndex,
+          destinationIndex,
+          mode,
+          swappedWith,
+        },
+      },
+    };
+  });
+
+  const layout = await getBinderLayout(persisted.nextState, normalizedBinderId);
+  return {
+    layout,
+    move: persisted.move,
+    updatedAt: persisted.updatedAt,
+  };
+}
+
+export async function setBinderLayout(
+  sql: PostgresSql,
+  userId: string,
+  keyId: string,
+  binderId: string,
+  input: {
+    gridPreset?: unknown;
+    cardOrder?: unknown;
+    expectedSnapshot?: unknown;
+  },
+): Promise<{
+  layout: BinderLayoutResult;
+  updatedAt: string;
+}> {
+  if (!isUuid(binderId)) {
+    throw new PublicCardError(404, 'NOT_FOUND', 'Binder not found.');
+  }
+  const normalizedBinderId = binderId.toLowerCase();
+
+  const hasGridPreset = input.gridPreset !== undefined;
+  const hasCardOrder = input.cardOrder !== undefined;
+  if (!hasGridPreset && !hasCardOrder) {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'At least one of gridPreset or cardOrder is required.');
+  }
+
+  if (hasGridPreset && !isGridPresetValue(input.gridPreset)) {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'gridPreset must be 2x2, 3x3, 4x3, or 4x4.');
+  }
+  const nextGridPreset = hasGridPreset ? (input.gridPreset as TCGCustomCollectionGridPreset) : undefined;
+
+  if (hasCardOrder && !Array.isArray(input.cardOrder)) {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'cardOrder must be an array.');
+  }
+  const rawCardOrder = hasCardOrder ? (input.cardOrder as unknown[]) : undefined;
+
+  if (input.expectedSnapshot !== undefined && typeof input.expectedSnapshot !== 'string') {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'expectedSnapshot must be a string.');
+  }
+  const expectedSnapshot = input.expectedSnapshot;
+
+  const persisted = await persistBinderState(sql, userId, keyId, (current) => {
+    const { collections, cards } = readNormalizedBinders(current.state);
+    const binder = collections.find((collection) => collection.id === normalizedBinderId);
+    if (!binder) {
+      throw new PublicCardError(404, 'NOT_FOUND', 'Binder not found.');
+    }
+
+    const layouts = readNormalizedLayouts(current.state, collections, cards);
+    const currentLayout = getTCGCustomCollectionLayout(normalizedBinderId, layouts, cards);
+    const binderCards = cards.filter((card) => card.collectionId === normalizedBinderId);
+    const currentSnapshot = computeBinderLayoutSnapshot(normalizedBinderId, currentLayout, binderCards);
+
+    if (expectedSnapshot !== undefined && expectedSnapshot !== currentSnapshot) {
+      throw new PublicCardError(409, 'CONFLICT', 'The binder layout has changed since the expected snapshot.');
+    }
+
+    const nextCardOrder = rawCardOrder !== undefined
+      ? validateAndExpandCardOrderInput(rawCardOrder, binderCards)
+      : currentLayout.cardOrder;
+
+    const nextLayouts = upsertCollectionLayout(
+      layouts,
+      {
+        collectionId: normalizedBinderId,
+        gridPreset: nextGridPreset ?? currentLayout.gridPreset,
+        cardOrder: nextCardOrder,
+      },
+      collections,
+      cards,
+    );
+
+    const nextState: TcgApiState = {
+      ...current.state,
+      tcgCustomCollections: collections,
+      tcgCustomCollectionCards: cards,
+      tcgCustomCollectionLayouts: nextLayouts,
+    };
+
+    return {
+      nextState,
+      result: { nextState },
+    };
+  });
+
+  const layout = await getBinderLayout(persisted.nextState, normalizedBinderId);
+  return {
+    layout,
+    updatedAt: persisted.updatedAt,
+  };
 }
