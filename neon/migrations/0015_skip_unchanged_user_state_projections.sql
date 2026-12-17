@@ -1,9 +1,10 @@
 begin;
 
 /*
- * Refuse to replace an unknown installed function. This migration expects
- * the exact post-0013 definitions produced by the ordered migration chain,
- * or its own definitions when safely reapplied.
+ * Refuse to replace an unknown installed function. Accept only the exact
+ * known baseline definitions from the ordered migration chain, including the
+ * 0001 profile body paired with the current 0004 friend snapshot projection,
+ * or this migration's own definitions when safely reapplied.
  */
 do $migration_guard$
 declare
@@ -49,6 +50,8 @@ begin
 
   if not (
     (v_profile_hash = '39355a6961b29af054b46e1b60dc5894' and v_friend_hash = '2ed35a52e91e6f0b0cdbcbeac4f07bb7')
+    or
+    (v_profile_hash = '645f253a696927caf5f24b5fb650d41f' and v_friend_hash = '2ed35a52e91e6f0b0cdbcbeac4f07bb7')
     or
     (v_profile_hash = 'd33d732f091da87417b58dfeb55e2ad5' and v_friend_hash = '90d95f5775a1d1035ebbe1cb49dba9fe')
   ) then
