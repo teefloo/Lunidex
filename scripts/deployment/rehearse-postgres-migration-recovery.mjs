@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -397,6 +397,11 @@ const allMigrations = (await readdir(migrationsDir))
 const optimizationMigration = '0015_skip_unchanged_user_state_projections.sql';
 assert.ok(allMigrations.includes(optimizationMigration), 'migration 0015 exists');
 const migrationsBefore0015 = allMigrations.filter((filename) => filename !== optimizationMigration);
+const initialSchemaSql = await readFile(path.join(migrationsDir, '0001_lunidex_app.sql'), 'utf8');
+const legacyProfileFunction = initialSchemaSql.match(
+  /create or replace function public\.sync_public_profile_from_user_state\(\)[\s\S]*?^\$\$;/imu,
+);
+assert.ok(legacyProfileFunction, 'the exact initial profile projection function is available for the production baseline rehearsal');
 const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'lunidex-postgres-recovery-'));
 await chmod(temporaryRoot, 0o700);
 const dataDirectory = path.join(temporaryRoot, 'postgres-data');
@@ -454,6 +459,14 @@ try {
   source = await connect(port, sourceName);
   await createNeonAuthFixture(source);
   await seedApplicationFixture(source);
+
+  const seededProjection = await projectionFingerprint(source);
+  await source.query(legacyProfileFunction[0]);
+  assert.deepEqual(await projectionFingerprint(source), seededProjection, 'installing the known legacy function does not rewrite projection data');
+  assert.deepEqual(await functionHashes(source), {
+    sync_friend_snapshots: '2ed35a52e91e6f0b0cdbcbeac4f07bb7',
+    sync_public_profile_from_user_state: '645f253a696927caf5f24b5fb650d41f',
+  }, 'the rehearsal starts from the exact profile/friend function pair found in production');
 
   const beforeMigrationProjection = await projectionFingerprint(source);
   const baselineHashes = await functionHashes(source);
