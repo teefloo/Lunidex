@@ -9,9 +9,8 @@ import {
   parsePageSize,
   readJsonObject,
   runPublicApi,
-  sha256,
 } from '@/lib/public-api';
-import { getBinderDetail, updateBinder } from '@/lib/public-api-binders';
+import { deleteBinder, getBinderDetail, getBinderSnapshotVersion, updateBinder } from '@/lib/public-api-binders';
 import { apiQueryError, cursorOffset, publicApiRouteError, sameCursorSnapshot } from '@/lib/public-api-route';
 import { getCardSnapshot } from '@/lib/public-api-tcg';
 
@@ -39,14 +38,7 @@ async function getBinder(request: NextRequest, routeContext: RouteContext): Prom
 
     try {
       const snapshot = await getCardSnapshot(sql, userId);
-      const version = sha256(JSON.stringify([
-        snapshot.updatedAt,
-        snapshot.state.tcgCustomCollections,
-        snapshot.state.tcgCustomCollectionCards,
-        snapshot.state.tcgCollections,
-        snapshot.state.tcgCollectionCards,
-        snapshot.state.tcgLegacyOwnedCards,
-      ]));
+      const version = getBinderSnapshotVersion(snapshot);
       if (cursor && !sameCursorSnapshot(cursor, version)) {
         return apiError(409, 'CURSOR_STALE', 'The binder changed after this cursor was created.');
       }
@@ -103,5 +95,19 @@ async function patchBinder(request: NextRequest, routeContext: RouteContext): Pr
   });
 }
 
+async function removeBinder(request: NextRequest, routeContext: RouteContext): Promise<Response> {
+  const { binderId } = await routeContext.params;
+  return runPublicApi(request, '/api/v1/binders/:binderId', 'write', undefined, async ({ sql, userId, keyId }) => {
+    const body = await readJsonObject<Record<string, unknown>>(request, 2048);
+    if (!body) return apiQueryError('A JSON object is required.');
+    try {
+      return apiResponse(await deleteBinder(sql, userId, keyId, binderId, body.confirm, body.expectedSnapshot));
+    } catch (error) {
+      return publicApiRouteError(error);
+    }
+  });
+}
+
 export const GET = withObservedRouteHandler('/api/v1/binders/:binderId', 'api', getBinder);
 export const PATCH = withObservedRouteHandler('/api/v1/binders/:binderId', 'api', patchBinder);
+export const DELETE = withObservedRouteHandler('/api/v1/binders/:binderId', 'api', removeBinder);

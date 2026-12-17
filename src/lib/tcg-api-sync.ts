@@ -15,6 +15,7 @@ const COLLECTION_KEYS = [
   'tcgCustomCollections',
   'tcgCustomCollectionCards',
   'tcgCustomCollectionLayouts',
+  'tcgWishlistCards',
 ] as const;
 
 type TcgCollectionKey = (typeof COLLECTION_KEYS)[number];
@@ -144,9 +145,10 @@ export function advanceTcgApiSyncMetadata(
     if (Object.keys(entries).length > 0) metadata.collections[key] = entries;
   }
 
-  if (previous.tcgCollectionModelVersion !== next.tcgCollectionModelVersion) {
+  for (const key of ['tcgCollectionModelVersion', 'tcgDecks', 'tcgCardNotes'] as const) {
+    if (JSON.stringify(previous[key]) === JSON.stringify(next[key])) continue;
     metadata.clock += 1;
-    metadata.fields.tcgCollectionModelVersion = { clock: metadata.clock, deviceId };
+    metadata.fields[key] = { clock: metadata.clock, deviceId };
   }
   return metadata;
 }

@@ -91,6 +91,7 @@ const methodClasses: Record<(typeof API_GUIDE_OPERATIONS)[number]['method'], str
   PUT: 'border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300',
   POST: 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300',
   PATCH: 'border-violet-500/30 bg-violet-500/10 text-violet-800 dark:text-violet-300',
+  DELETE: 'border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-300',
 };
 
 const accessClasses = {

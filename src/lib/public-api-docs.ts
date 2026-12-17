@@ -18,6 +18,16 @@ export const API_GUIDE_OPERATIONS = [
     ],
   },
   {
+    group: 'cards', method: 'GET', path: '/cards/catalogue', translationKey: 'cards_catalogue',
+    parameters: [
+      { name: 'q', location: 'query' },
+      { name: 'setId', location: 'query' },
+      { name: 'language', location: 'query' },
+      { name: 'page', location: 'query' },
+      { name: 'limit', location: 'query' },
+    ],
+  },
+  {
     group: 'cards', method: 'GET', path: '/cards/{cardId}', translationKey: 'card_detail',
     parameters: [
       { name: 'cardId', location: 'path', required: true },
@@ -27,6 +37,66 @@ export const API_GUIDE_OPERATIONS = [
   {
     group: 'cards', method: 'PUT', path: '/cards/{cardId}', translationKey: 'card_write',
     parameters: [{ name: 'cardId', location: 'path', required: true }],
+  },
+  {
+    group: 'cards', method: 'GET', path: '/cards/{cardId}/note', translationKey: 'card_note_read',
+    parameters: [
+      { name: 'cardId', location: 'path', required: true },
+    ],
+  },
+  {
+    group: 'cards', method: 'PUT', path: '/cards/{cardId}/note', translationKey: 'card_note_write',
+    parameters: [
+      { name: 'cardId', location: 'path', required: true },
+    ],
+  },
+  {
+    group: 'cards', method: 'GET', path: '/wishlist', translationKey: 'wishlist_list',
+    parameters: [
+      { name: 'cursor', location: 'query' },
+      { name: 'limit', location: 'query' },
+    ],
+  },
+  {
+    group: 'cards', method: 'PUT', path: '/wishlist/{cardId}', translationKey: 'wishlist_write',
+    parameters: [
+      { name: 'cardId', location: 'path', required: true },
+    ],
+  },
+  {
+    group: 'cards', method: 'GET', path: '/decks', translationKey: 'decks_list',
+    parameters: [
+      { name: 'cursor', location: 'query' },
+      { name: 'limit', location: 'query' },
+    ],
+  },
+  {
+    group: 'cards', method: 'POST', path: '/decks', translationKey: 'deck_create',
+  },
+  {
+    group: 'cards', method: 'GET', path: '/decks/{deckId}', translationKey: 'deck_detail',
+    parameters: [
+      { name: 'deckId', location: 'path', required: true },
+    ],
+  },
+  {
+    group: 'cards', method: 'PATCH', path: '/decks/{deckId}', translationKey: 'deck_rename',
+    parameters: [
+      { name: 'deckId', location: 'path', required: true },
+    ],
+  },
+  {
+    group: 'cards', method: 'DELETE', path: '/decks/{deckId}', translationKey: 'deck_delete',
+    parameters: [
+      { name: 'deckId', location: 'path', required: true },
+    ],
+  },
+  {
+    group: 'cards', method: 'PUT', path: '/decks/{deckId}/cards/{cardId}', translationKey: 'deck_card_write',
+    parameters: [
+      { name: 'deckId', location: 'path', required: true },
+      { name: 'cardId', location: 'path', required: true },
+    ],
   },
   {
     group: 'cards', method: 'GET', path: '/binders', translationKey: 'binders_list',
@@ -52,6 +122,12 @@ export const API_GUIDE_OPERATIONS = [
   {
     group: 'cards', method: 'PATCH', path: '/binders/{binderId}', translationKey: 'binder_update',
     parameters: [{ name: 'binderId', location: 'path', required: true }],
+  },
+  {
+    group: 'cards', method: 'DELETE', path: '/binders/{binderId}', translationKey: 'binder_delete',
+    parameters: [
+      { name: 'binderId', location: 'path', required: true },
+    ],
   },
   {
     group: 'cards', method: 'POST', path: '/binders/{binderId}/cards', translationKey: 'binder_cards_add',
@@ -96,6 +172,18 @@ export const API_GUIDE_OPERATIONS = [
     ],
   },
   {
+    group: 'sealed', method: 'GET', path: '/sealed/aliases/{productId}', translationKey: 'sealed_alias_read',
+    parameters: [
+      { name: 'productId', location: 'path', required: true },
+    ],
+  },
+  {
+    group: 'sealed', method: 'PUT', path: '/sealed/aliases/{productId}', translationKey: 'sealed_alias_write',
+    parameters: [
+      { name: 'productId', location: 'path', required: true },
+    ],
+  },
+  {
     group: 'sealed', method: 'GET', path: '/sealed/positions', translationKey: 'sealed_positions',
     parameters: [
       { name: 'cursor', location: 'query' },
@@ -106,7 +194,10 @@ export const API_GUIDE_OPERATIONS = [
   },
   {
     group: 'sealed', method: 'GET', path: '/sealed/positions/{productId}', translationKey: 'sealed_position',
-    parameters: [{ name: 'productId', location: 'path', required: true }],
+    parameters: [
+      { name: 'productId', location: 'path', required: true },
+      { name: 'includeLots', location: 'query' },
+    ],
   },
   {
     group: 'sealed', method: 'GET', path: '/sealed/transactions', translationKey: 'sealed_transactions_list',

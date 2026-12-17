@@ -3,11 +3,10 @@ import { readJsonBodyResult, requireTrustedMutationOrigin } from '@/lib/api/rout
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient, type PostgresSql } from '@/lib/database/postgres';
+import { MAX_USER_STATE_BYTES } from '@/lib/user-state-limit';
 import { normalizeUserStateData } from '@/lib/tcg-owned-cards';
 import { rateLimit } from '@/lib/rate-limit';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
-
-const MAX_STATE_BYTES = 2_000_000;
 
 interface UserStateRow {
   data: unknown;
@@ -98,7 +97,7 @@ async function putUserState(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
   }
 
-  const body = await readJsonBodyResult<UserStatePayload>(request, { maxBytes: MAX_STATE_BYTES });
+  const body = await readJsonBodyResult<UserStatePayload>(request, { maxBytes: MAX_USER_STATE_BYTES });
   if (body.kind === 'too-large') {
     return NextResponse.json({ error: 'State payload is too large' }, { status: 413 });
   }
@@ -113,7 +112,7 @@ async function putUserState(request: NextRequest): Promise<NextResponse> {
   }
 
   const serialized = JSON.stringify(normalizedData);
-  if (new TextEncoder().encode(serialized).byteLength > MAX_STATE_BYTES) {
+  if (new TextEncoder().encode(serialized).byteLength > MAX_USER_STATE_BYTES) {
     return NextResponse.json({ error: 'State payload is too large' }, { status: 413 });
   }
 

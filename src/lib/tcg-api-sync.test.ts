@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getTCGCustomCollectionCardIdentity } from '@primedex/core/lib/tcg-custom-collections';
+import { getInitialSyncState, reconcileSyncState } from '@/lib/supabase/sync-state';
 import { advanceTcgApiSyncMetadata, attachTcgApiSyncMetadata } from '@/lib/tcg-api-sync';
 
 const BINDER_ID = '11111111-1111-4111-8111-111111111111';
@@ -115,4 +116,47 @@ describe('advanceTcgApiSyncMetadata for custom binders', () => {
     expect(attached.unrelatedField).toBe('keep');
     expect(attached.__sync).toEqual(deleteMeta);
   });
+});
+
+it('uses wishlist entry clocks and web-compatible field clocks for decks and card notes', () => {
+  const before = { tcgWishlistCards: ['base1-1'], tcgDecks: [], tcgCardNotes: [] };
+  const after = {
+    tcgWishlistCards: ['base1-2'],
+    tcgDecks: [{ id: 'deck-1', name: 'Test', cards: [] }],
+    tcgCardNotes: [{ cardId: 'base1-2', note: 'Test' }],
+  };
+  const meta = advanceTcgApiSyncMetadata({ version: 3, clock: 50 }, before, after, 'api:test');
+  expect(meta.collections.tcgWishlistCards).toMatchObject({
+    'base1-1': { deviceId: 'api:test', present: false },
+    'base1-2': { deviceId: 'api:test', present: true },
+  });
+  for (const key of ['tcgDecks', 'tcgCardNotes']) {
+    expect(meta.fields[key]).toMatchObject({ deviceId: 'api:test' });
+    expect(meta.fields[key].clock).toBeGreaterThan(50);
+  }
+  expect(advanceTcgApiSyncMetadata(meta, after, after, 'api:test')).toEqual(meta);
+});
+
+it('reconciles MCP changes against a stale browser without resurrecting removed entries', () => {
+  const initial = getInitialSyncState();
+  const browser = {
+    ...initial,
+    tcgWishlistCards: ['swshp-SWSH179'],
+    tcgDecks: [{ id: 'deck-1', name: 'Old', createdAt: '2026-12-01T00:00:00Z', cards: [] }],
+    tcgCardNotes: [{ cardId: 'swshp-SWSH179', state: 'wishlist' as const, note: 'Old', updatedAt: '2026-12-01T00:00:00Z' }],
+  };
+  const remote = {
+    ...browser,
+    tcgWishlistCards: ['base1-2'],
+    tcgDecks: [{ ...browser.tcgDecks[0], name: 'Renamed' }],
+    tcgCardNotes: [],
+  };
+  const metadata = { version: 3, clock: 1, collections: {
+    tcgWishlistCards: { 'swshp-SWSH179': { clock: 1, deviceId: 'browser', present: true } },
+  } };
+  const apiMetadata = advanceTcgApiSyncMetadata(metadata, browser, remote, 'api:key');
+  const result = reconcileSyncState(browser, remote, metadata, apiMetadata, { deviceId: 'browser' });
+  expect(result.state.tcgWishlistCards).toEqual(['base1-2']);
+  expect(result.state.tcgDecks).toEqual(remote.tcgDecks);
+  expect(result.state.tcgCardNotes).toEqual([]);
 });

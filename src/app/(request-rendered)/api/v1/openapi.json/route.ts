@@ -1,3 +1,4 @@
+import { TCG_CARD_LANGUAGES } from '@primedex/core/lib/tcg-language';
 import { NextResponse } from 'next/server';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 
@@ -145,6 +146,10 @@ const sealedTransactionDraftProperties = {
   discountCents: { type: 'integer', minimum: 0 },
   paymentFeesCents: { type: 'integer', minimum: 0 },
   otherCostsCents: { type: 'integer', minimum: 0 },
+  platform: { type: 'string', maxLength: 512, description: 'Merchant or marketplace.' },
+  counterparty: { type: 'string', maxLength: 512 },
+  notes: { type: 'string', maxLength: 4000 },
+  storage: { type: 'string', maxLength: 512 },
   selections: { type: 'array', description: 'Manual lot selections. For legacy exchangeGive transactions, selections are transaction-level; use per-leg selections with exchangeGives.', items: { type: 'object', required: ['lotId', 'quantity'], properties: {
     lotId: { type: 'string', minLength: 1, maxLength: 128 },
     quantity: { type: 'integer', minimum: 1 },
@@ -177,6 +182,22 @@ const secured = (summary: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const pathCardId = { name: 'cardId', in: 'path', required: true, schema: { type: 'string' } };
+const pathDeckId = { name: 'deckId', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,128}$' } };
+const pathProductId = { name: 'productId', in: 'path', required: true, schema: { type: 'integer', minimum: 1, maximum: 2147483647 } };
+const pageParameters = [
+  { name: 'cursor', in: 'query', schema: { type: 'string' } },
+  { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 25 } },
+];
+const expectedSnapshot = { type: 'string', minLength: 1, maxLength: 128 };
+const deckSnapshot = { type: 'string', pattern: '^[a-f0-9]{64}$' };
+const confirmed = { type: 'boolean', const: true, description: 'Confirm the explicitly requested removal.' };
+const deckName = { type: 'string', minLength: 1, maxLength: 120 };
+const writeBody = (properties: Record<string, unknown>, required: string[]) => ({
+  required: true,
+  content: { 'application/json': { schema: { type: 'object', properties, required } } },
+});
+
 const specification = {
   openapi: '3.1.0',
   info: {
@@ -187,7 +208,7 @@ const specification = {
       'Card collection responses never contain card valuations. Sealed amounts are integer EUR cents.',
       'Quotas per account: 60 reads/minute, 10 writes/minute, 1,000 reads/day, 100 writes/day.',
       'Card detail and sealed calculations: 100 reads/day per account and 5,000 operations/day globally for each category.',
-      'Lists default to 25 entries and accept up to 100, except catalogue search, fixed at 24.',
+      'Lists default to 25 entries and accept up to 100. Sealed catalogue pages hold 24; card catalogue search defaults to 24 and accepts up to 50.',
       'Private responses use Cache-Control: private, no-store. API keys are for server-side integrations.',
     ].join('\n\n'),
   },
@@ -231,6 +252,22 @@ const specification = {
         } },
       }),
     },
+    '/cards/catalogue': {
+      get: secured('Search card metadata, regardless of account ownership', {
+        description: 'Provide q, setId, or both. Results are in the requested catalogue language with no English fallback or card price fields.',
+        parameters: [
+          { name: 'q', in: 'query', schema: { type: 'string', maxLength: 150 } },
+          { name: 'setId', in: 'query', schema: { type: 'string', maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$' } },
+          { name: 'language', in: 'query', schema: { type: 'string', enum: TCG_CARD_LANGUAGES, default: 'en' } },
+          { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 1 } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 24 } },
+        ],
+        responses: { ...privateResponses, '200': {
+          description: 'Card metadata and page, limit, hasMore in meta.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' } } },
+        } },
+      }),
+    },
     '/cards/{cardId}': {
       parameters: [{ name: 'cardId', in: 'path', required: true, schema: { type: 'string' } }],
       get: secured('Card metadata and this account’s holdings; no price fields', {
@@ -249,6 +286,60 @@ const specification = {
           description: 'Absolute possession quantity after the update.',
           content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { holding: { cardId: 'base1-001', setId: 'base1', language: 'en', variant: 'reverse', quantity: 2 }, updatedAt: '2026-09-26T10:00:00Z' } } } },
         } },
+      }),
+    },
+    '/cards/{cardId}/note': {
+      parameters: [pathCardId],
+      get: secured('Read a private card note', {
+        description: 'The note is null if none exists. This does not change ownership or wishlist membership.',
+      }),
+      put: secured('Set or clear a private card note', {
+        requestBody: writeBody({
+          note: { type: 'string', maxLength: 4000, description: 'An empty string clears the note.' },
+          state: { type: 'string', enum: ['owned', 'wishlist'], description: 'Optional note label; does not change ownership.' },
+        }, ['note']),
+      }),
+    },
+    '/wishlist': {
+      get: secured('List the account’s wishlist', {
+        parameters: pageParameters,
+        description: 'Returns card IDs, preserving catalogue casing, and nextCursor in meta.',
+      }),
+    },
+    '/wishlist/{cardId}': {
+      parameters: [pathCardId],
+      put: secured('Set wishlist membership explicitly', {
+        requestBody: writeBody({ present: { type: 'boolean', description: 'True adds, false removes.' } }, ['present']),
+      }),
+    },
+    '/decks': {
+      get: secured('List TCG decks', { parameters: pageParameters }),
+      post: secured('Create an empty TCG deck', {
+        requestBody: writeBody({ name: deckName }, ['name']),
+        responses: { ...privateErrorResponses, '201': {
+          description: 'Created TCG deck.',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' } } },
+        } },
+      }),
+    },
+    '/decks/{deckId}': {
+      parameters: [pathDeckId],
+      get: secured('Read a TCG deck and its snapshot'),
+      patch: secured('Rename a TCG deck', {
+        requestBody: writeBody({ name: deckName, expectedSnapshot: deckSnapshot }, ['name']),
+      }),
+      delete: secured('Delete a confirmed TCG deck without affecting card ownership', {
+        requestBody: writeBody({ confirm: confirmed, expectedSnapshot: deckSnapshot }, ['confirm']),
+      }),
+    },
+    '/decks/{deckId}/cards/{cardId}': {
+      parameters: [pathDeckId, pathCardId],
+      put: secured('Set an absolute quantity for a card inside a TCG deck', {
+        requestBody: writeBody({
+          language: { type: 'string', enum: TCG_CARD_LANGUAGES },
+          quantity: { type: 'integer', minimum: 0, maximum: 60, description: 'Zero removes the card. Non-basic-Energy cards are limited to four copies and decks to 60 total cards.' },
+          expectedSnapshot: deckSnapshot,
+        }, ['language', 'quantity']),
       }),
     },
     '/binders': {
@@ -297,6 +388,10 @@ const specification = {
           description: 'Updated custom binder summary.',
           content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { binder: { id: '00000000-0000-4000-8000-000000000010', name: 'Updated Binder', description: null, cardCount: 1, physicalCount: 2, createdAt: '2026-09-26T10:00:00Z', updatedAt: '2026-09-26T10:05:00Z' }, updatedAt: '2026-09-26T10:05:00Z' } } } },
         } },
+      }),
+      delete: secured('Delete a confirmed binder without affecting the global collection', {
+        description: 'Optionally pass the existing get binder meta.snapshot to guard against concurrent changes.',
+        requestBody: writeBody({ confirm: confirmed, expectedSnapshot }, ['confirm']),
       }),
     },
     '/binders/{binderId}/cards': {
@@ -402,6 +497,15 @@ const specification = {
         } },
       }),
     },
+    '/sealed/aliases/{productId}': {
+      parameters: [pathProductId],
+      get: secured('Read this account’s alias for a sealed catalogue product'),
+      put: secured('Set or clear this account’s sealed product alias', {
+        requestBody: writeBody({
+          alias: { type: ['string', 'null'], maxLength: 512, description: 'Null or an empty string clears the alias.' },
+        }, ['alias']),
+      }),
+    },
     '/sealed/positions': {
       get: secured('List current sealed positions and stored market valuations', {
         parameters: [
@@ -419,6 +523,11 @@ const specification = {
     '/sealed/positions/{productId}': {
       parameters: [{ name: 'productId', in: 'path', required: true, schema: { type: 'integer', minimum: 1 } }],
       get: secured('Current position for one sealed product', {
+        parameters: [{
+          name: 'includeLots', in: 'query',
+          description: 'Include this account’s open acquisition lots for manual selections and remaining cost tracing.',
+          schema: { type: 'boolean', default: false },
+        }],
         responses: { ...privateResponses, '200': {
           description: 'Current language positions for a product owned by the authenticated account.',
           content: { 'application/json': { schema: { $ref: '#/components/schemas/DataEnvelope' }, example: { data: { product: { cardmarketProductId: 12345, name: 'Booster Box' }, positions: [{ language: 'en', quantity: 2, costCents: 5000, valueCents: 6200, missingPrice: false }] }, meta: { revision: 5, priceRevision: 7 } } } },
@@ -475,6 +584,7 @@ const specification = {
         } },
       }),
       patch: secured('Revise a sealed transaction using optimistic revisions', {
+        description: 'Replaces the complete transaction draft. Retrieve and resend existing fields to preserve them, including platform, counterparty, notes, and storage. An empty string clears a text field.',
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/SealedTransactionUpdateWrite' } } } },
       }),
     },

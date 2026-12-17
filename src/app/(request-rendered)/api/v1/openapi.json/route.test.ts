@@ -110,6 +110,39 @@ describe('public API OpenAPI contract', () => {
     expect(document.components.schemas.SealedTransactionWrite.required).not.toContain('revision');
   });
 
+  it('documents sealed metadata on both create and revision-safe updates', async () => {
+    const document = await (await GET()).json();
+    for (const name of ['SealedTransactionWrite', 'SealedTransactionUpdateWrite']) {
+      const schema = document.components.schemas[name];
+      expect(schema.properties).toMatchObject({
+        platform: { type: 'string', maxLength: 512 },
+        counterparty: { type: 'string', maxLength: 512 },
+        storage: { type: 'string', maxLength: 512 },
+        notes: { type: 'string', maxLength: 4000 },
+      });
+      expect(schema.required).not.toContain('platform');
+    }
+  });
+
+  it('exposes a bounded, authenticated card catalogue separate from owned holdings', async () => {
+    const document = await (await GET()).json();
+    const search = document.paths['/cards/catalogue']?.get;
+    expect(search?.security).toEqual([{ BearerApiKey: [] }]);
+    expect(search?.parameters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'setId' }),
+      expect.objectContaining({ name: 'page', schema: expect.objectContaining({ maximum: 100 }) }),
+      expect.objectContaining({ name: 'limit', schema: expect.objectContaining({ maximum: 50, default: 24 }) }),
+    ]));
+  });
+
+  it('describes the optional sealed lots view without replacing the existing position operation', async () => {
+    const document = await (await GET()).json();
+    const position = document.paths['/sealed/positions/{productId}'].get;
+    expect(position.parameters).toContainEqual(
+      expect.objectContaining({ name: 'includeLots', in: 'query', schema: { type: 'boolean', default: false } }),
+    );
+  });
+
   it('documents additive multi-product exchange legs and manual allocations', async () => {
     const response = await GET();
     const document = await response.json() as {
