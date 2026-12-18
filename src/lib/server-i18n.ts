@@ -155,6 +155,8 @@ export const STATIC_LOCALE_CLIENT_TRANSLATION_PATHS = [
   'types',
   'regions',
   'caught_filter',
+  'favorites.toggle',
+  'recently_viewed',
   'card',
   'compare',
   'generations',
