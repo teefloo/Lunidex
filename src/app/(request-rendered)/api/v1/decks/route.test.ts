@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { createApiKeyMaterial } from '@/lib/public-api';
 import type { PostgresSql } from '@/lib/database/postgres';
+import type { TCGDeck } from '@/types/tcg';
 import { GET as listDecks, POST } from './route';
 import { DELETE, GET, PATCH } from './[deckId]/route';
 import { PUT } from './[deckId]/cards/[cardId]/route';
@@ -17,7 +18,7 @@ const accountA = '10000000-0000-4000-8000-000000000001';
 const accountB = '10000000-0000-4000-8000-000000000002';
 const updateTime = '2026-12-17T12:00:00.000Z';
 const base = 'https://lunidex.app/api/v1/decks';
-const fixtureDeck = {
+const fixtureDeck: TCGDeck = {
   id: 'deck-example',
   name: 'Trainer deck',
   cards: [],
