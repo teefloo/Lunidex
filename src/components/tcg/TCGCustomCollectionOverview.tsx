@@ -59,13 +59,13 @@ export function TCGCustomCollectionOverview() {
   };
 
   return (
-    <section aria-labelledby="custom-collections-heading" className="tcg-custom-collection-gallery space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-2xl">
-          <h2 id="custom-collections-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">
+    <section aria-labelledby="custom-collections-heading" className="tcg-custom-collection-gallery space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 id="custom-collections-heading" className="text-lg font-semibold tracking-tight sm:text-xl">
             {t('tcg.custom_collections.title')}
           </h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t('tcg.custom_collections.description')}</p>
+          <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{t('tcg.custom_collections.description')}</p>
         </div>
         <button
           type="button"
@@ -83,27 +83,28 @@ export function TCGCustomCollectionOverview() {
           <Input
             id="custom-collection-search"
             type="search"
+            enterKeyHint="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('tcg.custom_collections.search_collections_placeholder')}
             aria-label={t('tcg.custom_collections.search_collections')}
-            className="pl-10"
+            className="rounded-lg pl-10"
           />
         </label>
       )}
 
-      {error && <p role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 
       {collections.length === 0 ? (
-        <div className="rounded-sm border border-dashed border-primary/30 bg-card/30 px-5 py-10 text-center">
-          <h3 className="text-lg font-black">{t('tcg.custom_collections.empty_title')}</h3>
+        <div className="rounded-xl border border-dashed border-primary/30 bg-card/30 px-5 py-10 text-center">
+          <h3 className="text-lg font-semibold">{t('tcg.custom_collections.empty_title')}</h3>
           <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">{t('tcg.custom_collections.empty_description')}</p>
-          <button type="button" onClick={openCreate} className="mt-5 inline-flex min-h-11 items-center rounded-sm border border-primary/50 px-4 font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <button type="button" onClick={openCreate} className="mt-5 inline-flex min-h-11 items-center rounded-lg border border-primary/50 px-4 font-semibold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             {t('tcg.custom_collections.create')}
           </button>
         </div>
       ) : visibleCollections.length === 0 ? (
-        <p className="rounded-sm border border-border/50 bg-card/30 p-6 text-center text-sm text-muted-foreground" role="status">
+        <p className="rounded-xl border border-border/50 bg-card/30 p-6 text-center text-sm text-muted-foreground" role="status">
           {t('tcg.custom_collections.no_results')}
         </p>
       ) : (
@@ -126,10 +127,10 @@ export function TCGCustomCollectionOverview() {
                     {t('tcg.collection_open_in_language')}<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                   <div className="flex gap-2">
-                  <button type="button" onClick={() => openEdit(collection)} aria-label={`${t('tcg.custom_collections.edit_title')}: ${collection.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border bg-background/80 text-foreground/75 hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <button type="button" onClick={() => openEdit(collection)} aria-label={`${t('tcg.custom_collections.edit_title')}: ${collection.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-background/80 text-foreground/75 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                     <Pencil className="h-4 w-4" aria-hidden="true" />
                   </button>
-                  <button type="button" onClick={() => { setDeleting(collection); setError(''); }} aria-label={`${t('tcg.custom_collections.delete')}: ${collection.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border bg-background/80 text-foreground/75 hover:border-destructive/50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive">
+                  <button type="button" onClick={() => { setDeleting(collection); setError(''); }} aria-label={`${t('tcg.custom_collections.delete')}: ${collection.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-background/80 text-foreground/75 transition hover:border-destructive/50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive">
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                   </div>
@@ -152,7 +153,7 @@ export function TCGCustomCollectionOverview() {
             <DialogDescription>{t('tcg.custom_collections.delete_inventory')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <button type="button" onClick={() => setDeleting(null)} className="inline-flex min-h-11 items-center justify-center rounded-sm border border-border px-4 font-bold hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <button type="button" onClick={() => setDeleting(null)} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 font-semibold hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               {t('tcg.custom_collections.cancel')}
             </button>
             <HoldToConfirm
@@ -161,7 +162,7 @@ export function TCGCustomCollectionOverview() {
               label={t('common.hold_to_delete', { defaultValue: 'Hold to delete' })}
               holdingLabel={t('common.hold_to_delete_holding', { defaultValue: 'Keep holding…' })}
               confirmedLabel={t('common.hold_to_delete_done', { defaultValue: 'Deleted' })}
-              className="rounded-sm px-4 font-black"
+              className="rounded-lg px-4 font-semibold"
             />
           </DialogFooter>
         </DialogContent>

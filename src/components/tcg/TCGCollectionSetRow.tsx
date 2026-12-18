@@ -66,7 +66,7 @@ export function TCGCollectionSetRow({
 
   return (
     <article
-      className="min-w-0 rounded-sm border border-border/20 bg-card/35 p-3 shadow-[var(--shadow-pixel-sm)] transition-[border-color,background-color] duration-100 hover:border-primary/30 hover:bg-card/55 sm:p-4"
+      className="min-w-0 rounded-xl border border-border/60 bg-card/55 p-3 transition-[border-color,background-color] duration-100 hover:border-primary/35 hover:bg-card/80 sm:p-4"
       style={{ contentVisibility: 'auto', containIntrinsicSize: '112px' }}
     >
       <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center">
@@ -74,10 +74,10 @@ export function TCGCollectionSetRow({
           href={albumHref}
           onNavigate={() => onAlbumNavigate(albumHref)}
           aria-label={t('tcg.collection_view_set', { name: `${entry.set.name} — ${languageName}` })}
-          className="group min-w-0 flex flex-1 items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/70 sm:gap-4"
+          className="group min-w-0 flex flex-1 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary/70 sm:gap-4"
         >
           {entry.set.logo && (
-            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-card/45">
+            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-card/45">
               <TCGImageWithFallback
                 candidates={getTCGSetImageCandidates(entry.set)}
                 alt=""
@@ -89,15 +89,15 @@ export function TCGCollectionSetRow({
           )}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="break-words text-sm font-bold transition-colors group-hover:text-primary">{entry.set.name}</h3>
-              <span className="rounded-sm border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.06em] text-primary">
+              <h3 className="break-words text-sm font-semibold transition-colors group-hover:text-primary">{entry.set.name}</h3>
+              <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                 {languageName}
               </span>
               <span className={completed
-                ? 'rounded-sm border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.06em] text-emerald-200'
+                ? 'rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-200'
                 : started
-                  ? 'rounded-sm border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.06em] text-primary'
-                  : 'rounded-sm border border-border/30 bg-card/30 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.06em] text-foreground/50'}
+                  ? 'rounded-md bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground/70'
+                  : 'rounded-md bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground/55'}
               >
                 {t(completed ? 'tcg.collection_complete' : started ? 'tcg.collection_started' : 'tcg.collection_not_started_label', {
                   defaultValue: completed ? 'Complete' : started ? 'Started' : 'Not started',
@@ -105,7 +105,7 @@ export function TCGCollectionSetRow({
               </span>
             </div>
             <TCGProgressBar owned={entry.completion.owned} total={entry.completion.total} size="sm" className="mt-2" />
-            <p className="mt-1 text-[11px] font-bold text-foreground/60">
+            <p className="mt-1 text-xs font-medium text-foreground/60">
               <span className="tabular-nums">{entry.completion.owned}/{entry.completion.total}</span>
               {started && <><span aria-hidden="true"> · </span><span className="tabular-nums">×{ownedQuantity}</span> {t('tcg.collection_copies', { defaultValue: 'copies' })}</>}
               {!completed && <><span aria-hidden="true"> · </span><span className="tabular-nums">{missing}</span> {t('tcg.collection_missing_count')}</>}
@@ -114,34 +114,32 @@ export function TCGCollectionSetRow({
         </Link>
 
         <div className="min-w-0 lg:w-44 lg:text-right">
-          <p className="text-[10px] font-black uppercase tracking-[0.08em] text-foreground/45">
+          <p className="text-xs font-medium text-foreground/50">
             {t('tcg.collection_set_owned_value')}
           </p>
           {started && valuationLoading && !valuation ? (
-            <p className="mt-1 text-sm font-bold text-foreground/50" aria-live="polite">{t('tcg.collection_loading')}</p>
+            <p className="mt-1 text-sm font-medium text-foreground/50" aria-live="polite">{t('tcg.collection_loading')}</p>
           ) : valuation?.groups.length ? (
-            <p className="mt-1 break-words text-sm font-black leading-tight tabular-nums text-primary">
+            <p className="mt-1 break-words text-sm font-semibold leading-tight tabular-nums text-primary">
               {valuation.groups.map((group) => formatCurrency(group, interfaceLanguage)).join(' · ')}
             </p>
           ) : started ? (
-            <p className="mt-1 text-[11px] font-bold text-foreground/50">{t('tcg.collection_value_unavailable')}</p>
+            <p className="mt-1 text-xs font-medium text-foreground/50">{t('tcg.collection_value_unavailable')}</p>
           ) : (
-            <p className="mt-1 text-[11px] font-bold text-foreground/45">{t('tcg.collection_value_none_owned')}</p>
+            <p className="mt-1 text-xs font-medium text-foreground/45">{t('tcg.collection_value_none_owned')}</p>
           )}
           {unpricedCount > 0 && (
-            <p className="mt-1 text-[11px] font-bold text-amber-200/70">
+            <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/70">
               {t('tcg.collection_value_partial', { count: unpricedCount })}
             </p>
           )}
           {started && valuation && (
-            <>
-              <p className="mt-1 text-[10px] font-medium text-foreground/45">
-                {t('tcg.collection_value_coverage', {
-                  priced: valuation.pricedCount,
-                  owned: valuation.ownedCount,
-                })}
-              </p>
-            </>
+            <p className="mt-1 text-[11px] font-medium text-foreground/50">
+              {t('tcg.collection_value_coverage', {
+                priced: valuation.pricedCount,
+                owned: valuation.ownedCount,
+              })}
+            </p>
           )}
         </div>
 
@@ -152,7 +150,7 @@ export function TCGCollectionSetRow({
               onClick={onAnalysisToggle}
               aria-expanded={analysisOpen}
               aria-controls={analysisId}
-              className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-border/45 bg-card/55 px-3 text-[11px] font-black uppercase tracking-[0.07em] text-foreground/70 transition-[border-color,background-color,color] duration-100 hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border/50 bg-card/55 px-3 text-xs font-semibold text-foreground/75 transition-[border-color,background-color,color] duration-100 hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
             >
               <BarChart3 className="h-4 w-4" aria-hidden="true" />
               {t('tcg.collection_analysis', { defaultValue: 'Analysis' })}
@@ -169,10 +167,10 @@ export function TCGCollectionSetRow({
           <Link
             href={albumHref}
             onNavigate={() => onAlbumNavigate(albumHref)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-primary/35 bg-primary/10 px-3 text-[11px] font-black uppercase tracking-[0.07em] text-primary transition-[background-color,color] duration-100 hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-transparent px-3 text-xs font-medium text-foreground/70 transition-[background-color,color] duration-100 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
           >
             {t('tcg.collection_open_set', { defaultValue: 'Open set' })}
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
       </div>
