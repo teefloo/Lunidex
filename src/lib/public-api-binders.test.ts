@@ -18,7 +18,7 @@ import {
   updateBinder,
 } from '@/lib/public-api-binders';
 import { GET as getBindersRoute, POST as postBinderRoute } from '@/app/(request-rendered)/api/v1/binders/route';
-import { GET as getBinderRoute, PATCH as patchBinderRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/route';
+import { DELETE as deleteBinderRoute, GET as getBinderRoute, PATCH as patchBinderRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/route';
 import { GET as getBinderLayoutRoute, PUT as putBinderLayoutRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/layout/route';
 import { POST as postMoveBinderLayoutRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/layout/move/route';
 import { POST as postBinderCardsRoute } from '@/app/(request-rendered)/api/v1/binders/[binderId]/cards/route';
@@ -209,6 +209,51 @@ describe('public API custom binders', () => {
     });
     expect(updatedDesc.binder.name).toBe('Renamed Binder');
     expect(updatedDesc.binder.description).toBeNull();
+  });
+
+  it('requires owner write access and explicit confirmation to remove only a binder', async () => {
+    const key = encodeTCGCollectionKey('en', 'sv03')!;
+    const owned = encodeTCGCollectionCardKey(key, 'sv03-1', 'normal', 2)!;
+    const time = '2026-01-01T00:00:00.000Z';
+    const db = createFakeDb({
+      [USER_A]: {
+        data: {
+          tcgCollectionModelVersion: 3,
+          tcgOwnedCards: ['sv03-1'],
+          tcgCollections: [key],
+          tcgCollectionCards: [owned],
+          tcgCustomCollections: [
+            { id: BINDER_1, name: 'Keep', createdAt: time, updatedAt: time },
+            { id: BINDER_2, name: 'Remove', createdAt: time, updatedAt: time },
+          ],
+          tcgCustomCollectionCards: [
+            { collectionId: BINDER_2, cardId: 'sv03-1', language: 'en', cardName: 'Oddish', addedAt: time, quantity: 2 },
+          ],
+          tcgCustomCollectionLayouts: [{ collectionId: BINDER_2, gridPreset: '3x3', cardOrder: [] }],
+        },
+        updatedAt: time,
+      },
+      [USER_B]: { data: {}, updatedAt: time },
+    });
+    getPostgresClient.mockReturnValue(db.sql);
+    const url = 'http://localhost/api/v1/binders/' + BINDER_2;
+    const context = { params: Promise.resolve({ binderId: BINDER_2 }) };
+    const remove = (token: string, body: unknown) => deleteBinderRoute(makeRequest(url, { method: 'DELETE', token, body }), context);
+    expect((await remove(db.readToken, { confirm: true })).status).toBe(403);
+    expect((await remove(db.userBToken, { confirm: true })).status).toBe(404);
+    expect((await remove(db.writeToken, { confirm: false })).status).toBe(422);
+    expect((await remove(db.writeToken, { confirm: true, expectedSnapshot: 'stale' })).status).toBe(409);
+    const detail = await getBinderRoute(makeRequest(url, { token: db.writeToken }), context);
+    const snapshot = (await detail.json()).meta.snapshot;
+    const response = await remove(db.writeToken, { confirm: true, expectedSnapshot: snapshot });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: { binderId: BINDER_2 } });
+    expect(db.getUserState(USER_A)).toMatchObject({
+      tcgOwnedCards: ['sv03-1'], tcgCollectionCards: [owned],
+      tcgCustomCollections: [{ id: BINDER_1 }],
+      tcgCustomCollectionCards: [], tcgCustomCollectionLayouts: [],
+      __sync: { collections: { tcgCustomCollections: { [BINDER_2]: { present: false } } } },
+    });
   });
 
   it('deduplicates intra-batch cards, handles onDuplicate policies, and syncs global deficit without duplicating existing holdings', async () => {

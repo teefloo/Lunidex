@@ -22,6 +22,7 @@ type OpenApiPathItem = {
   put?: OpenApiOperation;
   post?: OpenApiOperation;
   patch?: OpenApiOperation;
+  delete?: OpenApiOperation;
 };
 
 function translationPaths(value: unknown, prefix = ''): string[] {
@@ -54,7 +55,7 @@ describe('public product and API documentation', () => {
   it('keeps endpoint parameters aligned with the OpenAPI contract', async () => {
     const response = await GET();
     const document = await response.json() as { paths: Record<string, OpenApiPathItem> };
-    const methodNames = { GET: 'get', PUT: 'put', POST: 'post', PATCH: 'patch' } as const;
+    const methodNames = { GET: 'get', PUT: 'put', POST: 'post', PATCH: 'patch', DELETE: 'delete' } as const;
 
     for (const guideOperation of API_GUIDE_OPERATIONS) {
       const pathItem = document.paths[guideOperation.path];

@@ -1,0 +1,1 @@
+export const MAX_USER_STATE_BYTES = 2_000_000;

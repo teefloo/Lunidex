@@ -46,11 +46,11 @@ import {
 import { getTCGCardCached } from '@/lib/api/server-cache';
 import type { PostgresSql } from '@/lib/database/postgres';
 import { sha256 } from '@/lib/public-api';
-import { getCardSnapshot, listCardHoldings, PublicCardError, type CardSnapshot } from '@/lib/public-api-tcg';
-import { advanceTcgApiSyncMetadata, attachTcgApiSyncMetadata, type TcgApiState } from '@/lib/tcg-api-sync';
-import { normalizeTcgCardId, normalizeUserStateData } from '@/lib/tcg-owned-cards';
+import { persistTcgAccountState } from '@/lib/public-api-user-state';
+import { listCardHoldings, PublicCardError, type CardSnapshot } from '@/lib/public-api-tcg';
+import type { TcgApiState } from '@/lib/tcg-api-sync';
+import { normalizeTcgCardId } from '@/lib/tcg-owned-cards';
 
-const MODEL_VERSION = 3;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BINDER_CARD_QUANTITY = 9_999;
 const MAX_BATCH_CARDS = 100;
@@ -89,11 +89,6 @@ export interface BinderAddResultItem {
   language: TCGCardLanguage;
   status: 'added' | 'incremented' | 'set' | 'skipped';
   quantity: number;
-}
-
-interface UserStateRow {
-  data: unknown;
-  updated_at: string;
 }
 
 type CachedCard = NonNullable<Awaited<ReturnType<typeof getTCGCardCached>>>;
@@ -370,75 +365,6 @@ function syncGlobalDeficit(
   }
 }
 
-async function persistBinderState<T>(
-  sql: PostgresSql,
-  userId: string,
-  keyId: string,
-  mutate: (snapshot: CardSnapshot) => Promise<{
-    nextState: TcgApiState;
-    result: T;
-    unchanged?: boolean;
-  }> | {
-    nextState: TcgApiState;
-    result: T;
-    unchanged?: boolean;
-  },
-): Promise<T & { updatedAt: string }> {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const current = await getCardSnapshot(sql, userId);
-    const { nextState, result, unchanged } = await mutate(current);
-    if (unchanged) {
-      return {
-        ...result,
-        updatedAt: current.updatedAt ?? new Date().toISOString(),
-      };
-    }
-
-    const normalized = normalizeUserStateData({
-      ...nextState,
-      tcgCollectionModelVersion: MODEL_VERSION,
-    });
-    if (!normalized) {
-      throw new PublicCardError(422, 'INVALID_COLLECTION', 'The updated binder collection is invalid.');
-    }
-
-    const metadata = advanceTcgApiSyncMetadata(
-      current.metadata,
-      current.state,
-      normalized,
-      `api:${keyId}`,
-    );
-    const nextData = attachTcgApiSyncMetadata(normalized, metadata);
-    const serialized = JSON.stringify(nextData);
-
-    let updatedRows: UserStateRow[];
-    if (current.updatedAt === null) {
-      updatedRows = await sql`
-        insert into public.user_state (user_id, data)
-        values (${userId}::uuid, ${serialized}::jsonb)
-        on conflict (user_id) do nothing
-        returning data, updated_at::text as updated_at
-      ` as UserStateRow[];
-    } else {
-      updatedRows = await sql`
-        update public.user_state
-        set data = ${serialized}::jsonb
-        where user_id = ${userId}::uuid
-          and updated_at = ${current.updatedAt}::timestamptz
-        returning data, updated_at::text as updated_at
-      ` as UserStateRow[];
-    }
-
-    if (updatedRows[0]) {
-      return {
-        ...result,
-        updatedAt: updatedRows[0].updated_at,
-      };
-    }
-  }
-  throw new PublicCardError(409, 'STATE_CONFLICT', 'The collection changed concurrently. Retry the request.');
-}
-
 export function listBinders(
   state: TcgApiState,
   options: { query?: string } = {},
@@ -464,6 +390,51 @@ export function listBinders(
     .sort((left, right) => left.rank - right.rank || left.canonicalIndex - right.canonicalIndex);
 
   return ranked.map((entry) => entry.summary);
+}
+
+export function getBinderSnapshotVersion(snapshot: CardSnapshot): string {
+  return sha256(JSON.stringify([
+    snapshot.updatedAt,
+    snapshot.state.tcgCustomCollections,
+    snapshot.state.tcgCustomCollectionCards,
+    snapshot.state.tcgCustomCollectionLayouts,
+    snapshot.state.tcgCollections,
+    snapshot.state.tcgCollectionCards,
+    snapshot.state.tcgLegacyOwnedCards,
+  ]));
+}
+
+export async function deleteBinder(
+  sql: PostgresSql, userId: string, keyId: string, binderId: string, confirm: unknown, expectedSnapshot: unknown,
+) {
+  if (!isUuid(binderId)) throw new PublicCardError(404, 'NOT_FOUND', 'Binder not found.');
+  if (confirm !== true || (expectedSnapshot !== undefined && (
+    typeof expectedSnapshot !== 'string' || expectedSnapshot.length < 1 || expectedSnapshot.length > 128
+  ))) {
+    throw new PublicCardError(422, 'VALIDATION_ERROR', 'confirm must be true and expectedSnapshot must be a valid token when provided.');
+  }
+  const id = binderId.toLowerCase();
+  return persistTcgAccountState(sql, userId, keyId, (snapshot) => {
+    const { collections, cards } = readNormalizedBinders(snapshot.state);
+    if (!collections.some((collection) => collection.id === id)) {
+      throw new PublicCardError(404, 'NOT_FOUND', 'Binder not found.');
+    }
+    if (expectedSnapshot !== undefined && expectedSnapshot !== getBinderSnapshotVersion(snapshot)) {
+      throw new PublicCardError(409, 'STATE_CONFLICT', 'The binder changed. Read it again before deleting.');
+    }
+    const layouts = normalizeTCGCustomCollectionLayouts(
+      snapshot.state.tcgCustomCollectionLayouts ?? [], collections.map((collection) => collection.id), cards,
+    ) ?? [];
+    return {
+      nextState: {
+        ...snapshot.state,
+        tcgCustomCollections: collections.filter((collection) => collection.id !== id),
+        tcgCustomCollectionCards: cards.filter((card) => card.collectionId !== id),
+        tcgCustomCollectionLayouts: layouts.filter((layout) => layout.collectionId !== id),
+      },
+      result: { binderId: id },
+    };
+  });
 }
 
 export function getBinderDetail(
@@ -538,7 +509,7 @@ export async function createBinder(
     throw new PublicCardError(422, 'VALIDATION_ERROR', 'Invalid binder parameters.');
   }
 
-  return persistBinderState(sql, userId, keyId, (current) => {
+  return persistTcgAccountState(sql, userId, keyId, (current) => {
     const { collections, cards } = readNormalizedBinders(current.state);
     const nextCollections = [...collections, created];
     return {
@@ -602,7 +573,7 @@ export async function updateBinder(
     nextDescriptionInput = rawDesc;
   }
 
-  return persistBinderState(sql, userId, keyId, (current) => {
+  return persistTcgAccountState(sql, userId, keyId, (current) => {
     const { collections, cards } = readNormalizedBinders(current.state);
     const existing = collections.find((collection) => collection.id === normalizedBinderId);
     if (!existing) {
@@ -715,7 +686,7 @@ export async function addCardsToBinder(
     }
   }
 
-  return persistBinderState(sql, userId, keyId, (current) => {
+  return persistTcgAccountState(sql, userId, keyId, (current) => {
     const { collections, cards } = readNormalizedBinders(current.state);
     const binder = collections.find((collection) => collection.id === normalizedBinderId);
     if (!binder) {
@@ -893,7 +864,7 @@ export async function setBinderCardQuantity(
 
   let cachedCard: CachedCard | null = null;
 
-  return persistBinderState(sql, userId, keyId, async (current) => {
+  return persistTcgAccountState(sql, userId, keyId, async (current) => {
     const { collections, cards } = readNormalizedBinders(current.state);
     const binder = collections.find((collection) => collection.id === normalizedBinderId);
     if (!binder) {
@@ -1007,7 +978,7 @@ export async function removeCardsFromBinder(
     }
   }
 
-  return persistBinderState(sql, userId, keyId, (current) => {
+  return persistTcgAccountState(sql, userId, keyId, (current) => {
     const { collections, cards } = readNormalizedBinders(current.state);
     const binder = collections.find((collection) => collection.id === normalizedBinderId);
     if (!binder) {
@@ -1101,7 +1072,7 @@ export async function moveCardsBetweenBinders(
     return { cardId, language, quantity };
   });
 
-  return persistBinderState(sql, userId, keyId, (current) => {
+  return persistTcgAccountState(sql, userId, keyId, (current) => {
     const { collections, cards } = readNormalizedBinders(current.state);
     const sourceBinder = collections.find((collection) => collection.id === normalizedSourceId);
     if (!sourceBinder) {
@@ -1628,7 +1599,7 @@ export async function moveBinderCard(
   }
   const expectedSnapshot = input.expectedSnapshot;
 
-  const persisted = await persistBinderState(sql, userId, keyId, (current) => {
+  const persisted = await persistTcgAccountState(sql, userId, keyId, (current) => {
     const { collections, cards } = readNormalizedBinders(current.state);
     const binder = collections.find((collection) => collection.id === normalizedBinderId);
     if (!binder) {
@@ -1765,7 +1736,7 @@ export async function setBinderLayout(
   }
   const expectedSnapshot = input.expectedSnapshot;
 
-  const persisted = await persistBinderState(sql, userId, keyId, (current) => {
+  const persisted = await persistTcgAccountState(sql, userId, keyId, (current) => {
     const { collections, cards } = readNormalizedBinders(current.state);
     const binder = collections.find((collection) => collection.id === normalizedBinderId);
     if (!binder) {
