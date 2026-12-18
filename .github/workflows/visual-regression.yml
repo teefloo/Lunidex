@@ -38,12 +38,35 @@ jobs:
       - name: Install Playwright Chromium and system dependencies
         run: npx playwright install --with-deps chromium
 
-      - name: Run visual regression suite
+      - name: Build production standalone bundle
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm run build
+          rm -rf .next/standalone/public .next/standalone/.next/static
+          cp -r public .next/standalone/public
+          mkdir -p .next/standalone/.next
+          cp -r .next/static .next/standalone/.next/static
+
+      - name: Run visual regression suite against production server
         env:
           E2E_VISUAL_REGRESSION: '1'
+          E2E_BASE_URL: 'http://127.0.0.1:3000'
           NEXT_TELEMETRY_DISABLED: '1'
+          PORT: '3000'
+          HOSTNAME: '127.0.0.1'
           UPDATE_SNAPSHOTS: ${{ inputs.update_snapshots && 'true' || 'false' }}
         run: |
+          node .next/standalone/server.js >/tmp/visual-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:3000/api/healthz >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          curl -sf http://127.0.0.1:3000/api/healthz >/dev/null
           if [ "$UPDATE_SNAPSHOTS" = "true" ]; then
             npx playwright test e2e/visual-regression.spec.ts --update-snapshots
           else
