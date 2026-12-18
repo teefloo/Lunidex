@@ -7,8 +7,10 @@ import {
   getEditorialClientTranslations,
   getPublicClientTranslations,
   getStaticLocaleClientTranslations,
+  getTcgClientTranslations,
   getServerTForLanguage,
   isEditorialClientRoute,
+  isTcgClientRoute,
 } from '@/lib/server-i18n';
 import type { SupportedLanguage } from '@/lib/languages';
 import { AppContent } from './AppContent';
@@ -162,11 +164,14 @@ export default function RootLayoutDocument({
   const t = getServerTForLanguage(lang);
   const isHomeRoute = /^\/(?:en|fr|es|de|it|ja|ko|zh)\/?$/.test(requestPathname);
   const isEditorialRoute = isEditorialClientRoute(requestPathname);
+  const isTcgRoute = isTcgClientRoute(requestPathname);
   const initialTranslations = isEditorialRoute
     ? getEditorialClientTranslations(lang)
-    : staticLocaleRoutes
-      ? getStaticLocaleClientTranslations(lang)
-      : getPublicClientTranslations(lang);
+    : isTcgRoute
+      ? getTcgClientTranslations(lang)
+      : staticLocaleRoutes
+        ? getStaticLocaleClientTranslations(lang)
+        : getPublicClientTranslations(lang);
   const baseUrl = SITE_URL;
   const description = t('lunidex_home.meta_description', { defaultValue: SITE_DESCRIPTION });
 
@@ -250,8 +255,8 @@ export default function RootLayoutDocument({
         <Providers
           initialLanguage={lang}
           initialTranslations={initialTranslations}
-          initialTranslationsPartial={isEditorialRoute || staticLocaleRoutes}
-          deferFullTranslationsUntilIdle={isEditorialRoute}
+          initialTranslationsPartial={isEditorialRoute || staticLocaleRoutes || isTcgRoute}
+          deferFullTranslationsUntilIdle={isEditorialRoute || isTcgRoute}
         >
           <AppContent>
             <div id="main-content" tabIndex={-1}>

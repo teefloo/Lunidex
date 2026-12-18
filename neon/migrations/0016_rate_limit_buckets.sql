@@ -11,3 +11,11 @@ create table if not exists public.rate_limit_buckets (
 
 create index if not exists rate_limit_buckets_expires_at_idx
   on public.rate_limit_buckets (expires_at);
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'lunidex_ovh_runtime') then
+    grant select, insert, update, delete on public.rate_limit_buckets to lunidex_ovh_runtime;
+  end if;
+end
+$$;

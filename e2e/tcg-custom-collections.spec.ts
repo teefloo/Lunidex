@@ -1430,11 +1430,22 @@ for (const viewport of [
     await expect(page.getByRole('heading', { name: 'Binder Beta', level: 1 })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('Updated binder notes', { exact: true })).toBeVisible();
 
-    // Confirm deletion removes the binder and persists across reload.
+    // Confirm deletion uses HoldToConfirm: early release must not delete, full hold deletes and persists across reload.
     await page.getByRole('button', { name: 'Delete: Binder Beta', exact: true }).click();
     const deleteDialog = page.getByRole('dialog');
     await expect(deleteDialog.getByText('Cards in your global inventory will be kept.')).toBeVisible();
-    await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    const confirmDeleteButton = deleteDialog.getByRole('button', { name: 'Hold to delete', exact: true });
+    await expect(confirmDeleteButton).toBeVisible();
+
+    await confirmDeleteButton.dispatchEvent('pointerdown', { button: 0 });
+    await expect(confirmDeleteButton).toHaveAttribute('data-state', 'holding');
+    await page.waitForTimeout(400);
+    await confirmDeleteButton.dispatchEvent('pointerup');
+    await expect(confirmDeleteButton).toHaveAttribute('data-state', 'idle');
+    await expect(deleteDialog).toBeVisible();
+    await expect.poll(() => (app.getState().tcgCustomCollections as unknown[]).length).toBe(1);
+
+    await confirmDeleteButton.dispatchEvent('pointerdown', { button: 0 });
     await page.waitForURL('**/en/tcg/collection?view=custom');
     await expect(page.getByRole('heading', { name: 'No custom collections yet', exact: true })).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => (app.getState().tcgCustomCollections as unknown[]).length).toBe(0);

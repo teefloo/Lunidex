@@ -4,7 +4,7 @@ import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-help
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { getBetterAuthServer } from '@/lib/auth/server';
 import { getPostgresClient, type PostgresSql } from '@/lib/database/postgres';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 
 type DeletePayload = {
@@ -84,7 +84,7 @@ async function deleteAccount(request: NextRequest): Promise<Response> {
 
   // Deletion triggers a multi-table cleanup plus Better Auth's credential/session
   // deletion; throttle retries per account while keeping legitimate retries possible.
-  if (!rateLimit(`account-delete:${user.id}`, 3)) {
+  if (!(await consumeRouteRateLimit(`account-delete:${user.id}`, 3)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE_HEADERS });
   }
 

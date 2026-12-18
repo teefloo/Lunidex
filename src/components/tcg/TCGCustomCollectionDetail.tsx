@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Filter, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { HoldToConfirm } from '@/components/ui/hold-to-confirm';
 import { Input } from '@/components/ui/input';
 import Header from '@/components/layout/Header';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
@@ -743,7 +744,14 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                 </DialogHeader>
                 <DialogFooter>
                   <button type="button" onClick={() => setDeleteOpen(false)} className="inline-flex min-h-11 items-center justify-center rounded-sm border border-border px-4 font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{t('tcg.custom_collections.cancel')}</button>
-                  <button type="button" onClick={confirmDelete} className="inline-flex min-h-11 items-center justify-center rounded-sm bg-destructive px-4 font-black text-destructive-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive">{t('tcg.custom_collections.delete')}</button>
+                  <HoldToConfirm
+                    onConfirm={confirmDelete}
+                    durationMs={1200}
+                    label={t('common.hold_to_delete', { defaultValue: 'Hold to delete' })}
+                    holdingLabel={t('common.hold_to_delete_holding', { defaultValue: 'Keep holding…' })}
+                    confirmedLabel={t('common.hold_to_delete_done', { defaultValue: 'Deleted' })}
+                    className="rounded-sm px-4 font-black"
+                  />
                 </DialogFooter>
               </DialogContent>
             </Dialog>

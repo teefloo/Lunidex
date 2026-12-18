@@ -5,9 +5,12 @@ import {
   getEditorialClientTranslations,
   getPublicClientTranslations,
   getStaticLocaleClientTranslations,
+  getTcgClientTranslations,
   getServerTranslations,
   isEditorialClientRoute,
+  isTcgClientRoute,
   STATIC_LOCALE_CLIENT_TRANSLATION_PATHS,
+  TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES,
 } from './server-i18n';
 
 const serverOnlyNamespaces = ['editorial', 'anniversary_30', 'faq', 'about', 'quiz_guide'] as const;
@@ -106,7 +109,76 @@ describe('getStaticLocaleClientTranslations', () => {
       expect(selected).not.toHaveProperty('tcg.sets');
       expect(selected).not.toHaveProperty('tcg.collection');
       expect(selected).not.toHaveProperty('dashboard.overview_heading');
+      expect(selected).toHaveProperty('favorites.toggle');
+      expect((selected.favorites as { toggle: string }).toggle).not.toBe('favorites.toggle');
       expect(Buffer.byteLength(JSON.stringify(selected))).toBeLessThan(30_000);
+    }
+  });
+});
+
+describe('isTcgClientRoute', () => {
+  it('matches locale-prefixed TCG routes and ignores non-TCG routes', () => {
+    expect(isTcgClientRoute('/fr/tcg')).toBe(true);
+    expect(isTcgClientRoute('/fr/tcg/')).toBe(true);
+    expect(isTcgClientRoute('/fr/tcg/sealed/market')).toBe(true);
+    expect(isTcgClientRoute('/en/tcg/sets/sv08')).toBe(true);
+    expect(isTcgClientRoute('/fr/tcg-other')).toBe(false);
+    expect(isTcgClientRoute('/fr/pokedex')).toBe(false);
+    expect(isTcgClientRoute('/fr/compare')).toBe(false);
+    expect(isTcgClientRoute('/fr')).toBe(false);
+  });
+});
+
+describe('getTcgClientTranslations', () => {
+  const requiredTcgNamespaces = [
+    'common',
+    'nav',
+    'header',
+    'settings',
+    'auth',
+    'tcg',
+    'filters',
+    'sort',
+    'search',
+    'types',
+    'legal',
+    'pwa',
+    'command_palette',
+    'investments',
+    'languages',
+    'dashboard',
+    'booster_guides',
+    'detail',
+    'stats',
+    'share_menu',
+    'friends',
+    'nuzlocke',
+  ] as const;
+
+  it('prunes unrelated namespaces while preserving all critical TCG namespaces in every locale', () => {
+    for (const language of supportedLanguages) {
+      const publicTranslations = getPublicClientTranslations(language) as unknown as Record<string, unknown>;
+      const tcgTranslations = getTcgClientTranslations(language) as unknown as Record<string, unknown>;
+      const serverTranslations = getServerTranslations(language) as unknown as Record<string, unknown>;
+
+      for (const namespace of TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES) {
+        expect(tcgTranslations, `${language} should omit ${namespace}`).not.toHaveProperty(namespace);
+      }
+
+      for (const namespace of serverOnlyNamespaces) {
+        expect(tcgTranslations, `${language} should omit ${namespace}`).not.toHaveProperty(namespace);
+      }
+
+      for (const namespace of requiredTcgNamespaces) {
+        expect(tcgTranslations[namespace], `${language}:${namespace}`).toEqual(serverTranslations[namespace]);
+      }
+
+      expect(tcgTranslations.docs).toEqual(publicTranslations.docs);
+      expect(tcgTranslations.api_docs).toEqual(publicTranslations.api_docs);
+
+      const beforeBytes = Buffer.byteLength(JSON.stringify(publicTranslations));
+      const afterBytes = Buffer.byteLength(JSON.stringify(tcgTranslations));
+      expect(afterBytes, `${language} TCG bundle should be at least 40% smaller`).toBeLessThan(beforeBytes * 0.6);
     }
   });
 });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireTrustedMutationOrigin } from '@/lib/api/route-helpers';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import {
   apiError,
@@ -17,7 +17,7 @@ import {
 async function getApiKeys(request: NextRequest): Promise<NextResponse> {
   const context = await getUserSessionContext(request);
   if (!isApiContext(context)) return context;
-  if (!rateLimit(`api-key-list:${context.userId}`, 60)) {
+  if (!(await consumeRouteRateLimit(`api-key-list:${context.userId}`, 60)).allowed) {
     return apiError(429, 'RATE_LIMITED', 'Too many API key requests.', {
       headers: { 'Retry-After': '60' },
     });
@@ -35,7 +35,7 @@ async function postApiKey(request: NextRequest): Promise<NextResponse> {
   }
   const context = await getUserSessionContext(request);
   if (!isApiContext(context)) return context;
-  if (!rateLimit(`api-key-create:${context.userId}`, 10)) {
+  if (!(await consumeRouteRateLimit(`api-key-create:${context.userId}`, 10)).allowed) {
     return apiError(429, 'RATE_LIMITED', 'Too many API key creation requests.', {
       headers: { 'Retry-After': '60' },
     });

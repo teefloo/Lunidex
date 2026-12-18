@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, FolderPlus, Pencil, Search, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { HoldToConfirm } from '@/components/ui/hold-to-confirm';
 import { Input } from '@/components/ui/input';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useTranslation } from '@/lib/i18n';
@@ -61,15 +62,15 @@ export function TCGCustomCollectionOverview() {
     <section aria-labelledby="custom-collections-heading" className="tcg-custom-collection-gallery space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
-          <h2 id="custom-collections-heading" className="text-xl font-black uppercase tracking-tight sm:text-2xl">
+          <h2 id="custom-collections-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">
             {t('tcg.custom_collections.title')}
           </h2>
-          <p className="mt-2 text-sm leading-6 text-foreground/65">{t('tcg.custom_collections.description')}</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t('tcg.custom_collections.description')}</p>
         </div>
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-sm bg-primary px-4 text-sm font-black text-primary-foreground shadow-[var(--shadow-pixel-sm)] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <FolderPlus className="h-4 w-4" aria-hidden="true" />
           {t('tcg.custom_collections.create')}
@@ -110,18 +111,18 @@ export function TCGCustomCollectionOverview() {
           {visibleCollections.map((collection) => {
             const cardCount = cardCountByCollection.get(collection.id) ?? 0;
             return (
-              <li key={collection.id} className="group flex min-h-36 flex-col rounded-sm border border-border/50 bg-card/50 p-3 shadow-[var(--shadow-pixel-sm)] transition hover:border-primary/45 hover:bg-card/80">
+              <li key={collection.id} className="group flex min-h-36 flex-col rounded-xl border border-border bg-card p-4 transition hover:border-primary/40">
                 <div className="flex min-h-0 flex-1 flex-col">
                   <div className="flex items-start justify-between gap-3">
-                    <h3 className="min-w-0 break-words text-base font-black leading-tight">{collection.name}</h3>
-                    <span className="shrink-0 rounded-sm border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-black text-primary">
+                    <h3 className="min-w-0 break-words text-base font-semibold leading-tight">{collection.name}</h3>
+                    <span className="shrink-0 rounded-md border border-primary/20 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
                       {t('tcg.custom_collections.cards_count', { count: cardCount })}
                     </span>
                   </div>
-                  {collection.description && <p className="mt-2 line-clamp-2 break-words text-sm leading-5 text-foreground/65">{collection.description}</p>}
+                  {collection.description && <p className="mt-2 line-clamp-2 break-words text-sm leading-5 text-muted-foreground">{collection.description}</p>}
                 </div>
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/40 pt-2">
-                  <Link href={localeHref(`/tcg/collection/custom/${encodeURIComponent(collection.id)}`)} className="inline-flex min-h-10 items-center gap-1.5 rounded-sm pr-2 text-xs font-black text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                  <Link href={localeHref(`/tcg/collection/custom/${encodeURIComponent(collection.id)}`)} className="inline-flex min-h-11 items-center gap-1.5 rounded-md pr-2 text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                     {t('tcg.collection_open_in_language')}<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                   <div className="flex gap-2">
@@ -154,9 +155,14 @@ export function TCGCustomCollectionOverview() {
             <button type="button" onClick={() => setDeleting(null)} className="inline-flex min-h-11 items-center justify-center rounded-sm border border-border px-4 font-bold hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               {t('tcg.custom_collections.cancel')}
             </button>
-            <button type="button" onClick={confirmDelete} className="inline-flex min-h-11 items-center justify-center rounded-sm bg-destructive px-4 font-black text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2">
-              {t('tcg.custom_collections.delete')}
-            </button>
+            <HoldToConfirm
+              onConfirm={confirmDelete}
+              durationMs={1200}
+              label={t('common.hold_to_delete', { defaultValue: 'Hold to delete' })}
+              holdingLabel={t('common.hold_to_delete_holding', { defaultValue: 'Keep holding…' })}
+              confirmedLabel={t('common.hold_to_delete_done', { defaultValue: 'Deleted' })}
+              className="rounded-sm px-4 font-black"
+            />
           </DialogFooter>
         </DialogContent>
       </Dialog>
