@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useClientLanguage } from '@/hooks/useLocaleHref';
@@ -33,13 +34,42 @@ function guideCoverage(value: number, language: string): string {
   return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(value);
 }
 
-export default function PublicSealedGuideSection() {
+export function PublicSealedAnalyticsDisclosure({
+  summary,
+  className,
+  children,
+}: {
+  summary: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <details
+      open={isOpen}
+      className={className}
+      onToggle={(event) => setIsOpen(event.currentTarget.open)}
+    >
+      <summary className="flex min-h-11 cursor-pointer items-center rounded-sm text-lg font-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+        {summary}
+      </summary>
+      <div className="mt-5 space-y-9">
+        <PublicSealedGuideSection enabled={isOpen} />
+        {children}
+      </div>
+    </details>
+  );
+}
+
+export default function PublicSealedGuideSection({ enabled = true }: { enabled?: boolean } = {}) {
   const language = useClientLanguage();
   const { t } = useTranslation();
   const base = 'tcg.sealed.public_guide.';
   const guide = useQuery<PublicSealedGuideResponse>({
     queryKey: ['tcg-sealed', 'public-guide'],
     queryFn: ({ signal }) => fetchPublicSealedGuide(signal),
+    enabled,
   });
   const points = guide.data?.index.status === 'available' ? guide.data.index.points.slice(-6).reverse() : [];
   const error = guide.error !== null;

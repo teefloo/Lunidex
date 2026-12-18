@@ -276,8 +276,8 @@ describe('public sealed catalogue search', () => {
     expect(listingQuery).toContain('release_dates(kind, catalogue_id, release_start, release_end)');
     expect(listingQuery).toContain("('expansion', 5402, '2023-09-22'::date, '2023-09-22'::date)");
     expect(listingQuery).toContain(orderBy);
-    const outerOrderStart = listingQuery.lastIndexOf('\n    order by');
-    const limitStart = listingQuery.indexOf('\n    limit');
+    const outerOrderStart = listingQuery.lastIndexOf('\n      order by');
+    const limitStart = listingQuery.indexOf('\n      limit');
     expect(outerOrderStart).toBeGreaterThan(0);
     expect(outerOrderStart).toBeLessThan(limitStart);
     expect(listingQuery.slice(outerOrderStart, limitStart)).toContain(orderBy);
@@ -311,6 +311,42 @@ describe('public sealed catalogue search', () => {
     const query = statements.find((statement) => statement.query.includes('group by expansion_id'));
     expect(query?.query).toContain('where active = true');
     expect(query?.params).toEqual([[52, 53, 54, 1013, 1014, 1015, 1016, 1083, 1654]]);
+  });
+
+  it('returns latest price snapshot inline from the rows query without running a 35-day snapshot fetch', async () => {
+    const statements: string[] = [];
+    const sql = { query: async (query: string) => {
+      statements.push(query);
+      if (query.includes('latest_source_at')) {
+        return [{
+          cardmarket_product_id: 9001, name: 'Test ETB', category_id: 52, category_name: 'Elite Trainer Box',
+          expansion_id: 6569, cardmarket_url: '', image_available: false,
+          source_at: '2026-09-01T00:00:00.000Z', updated_at: '2026-09-01T00:00:00.000Z', active: true, alias: null,
+          latest_day: '2026-09-01', latest_source_at: '2026-09-01T10:00:00.000Z', latest_fetched_at: '2026-09-01T10:05:00.000Z',
+          latest_avg_cents: 5000, latest_low_cents: 4500, latest_trend_cents: 4900,
+          latest_avg1_cents: 4800, latest_avg7_cents: 4950, latest_avg30_cents: 5100,
+        }];
+      }
+      return [];
+    } } as unknown as PostgresSql;
+
+    const result = await searchPublicSealedCatalogue(sql, '', 0, 24, {});
+
+    expect(result.prices).toEqual([{
+      cardmarketProductId: 9001,
+      day: '2026-09-01',
+      sourceAt: '2026-09-01T10:00:00.000Z',
+      fetchedAt: '2026-09-01T10:05:00.000Z',
+      metrics: {
+        avgCents: 5000,
+        lowCents: 4500,
+        trendCents: 4900,
+        avg1Cents: 4800,
+        avg7Cents: 4950,
+        avg30Cents: 5100,
+      },
+    }]);
+    expect(statements.some((query) => query.includes('where cardmarket_product_id = any($1::int[])'))).toBe(false);
   });
 
   it('uses only global catalogue and snapshot tables for public detail', async () => {

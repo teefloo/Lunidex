@@ -3,6 +3,7 @@ import { subscribeToPublicCacheEvents } from '@/lib/cache/public-cache-events';
 import type { PostgresSql } from '@/lib/database/postgres';
 import {
   getPublicSealedProductCached,
+  invalidatePublicSealedMarketCaches,
   publicSealedCatalogueCacheKey,
   publicSealedProductCacheKey,
   searchPublicSealedCatalogueCached,
@@ -69,6 +70,32 @@ describe('public sealed read cache', () => {
       { family: 'sealed_catalogue_cache', outcome: 'hit', method: 'GET' },
     ]);
     unsubscribe();
+  });
+
+  it('reuses cached facets across distinct catalogue filter combinations', async () => {
+    invalidatePublicSealedMarketCaches();
+    let facetQueries = 0;
+    const sql = {
+      query: async (query: string) => {
+        if (query.includes('group by p.category_id') || query.includes('group by expansion_id')) {
+          facetQueries += 1;
+          return query.includes('group by expansion_id')
+            ? [{ expansion_id: 6569, product_count: 4 }]
+            : [{ category_id: 53, category_name: 'Display', product_count: 4, priced_count: 2, median_cents: 12000 }];
+        }
+        if (query.includes('count(latest.trend_cents)::int as priced_count')) {
+          return [{ count: 1, priced_count: 0, median_cents: null }];
+        }
+        return [publicProduct(900003)];
+      },
+    } as unknown as PostgresSql;
+
+    const first = await searchPublicSealedCatalogueCached(sql, 'facet-share-a', 0, 24, { sort: 'name-asc' });
+    const second = await searchPublicSealedCatalogueCached(sql, 'facet-share-b', 1, 24, { category: 53, sort: 'price-desc' });
+
+    expect(facetQueries).toBe(2);
+    expect(first.expansions).toEqual([{ id: 6569, productCount: 4 }]);
+    expect(second.categories).toEqual([{ id: 53, name: 'Display', productCount: 4, pricedCount: 2, medianCents: 12000 }]);
   });
 
   it('avoids duplicate public product SQL across route and page reads', async () => {

@@ -6,10 +6,12 @@ import { cn } from '@/lib/utils';
 import {
   getEditorialClientTranslations,
   getPublicClientTranslations,
+  getSealedMarketClientTranslations,
   getStaticLocaleClientTranslations,
   getTcgClientTranslations,
   getServerTForLanguage,
   isEditorialClientRoute,
+  isSealedMarketClientRoute,
   isTcgClientRoute,
 } from '@/lib/server-i18n';
 import type { SupportedLanguage } from '@/lib/languages';
@@ -164,14 +166,17 @@ export default function RootLayoutDocument({
   const t = getServerTForLanguage(lang);
   const isHomeRoute = /^\/(?:en|fr|es|de|it|ja|ko|zh)\/?$/.test(requestPathname);
   const isEditorialRoute = isEditorialClientRoute(requestPathname);
+  const isSealedMarketRoute = isSealedMarketClientRoute(requestPathname);
   const isTcgRoute = isTcgClientRoute(requestPathname);
   const initialTranslations = isEditorialRoute
     ? getEditorialClientTranslations(lang)
-    : isTcgRoute
-      ? getTcgClientTranslations(lang)
-      : staticLocaleRoutes
-        ? getStaticLocaleClientTranslations(lang)
-        : getPublicClientTranslations(lang);
+    : isSealedMarketRoute
+      ? getSealedMarketClientTranslations(lang)
+      : isTcgRoute
+        ? getTcgClientTranslations(lang)
+        : staticLocaleRoutes
+          ? getStaticLocaleClientTranslations(lang)
+          : getPublicClientTranslations(lang);
   const baseUrl = SITE_URL;
   const description = t('lunidex_home.meta_description', { defaultValue: SITE_DESCRIPTION });
 

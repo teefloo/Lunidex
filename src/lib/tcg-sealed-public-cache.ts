@@ -2,10 +2,22 @@ import type { PostgresSql } from '@/lib/database/postgres';
 import { createPublicReadCache } from '@/lib/cache/public-read-cache';
 import { emitPublicCacheEvent, subscribeToPublicCacheInvalidations } from '@/lib/cache/public-cache-events';
 import type { PublicMarketFilters } from '@/lib/tcg-sealed-public-market';
-import { getPublicSealedProduct, searchPublicSealedCatalogue } from '@/lib/tcg-sealed-server';
+import {
+  getPublicSealedFacets,
+  getPublicSealedProduct,
+  searchPublicSealedCatalogue,
+  type PublicSealedCatalogueFacets,
+} from '@/lib/tcg-sealed-server';
 
 type PublicMarketCacheFilters = Pick<PublicMarketFilters,
   'category' | 'expansion' | 'sort' | 'minPriceCents' | 'maxPriceCents' | 'pricedOnly'>;
+
+const PUBLIC_SEALED_FACETS_CACHE_KEY = 'tcg-sealed-public-facets:v1';
+
+const facetsCache = createPublicReadCache<PublicSealedCatalogueFacets>({
+  ttlMs: 5 * 60 * 1000,
+  maxEntries: 1,
+});
 
 const catalogueCache = createPublicReadCache<Awaited<ReturnType<typeof searchPublicSealedCatalogue>>>({
   ttlMs: 5 * 60 * 1000,
@@ -20,8 +32,13 @@ const productCache = createPublicReadCache<Awaited<ReturnType<typeof getPublicSe
 });
 
 export function invalidatePublicSealedMarketCaches(): void {
+  facetsCache.clear();
   catalogueCache.clear();
   productCache.clear();
+}
+
+export function getPublicSealedFacetsCached(sql: PostgresSql): Promise<PublicSealedCatalogueFacets> {
+  return facetsCache.getOrLoad(PUBLIC_SEALED_FACETS_CACHE_KEY, () => getPublicSealedFacets(sql));
 }
 
 subscribeToPublicCacheInvalidations((family) => {
@@ -61,7 +78,12 @@ export function searchPublicSealedCatalogueCached(
   filters: PublicMarketCacheFilters = { sort: 'release-newest' },
 ) {
   const key = publicSealedCatalogueCacheKey(queryText, page, pageSize, filters);
-  return catalogueCache.getOrLoad(key, () => searchPublicSealedCatalogue(sql, queryText, page, pageSize, filters));
+  return catalogueCache.getOrLoad(
+    key,
+    () => searchPublicSealedCatalogue(sql, queryText, page, pageSize, filters, {
+      loadFacets: () => getPublicSealedFacetsCached(sql),
+    }),
+  );
 }
 
 export function getPublicSealedProductCached(sql: PostgresSql, id: number) {
