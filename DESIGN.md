@@ -5,6 +5,7 @@ scope: Next.js web application
 audited: 2026-12-01
 source_of_truth:
   - src/app/globals.css
+  - src/styles/global/
   - src/styles/shadcn-tailwind.css
   - src/components/ui/
   - src/components/layout/
@@ -39,7 +40,7 @@ The home page introduces the collection and its tools through a distinct hero wi
 
 ## Color and surfaces
 
-These are the target semantic roles. Use the CSS custom properties in `src/app/globals.css` as the implementation source of truth. If a value changes in CSS, update this document in the same change.
+These are the target semantic roles. Use the CSS custom properties in `src/styles/global/tokens.css` (imported by `src/app/globals.css`) as the implementation source of truth. If a value changes in CSS, update this document in the same change.
 
 ### Light theme
 
@@ -152,3 +153,18 @@ The supported locales are `en`, `fr`, `es`, `de`, `it`, `ja`, `ko`, and `zh`. Ge
 6. Check desktop, tablet, and phone widths, both themes, all existing locale mechanisms, keyboard use, and reduced motion.
 
 Before adding a dependency or importing a copied component, check whether the existing primitive already covers the need. Any future exceptions should document the route, user need, and exact token or interaction used.
+
+## CSS module map
+
+`src/app/globals.css` is a thin `@import` orchestrator. Global styles live in ordered partials under `src/styles/global/` to preserve exact cascade order:
+
+| Order | File | Responsibility |
+| --- | --- | --- |
+| 1 | `src/styles/global/tokens.css` | `@font-face` fallbacks, `@custom-variant dark`, `@theme`, `:root`, `.dark` tokens |
+| 2 | `src/styles/global/base.css` | Touch-action defaults, `html`/`body` rules, heading typography defaults |
+| 3 | `src/styles/global/components.css` | `@layer components`, `@keyframes`, scrollbars, `@utility` helpers, selection, reduced motion |
+| 4 | `src/styles/global/navigation.css` | Global header "More" menu, `.tcg-*` local nav, `.primary-bottom-nav`, disclosures, `@theme inline` & `@layer base` |
+| 5 | `src/styles/global/home.css` | Landing page styles (legacy + Archive Corridor + Field Lab) |
+| 6 | `src/styles/global/pokedex.css` | `.pokedex-redesign` dark and light theme rules |
+| 7 | `src/styles/global/shared-layout.css` | Global visual system, cobalt landing, `.site-footer`, `.site-header`, mobile sheet, contrast floor utilities |
+| 8 | `src/styles/global/workspace-overrides.css` | Quiet collection workspace overrides and final overrides (loaded last) |

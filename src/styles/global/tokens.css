@@ -1,0 +1,179 @@
+/* Font metric matching for CLS prevention */
+@font-face {
+  font-family: 'Pixelify Sans Fallback';
+  font-style: normal;
+  font-weight: 400;
+  src: local('Arial');
+  size-adjust: 100%;
+  ascent-override: 90%;
+  descent-override: 20%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Nunito Fallback';
+  font-style: normal;
+  font-weight: 400;
+  src: local('Arial');
+  size-adjust: 102%;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --font-display: var(--font-nunito), 'Nunito Fallback', ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-nunito), 'Nunito Fallback', "Hiragino Sans", "Noto Sans CJK JP", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-brand-pixel: var(--font-pixel), 'Pixelify Sans Fallback', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+}
+
+:root {
+  --app-site-header-height: 4.5rem;
+
+  /* ── Lunidex white mode — derived from the validated Pokédex system ── */
+  --background: #f7f5ef;
+  --foreground: #252831;
+
+  --card: #ffffff;
+  --card-foreground: #252831;
+
+  --popover: #ffffff;
+  --popover-foreground: #252831;
+
+  --primary: #5140ad;
+  --primary-foreground: #ffffff;
+
+  --accent: #eeebf8;
+  --accent-foreground: #352b6c;
+
+  --secondary: #efede7;
+  --secondary-foreground: #34343b;
+
+  --muted: #eeece6;
+  --muted-foreground: #66666f;
+
+  --destructive: #b63348;
+
+  --border: rgba(37, 40, 49, 0.12);
+  --border-strong: rgba(37, 40, 49, 0.22);
+  --input: #8a8694;
+  --ring: #5140ad;
+
+  /* Soft pixel geometry — rounded outer surfaces, crisp inner controls. */
+  --radius: 0.75rem;
+  --border-width: 1px;
+  --pixel-shadow: rgba(37, 40, 49, 0.12);
+  --pixel-shadow-offset: 0px;
+  --shadow-pixel: 0 12px 32px rgba(15, 18, 28, 0.08);
+  --shadow-pixel-sm: 0 2px 8px rgba(15, 18, 28, 0.05);
+
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+
+  --focus-ring: color-mix(in oklab, var(--primary) 40%, transparent);
+  --body-noise: rgba(35, 62, 128, 0.035);
+
+  /* Surface aliases — backwards compat for component files */
+  --surface: var(--card);
+  --surface-strong: var(--card);
+  --surface-muted: var(--background);
+  --surface-border: var(--border);
+
+  /* Type colors — pastel cozy, desaturated warm */
+  --type-normal: oklch(0.78 0.025 80);
+  --type-fire: oklch(0.78 0.090 40);
+  --type-water: oklch(0.80 0.060 235);
+  --type-electric: oklch(0.88 0.090 85);
+  --type-grass: oklch(0.80 0.075 148);
+  --type-ice: oklch(0.88 0.045 205);
+  --type-fighting: oklch(0.74 0.075 35);
+  --type-poison: oklch(0.76 0.080 320);
+  --type-ground: oklch(0.80 0.055 70);
+  --type-flying: oklch(0.84 0.045 285);
+  --type-psychic: oklch(0.80 0.085 355);
+  --type-bug: oklch(0.82 0.065 130);
+  --type-rock: oklch(0.75 0.040 75);
+  --type-ghost: oklch(0.70 0.065 305);
+  --type-dragon: oklch(0.74 0.070 270);
+  --type-dark: oklch(0.68 0.030 60);
+  --type-steel: oklch(0.82 0.018 245);
+  --type-fairy: oklch(0.88 0.055 355);
+
+  /* Semantic action accents */
+  --action-favorite: oklch(0.70 0.090 20);
+  --action-compare: oklch(0.68 0.090 250);
+  --action-team: oklch(0.72 0.090 162);
+  --action-caught: var(--primary);
+  --action-legendary: oklch(0.82 0.090 80);
+}
+
+.dark {
+  /* ── Lunidex dark mode — cobalt, ink and lavender ──────────────── */
+  --background: #151820;
+  --foreground: #f1f0ed;
+
+  --card: #20242e;
+  --card-foreground: #f1f0ed;
+
+  --popover: #20242e;
+  --popover-foreground: #f1f0ed;
+
+  --primary: #c9b8ff;
+  --primary-foreground: #211a43;
+
+  --accent: #38334b;
+  --accent-foreground: #ede8ff;
+
+  --secondary: #292d38;
+  --secondary-foreground: #f1f0ed;
+
+  --muted: #292d38;
+  --muted-foreground: #b1b2bb;
+
+  --destructive: #ff8d9b;
+
+  --border: rgba(230, 226, 255, 0.13);
+  --border-strong: rgba(230, 226, 255, 0.24);
+  --input: #767b8b;
+  --ring: #c9b8ff;
+
+  --pixel-shadow: rgba(0, 0, 0, 0.28);
+  --pixel-shadow-offset: 0px;
+  --shadow-pixel: 0 12px 32px rgba(0, 0, 0, 0.34);
+  --shadow-pixel-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
+
+  /* Type colors — lifted for dark mode */
+  --type-normal: oklch(0.72 0.028 80);
+  --type-fire: oklch(0.82 0.095 42);
+  --type-water: oklch(0.82 0.065 238);
+  --type-electric: oklch(0.90 0.095 85);
+  --type-grass: oklch(0.82 0.080 148);
+  --type-ice: oklch(0.88 0.048 205);
+  --type-fighting: oklch(0.76 0.080 35);
+  --type-poison: oklch(0.78 0.085 320);
+  --type-ground: oklch(0.82 0.058 70);
+  --type-flying: oklch(0.85 0.048 285);
+  --type-psychic: oklch(0.82 0.090 355);
+  --type-bug: oklch(0.84 0.068 130);
+  --type-rock: oklch(0.76 0.042 75);
+  --type-ghost: oklch(0.74 0.068 305);
+  --type-dragon: oklch(0.76 0.074 270);
+  --type-dark: oklch(0.72 0.032 60);
+  --type-steel: oklch(0.84 0.020 245);
+  --type-fairy: oklch(0.90 0.058 355);
+
+  /* Action accents — lifted for legibility */
+  --action-favorite: oklch(0.75 0.100 22);
+  --action-compare: oklch(0.74 0.095 252);
+  --action-team: oklch(0.78 0.095 164);
+  --action-caught: var(--primary);
+  --action-legendary: oklch(0.87 0.090 80);
+}

@@ -4,11 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   ChevronDown,
+  Clock,
   Grid2X2,
   Grid3X3,
+  Layers,
   List,
   Search,
-  Sparkles,
+  SearchX,
   Filter,
   X,
   type LucideIcon,
@@ -625,7 +627,7 @@ export function TCGResearchDesk({
               }}
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-border/50 bg-card/50 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/60 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
               {t('tcg.latest_cards')}
             </button>
             <ViewModeSelector value={viewMode} onChange={setViewMode} />
@@ -701,7 +703,7 @@ function DiscoveryHero({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full sm:w-auto sm:min-w-48 sm:max-w-[20rem]">
-            <Sparkles className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-primary" aria-hidden="true" />
+            <Layers className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-primary" aria-hidden="true" />
             {isCollectionOptionsLoading ? (
               <div className="glass-control flex min-h-11 items-center px-3 pl-9 text-sm font-semibold text-foreground/50" aria-busy="true" aria-label={t('tcg.filter_set')}>
                 {t('tcg.collection_loading')}
@@ -950,7 +952,7 @@ function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center rounded-[1.75rem] border border-dashed border-border/50 bg-card/35 px-6 py-20 text-center">
         <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-sm border border-primary/20 bg-primary/10 text-primary">
-          <Sparkles className="h-7 w-7" />
+          <SearchX className="h-7 w-7" aria-hidden="true" />
         </div>
       <h2 className="text-2xl font-black uppercase tracking-[0.16em] text-foreground">
         {t('tcg.no_cards')}

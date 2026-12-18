@@ -10,7 +10,7 @@ import {
   RotateCcw,
   Box,
   Trophy,
-  Sparkles,
+  SlidersHorizontal,
   Shield,
   Zap,
   BadgeDollarSign,
@@ -659,7 +659,7 @@ export function TCGFilters({
         </FilterSection>
 
         <FilterSection
-          icon={Sparkles}
+          icon={SlidersHorizontal}
           title={t('tcg.filter_pokemon')}
           isOpen={activeSection === 'pokemon'}
           onToggle={() => setActiveSection(activeSection === 'pokemon' ? null : 'pokemon')}
