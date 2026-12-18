@@ -3,6 +3,7 @@ import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-help
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient, type PostgresSql } from '@/lib/database/postgres';
+import { rateLimit } from '@/lib/rate-limit';
 import { HANDLE_MAX_LENGTH, HANDLE_MIN_LENGTH, HANDLE_REGEX } from '@/types/dashboard';
 import { markObservedRouteFailure, withObservedRouteHandler } from '@/lib/api/observed-route';
 
@@ -53,6 +54,10 @@ async function getProfile(request: NextRequest): Promise<NextResponse> {
   const user = await getAuthUserFromRequest(request);
   if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
+  if (!rateLimit(`profile-get:${user.id}`, 60)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
+  }
+
   if (await ensureAppUser(sql, user) === false) {
     return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
   }
@@ -68,6 +73,10 @@ async function patchProfile(request: NextRequest): Promise<NextResponse> {
 
   const user = await getAuthUserFromRequest(request);
   if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+
+  if (!rateLimit(`profile-patch:${user.id}`, 20)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
+  }
 
   const payload = await readJsonBody<ProfilePayload>(request);
   if (!payload || typeof payload.isPublic !== 'boolean') {

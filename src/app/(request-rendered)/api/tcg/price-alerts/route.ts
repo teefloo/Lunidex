@@ -91,7 +91,10 @@ async function getPriceAlerts(request: NextRequest) {
     order by created_at desc
   ` as PriceAlertRow[];
 
-  return NextResponse.json({ alerts: rows.map(toPriceAlert) });
+  return NextResponse.json(
+    { alerts: rows.map(toPriceAlert) },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -128,9 +131,17 @@ async function postPriceAlert(request: NextRequest) {
     return NextResponse.json({ error: 'alert_type must be "below" or "above"' }, { status: 400 });
   }
   const currency = isValidCurrency(payload.currency) ? payload.currency : 'USD';
-  const hasTcg = typeof payload.threshold_usd === 'number' && Number.isFinite(payload.threshold_usd) && payload.threshold_usd > 0;
-  const hasCm = typeof payload.threshold_eur === 'number' && Number.isFinite(payload.threshold_eur) && payload.threshold_eur > 0;
-  if (!hasTcg && !hasCm) {
+  const isValidThreshold = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+  const hasUsdField = payload.threshold_usd !== undefined && payload.threshold_usd !== null;
+  const hasEurField = payload.threshold_eur !== undefined && payload.threshold_eur !== null;
+  if (hasUsdField && !isValidThreshold(payload.threshold_usd)) {
+    return NextResponse.json({ error: 'threshold_usd must be a positive finite number' }, { status: 400 });
+  }
+  if (hasEurField && !isValidThreshold(payload.threshold_eur)) {
+    return NextResponse.json({ error: 'threshold_eur must be a positive finite number' }, { status: 400 });
+  }
+  if (!hasUsdField && !hasEurField) {
     return NextResponse.json({ error: 'At least one threshold is required' }, { status: 400 });
   }
 
