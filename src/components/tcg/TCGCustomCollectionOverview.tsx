@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, FolderPlus, Pencil, Search, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { HoldToConfirm } from '@/components/ui/hold-to-confirm';
 import { Input } from '@/components/ui/input';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useTranslation } from '@/lib/i18n';
@@ -154,9 +155,14 @@ export function TCGCustomCollectionOverview() {
             <button type="button" onClick={() => setDeleting(null)} className="inline-flex min-h-11 items-center justify-center rounded-sm border border-border px-4 font-bold hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               {t('tcg.custom_collections.cancel')}
             </button>
-            <button type="button" onClick={confirmDelete} className="inline-flex min-h-11 items-center justify-center rounded-sm bg-destructive px-4 font-black text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2">
-              {t('tcg.custom_collections.delete')}
-            </button>
+            <HoldToConfirm
+              onConfirm={confirmDelete}
+              durationMs={1200}
+              label={t('common.hold_to_delete', { defaultValue: 'Hold to delete' })}
+              holdingLabel={t('common.hold_to_delete_holding', { defaultValue: 'Keep holding…' })}
+              confirmedLabel={t('common.hold_to_delete_done', { defaultValue: 'Deleted' })}
+              className="rounded-sm px-4 font-black"
+            />
           </DialogFooter>
         </DialogContent>
       </Dialog>

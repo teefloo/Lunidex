@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { readJsonBody } from '@/lib/api/route-helpers';
-import { ipKey, rateLimit } from '@/lib/rate-limit';
+import { ipKey } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { sendContactEmail } from '@/lib/resend';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 
@@ -44,7 +45,7 @@ async function postContact(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'payload_too_large' }, { status: 413, headers });
   }
 
-  if (!rateLimit(`contact:${ipKey(request)}`, 5)) {
+  if (!(await consumeRouteRateLimit(`contact:${ipKey(request)}`, 5)).allowed) {
     return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers });
   }
 

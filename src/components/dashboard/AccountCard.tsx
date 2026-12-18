@@ -2,9 +2,10 @@
 
 import { useRouter } from 'next/navigation';
 import { toast } from '@/lib/toast';
-import { LogOut, LogIn, User as UserIcon, Globe, Copy, Check, ExternalLink, Download, Trash2, Link2 } from 'lucide-react';
+import { LogOut, LogIn, User as UserIcon, Globe, Copy, Check, ExternalLink, Download, Link2 } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
+import { HoldToConfirm } from '@/components/ui/hold-to-confirm';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -414,10 +415,16 @@ export default function AccountCard() {
             <Download className="h-4 w-4" />
             {tt('account.export', 'Export data')}
           </Button>
-          <Button variant="destructive" size="sm" onClick={() => void handleDeleteAccount()}>
-            <Trash2 className="h-4 w-4" />
-            {tt('account.delete', 'Delete account')}
-          </Button>
+          <HoldToConfirm
+            onConfirm={handleDeleteAccount}
+            durationMs={1500}
+            variant="destructive"
+            size="sm"
+            label={`${tt('account.delete', 'Delete account')} (${tt('common.hold_to_delete', 'Hold to delete')})`}
+            holdingLabel={tt('common.hold_to_delete_holding', 'Keep holding…')}
+            confirmedLabel={tt('account.delete', 'Delete account')}
+            className="gap-1.5"
+          />
         </div>
       </div>
     </div>

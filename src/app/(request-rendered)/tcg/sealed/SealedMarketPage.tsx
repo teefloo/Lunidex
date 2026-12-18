@@ -9,8 +9,9 @@ import { PublicExpansionFilter } from '@/components/tcg/PublicExpansionFilter';
 import { hasPublicExpansionName, publicExpansionName, publicMarketContactHref, publicMarketHref, summarizePublicPrice, type PublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 import { formatPublicMarketReleaseDate, resolvePublicMarketReleaseDate } from '@/lib/tcg-sealed-market-releases';
 import type { SupportedLanguage } from '@/lib/languages';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildInLanguage, localeHref } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
+import { SITE_URL } from '@/lib/site';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -82,6 +83,17 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
     { name: t('tcg.nav_catalog', { defaultValue: 'TCG catalog' }), path: '/tcg' },
     { name: copy('title'), path: '/tcg/sealed/market' },
   ], lang);
+  const collectionPage = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    '@id': `${SITE_URL}/${lang}/tcg/sealed/market#collection-page`,
+    name: copy('meta_title', { defaultValue: copy('title') }),
+    description: copy('meta_description', { defaultValue: copy('subtitle') }),
+    url: `${SITE_URL}/${lang}/tcg/sealed/market`,
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+    about: { '@type': 'Thing', name: 'Pokémon TCG sealed products' },
+    inLanguage: buildInLanguage(lang),
+  };
   const pricesById = new Map<number, SealedPriceSnapshot[]>();
   for (const price of data?.prices ?? []) pricesById.set(price.cardmarketProductId, [...(pricesById.get(price.cardmarketProductId) ?? []), price]);
   const today = new Date().toISOString().slice(0, 10);
@@ -118,6 +130,7 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
   const clearFiltersHref = `/${lang}/tcg/sealed/market`;
 
   return <MarketFrame>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionPage) }} />
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }} />
     <header className="page-header-surface mb-5 p-5 sm:mb-6 sm:p-7">
       <p className="page-eyebrow">{copy('eyebrow')}</p>
@@ -238,6 +251,8 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
     <nav aria-label={copy('title')} className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-primary">
       <Link href={`/${lang}/tcg/sealed/releases`} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('tcg.editorial_sealed.releases.link')}</Link>
       <Link href={`/${lang}/tcg/sealed/buy-safely`} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('tcg.editorial_sealed.safety.link')}</Link>
+      <Link href={localeHref('/guides/pokemon-card-collection-value', lang)} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('lunidex_home.guide_value_label')}</Link>
+      <Link href={localeHref('/tcg', lang)} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('tcg.nav_catalog', { defaultValue: 'TCG catalog' })}</Link>
     </nav>
 
     <details className="mt-10 rounded-sm border border-border/60 bg-card/40 p-5 sm:p-7">
