@@ -24,6 +24,7 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
     "test:e2e:tcg-custom": "E2E_CUSTOM_COLLECTIONS=1 playwright test e2e/tcg-custom-collections.spec.ts",
+    "test:e2e:visual": "E2E_VISUAL_REGRESSION=1 playwright test e2e/visual-regression.spec.ts",
     "test:mobile:setup": "node scripts/mobile/setup.mjs",
     "test:mobile:preflight": "node scripts/mobile/preflight.mjs",
     "test:mobile:helpers": "node --test scripts/mobile/constants.test.mjs",
