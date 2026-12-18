@@ -99,7 +99,7 @@ export function TCGCollectionPage({
         type="button"
         onClick={() => changeView('series')}
         aria-pressed={activeView === 'series'}
-        className={`min-h-9 rounded-md px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'series' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
+        className={`min-h-11 rounded-md px-4 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'series' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
       >
         {t('tcg.custom_collections.tab_series')}
       </button>
@@ -107,7 +107,7 @@ export function TCGCollectionPage({
         type="button"
         onClick={() => changeView('custom')}
         aria-pressed={activeView === 'custom'}
-        className={`min-h-9 rounded-md px-3.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'custom' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
+        className={`min-h-11 rounded-md px-4 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeView === 'custom' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/65 hover:bg-muted/60 hover:text-foreground'}`}
       >
         {t('tcg.custom_collections.tab_custom')}
       </button>
