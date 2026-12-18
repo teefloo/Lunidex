@@ -38,6 +38,26 @@ type SentryFeedbackEvent = {
 
 const URL_KEYS = ['url', 'to', 'from', 'http.url', 'url.full'] as const;
 
+/**
+ * Sentry v11 defaults every `dataCollection` category to `true`. Keep all
+ * automatic PII and payload collection disabled to match the prior
+ * `sendDefaultPii: false` posture.
+ */
+export const SENTRY_DATA_COLLECTION = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: false,
+  httpBodies: [] as never[],
+  urlQueryParams: false,
+  graphQL: { document: false, variables: false },
+  genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  queues: false,
+  stackFrameVariables: false,
+  frameContextLines: 0,
+};
+
 function redactUrl(value: string): string {
   try {
     const parsed = new URL(value, 'https://lunidex.app');
