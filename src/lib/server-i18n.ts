@@ -92,6 +92,77 @@ export function isEditorialClientRoute(pathname: string): boolean {
   return /^\/(?:en|fr|es|de|it|ja|ko|zh)\/(?:guides\/[^/]+|compare\/[^/]+)$/.test(normalizedPath);
 }
 
+export function isTcgClientRoute(pathname: string): boolean {
+  const normalizedPath = pathname.replace(/\/+$/, '');
+  return /^\/(?:en|fr|es|de|it|ja|ko|zh)\/tcg(?:\/|$)/.test(normalizedPath);
+}
+
+/**
+ * Unrelated Pokédex, game-tool, editorial, and server-rendered namespaces that
+ * are never referenced by client components mounted under `/tcg/**`.
+ */
+export const TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES = [
+  'abilities_page',
+  'account',
+  'api_keys',
+  'battle',
+  'blog',
+  'breeding',
+  'builds',
+  'capabilities',
+  'caught_filter',
+  'collection_guide',
+  'colors',
+  'compare',
+  'comparison',
+  'competitive',
+  'contact',
+  'egg_groups',
+  'ev_iv',
+  'feedback',
+  'footer',
+  'generations',
+  'growth_rates',
+  'habitats',
+  'home',
+  'items_page',
+  'loading',
+  'lunidex_archive',
+  'lunidex_home',
+  'meta',
+  'moves',
+  'moves_page',
+  'nuzlocke_guide',
+  'offline',
+  'pokedex',
+  'pokedex_page',
+  'profile',
+  'quiz',
+  'regions',
+  'shapes',
+  'team',
+  'team_guide',
+  'types_page',
+] as const;
+
+/**
+ * TCG routes keep their full interactive workspace and shared shell namespaces
+ * while omitting unrelated Pokédex, game-tool, and server-rendered namespaces
+ * from the serialized RSC client payload. The complete locale bundle remains
+ * available on demand via `loadLanguage` when navigating outside `/tcg/**`.
+ */
+export function getTcgClientTranslations(lang: SupportedLanguage): ResourceLanguage {
+  const selected = {
+    ...getPublicClientTranslations(lang),
+  } as Record<string, unknown>;
+
+  for (const namespace of TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES) {
+    delete selected[namespace];
+  }
+
+  return selected as ResourceLanguage;
+}
+
 /**
  * Public pages render these translation namespaces entirely on the server.
  * Keep them out of the serialized client provider payload while preserving
