@@ -27,7 +27,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-helpers';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient } from '@/lib/database/postgres';
@@ -97,7 +97,7 @@ async function postBattleRoom(req: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  if (!rateLimit(`battle-room-create:${user.id}`, 10)) {
+  if (!(await consumeRouteRateLimit(`battle-room-create:${user.id}`, 10)).allowed) {
     return NextResponse.json({ error: 'Too many room creations' }, { status: 429 });
   }
   if (await ensureAppUser(sql, user) === false) {
@@ -241,7 +241,7 @@ async function patchBattleRoom(req: NextRequest) {
   if (!text || text.length > 500) {
     return NextResponse.json({ error: 'Chat message must contain 1 to 500 characters' }, { status: 400 });
   }
-  if (!rateLimit(`battle-chat:${user.id}`, 60)) {
+  if (!(await consumeRouteRateLimit(`battle-chat:${user.id}`, 60)).allowed) {
     return NextResponse.json({ error: 'Too many chat messages' }, { status: 429 });
   }
 

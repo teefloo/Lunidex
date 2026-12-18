@@ -459,7 +459,7 @@ export function TCGResearchDesk({
   if (effectiveFilters.ownedState && effectiveFilters.ownedState !== 'all') addFilterChip('owned-state', `${t('tcg.filter_owned_state', { defaultValue: 'Collection' })}: ${effectiveFilters.ownedState}`, { ...effectiveFilters, ownedState: 'all' });
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="space-y-3 pb-24">
       <TCGDataLangBanner resolvedLang={resolvedLang} onTryEnglish={tryEnglish} />
       <DiscoveryHero
         title={t('tcg.page_title')}
@@ -488,53 +488,59 @@ export function TCGResearchDesk({
         onOpenFilters={openFilters}
       />
 
-      {activeFilterChips.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2" role="region" aria-label={t('tcg.filters')}>
-          <span className="text-[10px] font-black uppercase tracking-[0.12em] text-foreground/45">{t('tcg.filters')}</span>
-          {activeFilterChips.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={() => updateFilters(chip.next)}
-              aria-label={`${t('tcg.clear')}: ${chip.label}`}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-primary/25 bg-primary/8 px-2.5 text-xs font-bold text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-            >
-              <span>{chip.label}</span>
-              <X aria-hidden="true" className="h-3.5 w-3.5" />
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="min-h-11 px-2 text-xs font-bold text-foreground/55 underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          >
-            {t('tcg.clear')}
-          </button>
-        </div>
-      ) : null}
-
-      {mounted && !authLoading && !user && (
-        <Link
-          href={localeHref(effectiveFilters.selectedSet
-            ? `/tcg/collection/${resolvedLang}/${encodeURIComponent(effectiveFilters.selectedSet)}?activation=1`
-            : `/tcg/start?tcgLang=${resolvedLang}`)}
-          className="inline-flex min-h-12 items-center rounded-sm border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-bold text-primary hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        >
-          {t('tcg.demo.try_checklist')}
-        </Link>
-      )}
-
-      <div className="space-y-4">
-        <section className="min-w-0 space-y-4" aria-labelledby="tcg-results-title">
+      <div className="space-y-3">
+        <section className="min-w-0 space-y-3" aria-labelledby="tcg-results-title">
           <h2 id="tcg-results-title" className="sr-only">
             {t('tcg.results_heading', { defaultValue: 'Catalog results' })}
           </h2>
-          {!isTCGStateHydrating && !isResolvingDefaultSet ? (
-            <ResultSummary
-              count={totalCards}
-              activeSetName={activeSetName}
-              isFetching={isFetching}
-            />
+          {(activeFilterChips.length > 0 || (!isTCGStateHydrating && !isResolvingDefaultSet) || (mounted && !authLoading && !user)) ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/40 pb-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {activeFilterChips.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5" role="region" aria-label={t('tcg.filters')}>
+                    <span className="text-[10px] font-black uppercase tracking-[0.12em] text-foreground/45">{t('tcg.filters')}</span>
+                    {activeFilterChips.map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => updateFilters(chip.next)}
+                        aria-label={`${t('tcg.clear')}: ${chip.label}`}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-sm border border-primary/25 bg-primary/8 px-2 text-xs font-bold text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                      >
+                        <span>{chip.label}</span>
+                        <X aria-hidden="true" className="h-3 w-3" />
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="min-h-8 px-1.5 text-xs font-bold text-foreground/55 underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                    >
+                      {t('tcg.clear')}
+                    </button>
+                  </div>
+                ) : null}
+
+                {!isTCGStateHydrating && !isResolvingDefaultSet ? (
+                  <ResultSummary
+                    count={totalCards}
+                    activeSetName={activeSetName}
+                    isFetching={isFetching}
+                  />
+                ) : null}
+              </div>
+
+              {mounted && !authLoading && !user && (
+                <Link
+                  href={localeHref(effectiveFilters.selectedSet
+                    ? `/tcg/collection/${resolvedLang}/${encodeURIComponent(effectiveFilters.selectedSet)}?activation=1`
+                    : `/tcg/start?tcgLang=${resolvedLang}`)}
+                  className="inline-flex min-h-9 shrink-0 items-center rounded-sm px-2 text-xs font-semibold text-primary underline-offset-4 transition-colors hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                >
+                  {t('tcg.demo.try_checklist')}
+                </Link>
+              )}
+            </div>
           ) : null}
 
           {isTCGStateHydrating ? (
@@ -679,14 +685,14 @@ function DiscoveryHero({
 
   return (
     <section className="tcg-discovery-header">
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         <div>
-          <h1 className="text-2xl font-black leading-tight tracking-tight sm:text-3xl">{title}</h1>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-foreground/55">{subtitle}</p>
+          <h1 className="text-xl font-black leading-tight tracking-tight sm:text-2xl">{title}</h1>
+          <p className="mt-0.5 max-w-2xl text-xs leading-5 text-foreground/55 sm:text-sm">{subtitle}</p>
         </div>
         <div className="relative isolate">
-          <div className="pointer-events-none absolute left-3 top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-sm border border-border/45 bg-card/75 text-primary/80 shadow-[0_10px_24px_-18px_rgba(0,0,0,0.45)]">
-            <Search className="h-4 w-4" />
+          <div className="pointer-events-none absolute left-2.5 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm border border-border/45 bg-card/75 text-primary/80">
+            <Search className="h-3.5 w-3.5" />
           </div>
           <input
             type="text"
@@ -694,15 +700,12 @@ function DiscoveryHero({
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder={t('tcg.search_placeholder')}
             aria-label={t('tcg.search_placeholder')}
-            className="h-14 w-full rounded-[1.25rem] border border-border/55 bg-card/55 pl-14 pr-4 text-sm font-semibold text-foreground placeholder:text-foreground/30 transition-all focus:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/15"
+            className="h-11 w-full rounded-xl border border-border/55 bg-card/55 pl-12 pr-4 text-sm font-semibold text-foreground placeholder:text-foreground/30 transition-all focus:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/15"
           />
         </div>
-        <div className="flex justify-end" data-testid="tcg-search-language">
-          <TCGLanguageSelector className="w-full justify-between sm:w-auto" />
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-auto sm:min-w-48 sm:max-w-[20rem]">
+        <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
+          <div className="relative col-span-2 md:w-auto md:min-w-48 md:max-w-[18rem]">
             <Layers className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-primary" aria-hidden="true" />
             {isCollectionOptionsLoading ? (
               <div className="glass-control flex min-h-11 items-center px-3 pl-9 text-sm font-semibold text-foreground/50" aria-busy="true" aria-label={t('tcg.filter_set')}>
@@ -715,7 +718,7 @@ function DiscoveryHero({
               >
                 <SelectTrigger
                   aria-label={t('tcg.filter_set')}
-                  className="glass-control h-auto min-h-11 w-full cursor-pointer justify-start whitespace-normal px-3 pl-10 text-left text-sm font-semibold transition-colors hover:border-primary focus:border-primary focus:ring-2 focus:ring-primary/25 sm:max-w-[20rem] [&>span]:min-w-0"
+                  className="glass-control h-auto min-h-11 w-full cursor-pointer justify-start whitespace-normal px-3 pl-10 text-left text-sm font-semibold transition-colors hover:border-primary focus:border-primary focus:ring-2 focus:ring-primary/25 md:max-w-[18rem] [&>span]:min-w-0"
                 >
                   <SelectValue>
                     {selectedCollectionId ? (
@@ -759,7 +762,7 @@ function DiscoveryHero({
               </Select>
             )}
           </div>
-          <div className="w-full sm:w-auto sm:min-w-48 sm:max-w-[20rem]">
+          <div className="col-span-1 md:w-auto md:min-w-44 md:max-w-[15rem]">
             <div className="relative overflow-hidden rounded-sm">
               <select
                 value={sortValue}
@@ -770,7 +773,7 @@ function DiscoveryHero({
                   ];
                   onSortChange(sortBy, sortOrder);
                 }}
-                className="h-11 w-full appearance-none rounded-sm border border-border/50 bg-card/50 px-4 pr-11 text-sm font-semibold text-foreground/75 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary focus:border-primary/50 focus:outline-none focus:ring-4 focus:ring-primary/10"
+                className="h-11 w-full appearance-none rounded-sm border border-border/50 bg-card/50 px-3 pr-9 text-sm font-semibold text-foreground/75 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary focus:border-primary/50 focus:outline-none focus:ring-4 focus:ring-primary/10"
                 aria-label={t('tcg.sort_label')}
               >
                 <option value="name-asc">{t('tcg.sort_name_asc')}</option>
@@ -786,7 +789,7 @@ function DiscoveryHero({
                 <option value="marketPrice-asc">{t('tcg.sort_price_asc')}</option>
                 <option value="marketPrice-desc">{t('tcg.sort_price_desc')}</option>
               </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4">
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
                 <ChevronDown className="h-4 w-4 text-foreground/30" />
               </div>
             </div>
@@ -795,7 +798,7 @@ function DiscoveryHero({
           <button
             type="button"
             onClick={onOpenFilters}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-primary/25 bg-primary/10 px-4 text-[11px] font-black uppercase tracking-[0.14em] text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
+            className="col-span-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border border-primary/25 bg-primary/10 px-4 text-[11px] font-black uppercase tracking-[0.14em] text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70 md:w-auto md:justify-start"
           >
             <Filter className="h-3.5 w-3.5" />
             {t('tcg.filters')}
@@ -804,11 +807,14 @@ function DiscoveryHero({
             <button
               type="button"
               onClick={onClearSearch}
-              className="inline-flex h-11 items-center gap-2 rounded-sm border border-border/50 bg-card/50 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/45 transition-colors hover:text-[var(--action-favorite)]"
+              className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-border/50 bg-card/50 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/45 transition-colors hover:text-[var(--action-favorite)] md:w-auto"
             >
               {t('tcg.clear_search')}
             </button>
           )}
+          <div className="col-span-2 flex md:ml-auto md:w-auto" data-testid="tcg-search-language">
+            <TCGLanguageSelector className="w-full justify-between md:w-auto" />
+          </div>
         </div>
 
       </div>
@@ -828,23 +834,21 @@ function ResultSummary({
   const { t } = useTranslation();
   return (
     <div
-      className="tcg-result-summary"
+      className="tcg-result-summary flex flex-wrap items-center gap-x-2 gap-y-0.5"
       role={isFetching && count === 0 ? 'status' : undefined}
       aria-live={isFetching && count === 0 ? 'polite' : undefined}
     >
-      <div className="space-y-1">
-        <div className="text-[11px] font-black uppercase tracking-[0.2em] text-foreground/35">
-          {isFetching ? t('tcg.refreshing') : t('tcg.cards_found')}
-        </div>
-        {!(isFetching && count === 0) && (
-          <div className="text-sm font-semibold text-foreground/70">
-            {activeSetName
-              ? t('tcg.card_count_in_set', { count, set: activeSetName })
-              : t('tcg.results_count', { count })
-            }
-          </div>
-        )}
-      </div>
+      <span className="text-[10px] font-black uppercase tracking-[0.14em] text-foreground/40">
+        {isFetching ? t('tcg.refreshing') : t('tcg.cards_found')}
+      </span>
+      {!(isFetching && count === 0) && (
+        <span className="text-xs font-semibold text-foreground/70">
+          {activeSetName
+            ? t('tcg.card_count_in_set', { count, set: activeSetName })
+            : t('tcg.results_count', { count })
+          }
+        </span>
+      )}
     </div>
   );
 }

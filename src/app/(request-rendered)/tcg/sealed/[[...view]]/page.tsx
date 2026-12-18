@@ -6,8 +6,10 @@ import { getPostgresClient } from '@/lib/database/postgres';
 import { searchPublicSealedCatalogueCached } from '@/lib/tcg-sealed-public-cache';
 import { parsePublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
+import { languageToOpenGraphLocale } from '@/lib/languages';
 import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
+import { SITE_NAME } from '@/lib/site';
 import { isValidSealedRouteSegments } from '@/lib/tcg-sealed-navigation';
 
 export const dynamic = 'force-dynamic';
@@ -30,15 +32,32 @@ export async function generateMetadata({ params }: SealedPageProps): Promise<Met
   if (!isValidSealedRouteSegments(route.view ?? [])) notFound();
   const publicMarket = route.view?.length === 1 && route.view[0] === 'market';
   const path = publicMarket ? '/tcg/sealed/market' : '/tcg/sealed';
-  const title = routeTitle(publicMarket ? 'market' : undefined, t);
-  const description = publicMarket ? t('tcg.sealed.public_market.subtitle') : t('tcg.sealed.subtitle');
+  const title = publicMarket
+    ? t('tcg.sealed.public_market.meta_title', { defaultValue: t('tcg.sealed.public_market.title') })
+    : routeTitle(undefined, t);
+  const description = publicMarket
+    ? t('tcg.sealed.public_market.meta_description', { defaultValue: t('tcg.sealed.public_market.subtitle') })
+    : t('tcg.sealed.subtitle');
   return {
     title,
     description,
     robots: { index: publicMarket, follow: true },
     alternates: { canonical: `/${lang}${path}`, languages: buildSubpathLanguages(path) },
-    openGraph: { title, description, url: `/${lang}${path}`, images: [DEFAULT_OG_IMAGE] },
-    twitter: { title, description },
+    openGraph: {
+      title,
+      description,
+      url: `/${lang}${path}`,
+      locale: languageToOpenGraphLocale[lang],
+      type: 'website',
+      siteName: SITE_NAME,
+      images: [DEFAULT_OG_IMAGE],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [DEFAULT_OG_IMAGE],
+    },
   };
 }
 

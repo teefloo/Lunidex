@@ -3,7 +3,7 @@ import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-help
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient, type PostgresSql } from '@/lib/database/postgres';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { HANDLE_MAX_LENGTH, HANDLE_MIN_LENGTH, HANDLE_REGEX } from '@/types/dashboard';
 import { markObservedRouteFailure, withObservedRouteHandler } from '@/lib/api/observed-route';
 
@@ -54,7 +54,7 @@ async function getProfile(request: NextRequest): Promise<NextResponse> {
   const user = await getAuthUserFromRequest(request);
   if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
-  if (!rateLimit(`profile-get:${user.id}`, 60)) {
+  if (!(await consumeRouteRateLimit(`profile-get:${user.id}`, 60)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
   }
 
@@ -74,7 +74,7 @@ async function patchProfile(request: NextRequest): Promise<NextResponse> {
   const user = await getAuthUserFromRequest(request);
   if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
-  if (!rateLimit(`profile-patch:${user.id}`, 20)) {
+  if (!(await consumeRouteRateLimit(`profile-patch:${user.id}`, 20)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
   }
 

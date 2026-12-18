@@ -9,6 +9,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { HoldToConfirm } from '@/components/ui/hold-to-confirm';
 import { useTranslation } from '@/lib/i18n';
 import { useMounted } from '@/hooks/useMounted';
 import { usePrimeDexStore } from '@/store/primedex';
@@ -192,19 +193,24 @@ export default function DeckBuilderClient() {
                         {deck.cards.reduce((sum, c) => sum + c.quantity, 0)}/{MAX_DECK_SIZE}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteDeck(deck.id);
-                        capturePostHogEvent(POSTHOG_EVENTS.tcgDeckDeleted, { result: 'success' });
-                        if (selectedDeckId === deck.id) setSelectedDeckId(null);
-                      }}
-                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-foreground/30 transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      aria-label={t('tcg.deck_builder.delete_deck', { defaultValue: 'Delete deck' })}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <HoldToConfirm
+                        onConfirm={() => {
+                          deleteDeck(deck.id);
+                          capturePostHogEvent(POSTHOG_EVENTS.tcgDeckDeleted, { result: 'success' });
+                          if (selectedDeckId === deck.id) setSelectedDeckId(null);
+                        }}
+                        durationMs={1200}
+                        variant="ghost"
+                        size="icon"
+                        label={`${t('tcg.deck_builder.delete_deck', { defaultValue: 'Delete deck' })} (${t('common.hold_to_delete', { defaultValue: 'Hold to delete' })})`}
+                        holdingLabel={t('common.hold_to_delete_holding', { defaultValue: 'Keep holding…' })}
+                        confirmedLabel={t('common.hold_to_delete_done', { defaultValue: 'Deleted' })}
+                        className="min-h-11 min-w-11 text-foreground/45 hover:bg-destructive/10 hover:text-destructive data-[state=holding]:bg-destructive/15 data-[state=holding]:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </HoldToConfirm>
+                    </span>
                   </div>
                 ))
               )}

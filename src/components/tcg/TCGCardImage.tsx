@@ -50,7 +50,8 @@ export function TCGCardImage({ card, alt, fill = true, priority = false, sizes, 
       src={src}
       alt={alt ?? card.name}
       fill={fill}
-      priority={priority}
+      loading={priority ? 'eager' : undefined}
+      fetchPriority={priority ? 'high' : undefined}
       sizes={sizes}
       className={className}
       // TCGdex already serves card-sized CDN variants. Loading those directly

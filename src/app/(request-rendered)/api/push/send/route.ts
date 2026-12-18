@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-helpers';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { getPostgresClient } from '@/lib/database/postgres';
 import { isAllowedPushEndpoint } from '@/lib/push-endpoint';
@@ -49,7 +49,7 @@ async function postPushSend(request: NextRequest) {
     return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
   }
 
-  if (!rateLimit(`push-send:${user.id}`, 5)) {
+  if (!(await consumeRouteRateLimit(`push-send:${user.id}`, 5)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
   }
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireTrustedMutationOrigin } from '@/lib/api/route-helpers';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { apiError, getUserSessionContext, isApiContext, isUuid, revokeApiKey } from '@/lib/public-api';
 
@@ -14,7 +14,7 @@ async function deleteApiKey(
   }
   const context = await getUserSessionContext(request);
   if (!isApiContext(context)) return context;
-  if (!rateLimit(`api-key-revoke:${context.userId}`, 20)) {
+  if (!(await consumeRouteRateLimit(`api-key-revoke:${context.userId}`, 20)).allowed) {
     return apiError(429, 'RATE_LIMITED', 'Too many API key revocation requests.', {
       headers: { 'Retry-After': '60' },
     });

@@ -3,7 +3,7 @@ import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-help
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient, type PostgresSql } from '@/lib/database/postgres';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import type {
   FriendCollectionPage,
@@ -447,7 +447,7 @@ async function postFriends(request: NextRequest): Promise<NextResponse> {
 
   // Request spam control: opt-in targets and dedup already bound abuse, this
   // caps fan-out per account.
-  if (payload?.action === 'send' && !rateLimit(`friend-send:${userId}`, 10)) {
+  if (payload?.action === 'send' && !(await consumeRouteRateLimit(`friend-send:${userId}`, 10)).allowed) {
     return NextResponse.json({ error: 'Too many friend requests. Please try again later.' }, { status: 429, headers: PRIVATE_NO_STORE_HEADERS });
   }
 

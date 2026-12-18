@@ -216,7 +216,7 @@ export function HoldToConfirm({
       data-slot="hold-to-confirm"
       data-state={state}
       disabled={disabled}
-      aria-label={activeLabel}
+      aria-label={label}
       onPointerDown={handlePointerDown}
       onPointerUp={handleCancel}
       onPointerLeave={handleCancel}

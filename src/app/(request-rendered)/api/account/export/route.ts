@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { getPostgresClient } from '@/lib/database/postgres';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { normalizeUserStateData } from '@/lib/tcg-owned-cards';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 
@@ -21,7 +21,7 @@ async function getAccountExport(request: NextRequest): Promise<NextResponse> {
   if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
   // The export fans out to eleven parallel queries; keep it a rare operation.
-  if (!rateLimit(`account-export:${user.id}`, 3)) {
+  if (!(await consumeRouteRateLimit(`account-export:${user.id}`, 3)).allowed) {
     return NextResponse.json(
       { error: 'Too many export requests. Please try again later.' },
       { status: 429, headers: { 'Cache-Control': 'private, no-store' } },

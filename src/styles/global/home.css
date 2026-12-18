@@ -303,10 +303,10 @@ body:has(.lunidex-home) .site-footer a:hover {
   align-items: center;
   gap: clamp(1rem, 2vw, 2rem);
   margin-left: auto;
-  font-size: 0.7rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.015em;
+  text-transform: none;
 }
 
 .home-header-nav a {
@@ -1306,10 +1306,10 @@ body:has(.lunidex-home) .site-footer a:hover {
   align-items: center;
   gap: clamp(0.9rem, 2vw, 1.8rem);
   margin-left: auto;
-  font-size: 0.76rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  text-transform: none;
 }
 
 .field-header-nav a {

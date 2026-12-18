@@ -19,6 +19,7 @@ on:
       - 'next.config.ts'
       - 'src/proxy.ts'
       - 'src/app/globals.css'
+      - 'src/styles/global/**'
       - 'src/app/providers.tsx'
       - 'src/app/[locale]/layout.tsx'
       - 'src/app/[locale]/page.tsx'

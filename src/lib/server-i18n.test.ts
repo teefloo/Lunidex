@@ -106,6 +106,8 @@ describe('getStaticLocaleClientTranslations', () => {
       expect(selected).not.toHaveProperty('tcg.sets');
       expect(selected).not.toHaveProperty('tcg.collection');
       expect(selected).not.toHaveProperty('dashboard.overview_heading');
+      expect(selected).toHaveProperty('favorites.toggle');
+      expect((selected.favorites as { toggle: string }).toggle).not.toBe('favorites.toggle');
       expect(Buffer.byteLength(JSON.stringify(selected))).toBeLessThan(30_000);
     }
   });

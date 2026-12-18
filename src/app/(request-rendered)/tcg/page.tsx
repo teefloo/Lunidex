@@ -7,10 +7,11 @@ import { TCGPageTabs } from '@/components/tcg/TCGPageTabs';
 import { TCGCompareTrigger } from '@/components/tcg/TCGCompareTrigger';
 import { getInitialTcgCatalogCached } from '@/lib/api/server-cache';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
+import { languageToOpenGraphLocale } from '@/lib/languages';
 import { Loader2 } from 'lucide-react';
 import { buildBreadcrumbJsonLd, buildInLanguage, buildSubpathLanguages, DEFAULT_OG_IMAGE, localeHref } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
-import { SITE_URL } from '@/lib/site';
+import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { resolveRequestedTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 
 export const revalidate = 3600;
@@ -18,7 +19,7 @@ export const revalidate = 3600;
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getServerT();
   const lang = await getServerLanguage();
-  const title = t('tcg.page_title');
+  const title = t('tcg.page_meta_title', { defaultValue: t('tcg.page_title') });
   const description = t('tcg.page_description');
   return {
     title,
@@ -31,13 +32,16 @@ export async function generateMetadata(): Promise<Metadata> {
       title,
       description,
       url: `/${lang}/tcg`,
+      locale: languageToOpenGraphLocale[lang],
       type: 'website',
+      siteName: SITE_NAME,
       images: [DEFAULT_OG_IMAGE],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
+      images: [DEFAULT_OG_IMAGE],
     },
   };
 }
@@ -68,7 +72,8 @@ export default async function TCGPage({ searchParams }: TCGPageProps) {
   const collectionPage = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: t('tcg.page_title'),
+    '@id': `${SITE_URL}/${lang}/tcg#collection-page`,
+    name: t('tcg.page_meta_title', { defaultValue: t('tcg.page_title') }),
     description: t('tcg.page_description'),
     url: `${SITE_URL}/${lang}/tcg`,
     isPartOf: { '@id': `${SITE_URL}/#website` },
@@ -98,8 +103,14 @@ export default async function TCGPage({ searchParams }: TCGPageProps) {
             <Link href={localeHref('/guides/pokemon-card-collection-tracker', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
               {t('collection_guide.nav_label')}
             </Link>
+            <Link href={localeHref('/guides/organize-pokemon-card-collection', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
+              {t('lunidex_home.guide_organize_label')}
+            </Link>
             <Link href={localeHref('/guides/pokemon-card-collection-value', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
               {t('lunidex_home.guide_value_label')}
+            </Link>
+            <Link href={localeHref('/tcg/sealed/market', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
+              {t('tcg.nav_sealed_market', { defaultValue: 'Sealed market' })}
             </Link>
           </nav>
           <TCGCompareTrigger />
