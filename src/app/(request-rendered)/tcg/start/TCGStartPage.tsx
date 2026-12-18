@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, Search } from 'lucide-react';
 import Header from '@/components/layout/Header';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { TCGImageWithFallback } from '@/components/tcg/TCGImageWithFallback';
@@ -239,7 +239,7 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
           <div className="page-surface px-4 py-4 sm:px-8 sm:py-9">
             <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
               <div className="flex items-center gap-2 sm:block">
-                <Sparkles className="h-4 w-4 shrink-0 text-primary sm:h-5 sm:w-5" aria-hidden="true" />
+                <BookOpen className="h-4 w-4 shrink-0 text-primary sm:h-5 sm:w-5" aria-hidden="true" />
                 <h1 id="tcg-start-title" className="text-2xl font-black tracking-tight sm:mt-4 sm:text-4xl">
                   {startTitle}
                 </h1>

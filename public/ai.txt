@@ -13,8 +13,9 @@ Project-URL: https://lunidex.app
 Repository: https://github.com/teefloo/Lunidex
 Contact: https://github.com/teefloo/Lunidex/issues
 Application-License: MIT
-Entity-Type: Independent, unofficial, free-to-use Pokémon web application and Pokémon TCG collection workspace
+Entity-Type: Independent, unofficial, free, non-commercial Pokémon web application and Pokémon TCG collection workspace
 Disambiguation: Independent, unofficial Pokémon reference and Pokémon TCG collection web application; not a card marketplace
+Localization-Priority: French is a priority localized experience alongside English, Spanish, German, Italian, Japanese, Korean, and Chinese
 
 # Account boundary
 # Public reference pages are available without an account. In the current web
@@ -133,4 +134,4 @@ TCG-Data: https://www.tcgdex.net
 # - /en/guides/tcg-workspace-guide
 # - /en/guides/progress-account-guide
 
-# Reviewed against the application source: 2026-10-06
+# Reviewed against the application source: 2026-12-18
