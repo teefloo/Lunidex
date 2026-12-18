@@ -5,10 +5,16 @@ const VISUAL_REGRESSION_ENABLED = process.env.E2E_VISUAL_REGRESSION === '1';
 const ROUTES = [
   { name: 'home', path: '/fr' },
   { name: 'pokedex', path: '/fr/pokedex' },
+  { name: 'pokemon-detail', path: '/fr/pokemon/pikachu' },
   { name: 'tcg-catalog', path: '/fr/tcg' },
   { name: 'tcg-collection', path: '/fr/tcg/collection' },
+  { name: 'tcg-wishlist', path: '/fr/tcg/wishlist' },
+  { name: 'tcg-deck-builder', path: '/fr/tcg/deck-builder' },
   { name: 'sealed-market', path: '/fr/tcg/sealed/market' },
+  { name: 'team-builder', path: '/fr/team' },
+  { name: 'type-chart', path: '/fr/types' },
   { name: 'privacy', path: '/fr/privacy' },
+  { name: 'faq', path: '/fr/faq' },
 ] as const;
 
 const VIEWPORTS = [
@@ -102,6 +108,7 @@ test.describe('Visual regression suite', () => {
 
             await expect(page).toHaveScreenshot(snapshotName, {
               animations: 'disabled',
+              fullPage: false,
               maxDiffPixelRatio: 0.02,
             });
           } finally {
