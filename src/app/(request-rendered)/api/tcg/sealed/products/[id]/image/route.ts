@@ -10,6 +10,40 @@ import { reportSentryException } from '@/lib/sentry-observability';
 export const runtime = 'nodejs';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
+async function readBodyWithLimit(response: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const body = response.body;
+  if (!body) return null;
+
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
+
 async function getImage(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const sql = getPostgresClient();
   if (!sql) return unavailableResponse();
@@ -32,8 +66,8 @@ async function getImage(request: NextRequest, context: { params: Promise<{ id: s
         if (!response.ok) continue;
         const declaredLength = Number(response.headers.get('content-length'));
         if (Number.isFinite(declaredLength) && declaredLength > MAX_IMAGE_BYTES) continue;
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (bytes.byteLength > MAX_IMAGE_BYTES) continue;
+        const bytes = await readBodyWithLimit(response, MAX_IMAGE_BYTES);
+        if (!bytes) continue;
         const contentType = sealedImageContentType(bytes);
         if (!contentType) continue;
         return new Response(bytes, {

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { Copy, Plus, Trash2, Sparkles, ListOrdered, AlertCircle } from 'lucide-react';
+import { Copy, Plus, Trash2, Heart, ListOrdered, AlertCircle } from 'lucide-react';
 import type { TCGCard, TCGSet } from '@/types/tcg';
 import { useTranslation } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
@@ -103,7 +103,7 @@ export function TCGWishlistContent({ setsMap, tcgLanguage }: TCGWishlistContentP
       {activeSetIds.size > 0 && sortedSuggestions.length > 0 && (
         <div className="tcg-wishlist-suggestions">
           <div className="mb-4 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-amber-400" />
+            <Heart className="h-4 w-4 text-primary" aria-hidden="true" />
             <h2 className="text-[11px] font-black uppercase tracking-[0.1em] text-foreground/50">
               {t('tcg.wishlist_suggestions_title', { count: sortedSuggestions.length })}
             </h2>

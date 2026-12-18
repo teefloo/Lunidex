@@ -21,6 +21,7 @@ import {
   MapPin,
   Sparkles,
   Images,
+  Info,
   Egg,
   ChevronDown,
   ExternalLink,
@@ -760,7 +761,7 @@ export function PokemonDetailClient({
 
                 <div className="mt-8 pt-6 border-t border-border/60">
                   <h3 className="text-[11px] text-foreground/40 font-bold uppercase tracking-widest mb-4 flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-primary" /> {t('detail.pokedex_data')}
+                    <Info className="w-3.5 h-3.5 text-primary" aria-hidden="true" /> {t('detail.pokedex_data')}
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="bg-secondary/20 border border-border/40 p-4 rounded-sm flex flex-col gap-2">
@@ -841,7 +842,7 @@ export function PokemonDetailClient({
 
                 <div className="mt-8 pt-6 border-t border-border/60">
                   <h3 className="text-[11px] text-foreground/40 font-bold uppercase tracking-widest mb-4 flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-primary" /> {t('detail.recommended_items')}
+                    <Star className="w-3.5 h-3.5 text-primary" aria-hidden="true" /> {t('detail.recommended_items')}
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {(() => {

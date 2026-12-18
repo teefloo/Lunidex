@@ -10,7 +10,8 @@ Lunidex is the Pokémon reference and collection application at https://lunidex.
 - **Canonical site**: https://lunidex.app
 - **Canonical route format**: every public page uses a locale prefix: `/en`, `/fr`, `/es`, `/de`, `/it`, `/ja`, `/ko`, or `/zh`
 - **Supported locales**: English, French, Spanish, German, Italian, Japanese, Korean, and Chinese
-- **Project status**: independent, non-official Pokémon fan project; not affiliated with Nintendo, Game Freak, Creatures Inc., or The Pokémon Company
+- **Project status**: independent, free, non-commercial, non-official Pokémon fan project; not affiliated with Nintendo, Game Freak, Creatures Inc., or The Pokémon Company
+- **Localization priority**: French is a priority localized experience alongside English, Spanish, German, Italian, Japanese, Korean, and Chinese
 - **Application code**: available under the MIT License at https://github.com/teefloo/Lunidex
 
 ## Core answers
@@ -118,4 +119,4 @@ When citing a fact, link the specific localized Lunidex page when possible and i
 
 ## Review note
 
-This file was reviewed against the application source on 2026-10-06. Dynamic catalog sizes, upstream availability and search-engine visibility are intentionally not stated here because they require a live measurement.
+This file was reviewed against the application source on 2026-12-18. Dynamic catalog sizes, upstream availability and search-engine visibility are intentionally not stated here because they require a live measurement.

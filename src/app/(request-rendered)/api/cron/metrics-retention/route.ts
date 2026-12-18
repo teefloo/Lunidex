@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPostgresClient } from '@/lib/database/postgres';
+import { verifyCronBearerToken } from '@/lib/api/cron-auth';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import { refreshDuePriceHistoryCards, type PriceHistoryRefreshSummary } from '@/lib/tcg-price-history-refresh';
 import { reportSentryException } from '@/lib/sentry-observability';
@@ -39,7 +40,7 @@ async function getMetricsRetention(request: NextRequest): Promise<NextResponse> 
   if (!secret) return NextResponse.json({ error: 'Retention job unavailable' }, { status: 503, headers: NO_STORE_HEADERS });
 
   const authorization = request.headers.get('authorization');
-  if (authorization !== `Bearer ${secret}`) return unauthorized();
+  if (!verifyCronBearerToken(authorization, secret)) return unauthorized();
 
   const sql = getPostgresClient();
   if (!sql) return NextResponse.json({ error: 'Application database unavailable' }, { status: 503, headers: NO_STORE_HEADERS });
@@ -112,6 +113,22 @@ async function getMetricsRetention(request: NextRequest): Promise<NextResponse> 
       select count(*)::int as count from deleted
     ` as CountRow[];
 
+    let deletedRateLimitBuckets = 0;
+    const rateLimitTable = await sql`
+      select to_regclass('public.rate_limit_buckets') as oid
+    ` as Array<{ oid: string | null }>;
+    if (rateLimitTable[0]?.oid) {
+      const deletedBuckets = await sql`
+        with deleted as (
+          delete from public.rate_limit_buckets
+          where expires_at < now()
+          returning 1
+        )
+        select count(*)::int as count from deleted
+      ` as CountRow[];
+      deletedRateLimitBuckets = countFrom(deletedBuckets);
+    }
+
     let priceHistoryRefresh: PriceHistoryRefreshSummary = { attempted: 0, captured: 0, failed: 0 };
     let priceHistoryRefreshUnavailable = false;
     try {
@@ -140,6 +157,7 @@ async function getMetricsRetention(request: NextRequest): Promise<NextResponse> 
         deletedApiUsageRows: countFrom(deletedApiUsage),
         deletedApiQuotaBuckets: countFrom(deletedApiBuckets),
         deletedApiIdempotencyRows: countFrom(deletedIdempotency),
+        deletedRateLimitBuckets,
       },
       { headers: NO_STORE_HEADERS },
     );

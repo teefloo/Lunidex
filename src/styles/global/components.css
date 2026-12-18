@@ -1,0 +1,701 @@
+/* ── Component classes ───────────────────────────────────────────── */
+@layer components {
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-brand-pixel {
+  font-family: var(--font-brand-pixel);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Editorial italic helper — for non-CJK labels using the display font */
+.editorial-italic {
+  font-family: var(--font-display);
+  font-style: italic;
+  letter-spacing: 0.02em;
+}
+
+.app-page {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  --app-site-header-height: 4.5rem;
+}
+
+.tcg-album-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 360px;
+}
+
+.page-shell {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 90rem);
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.page-shell--header-offset {
+  padding-block-start: calc(var(--app-site-header-height, 4.5rem) + env(safe-area-inset-top, 0px) + 1.5rem);
+}
+
+.page-shell--hero-header-offset {
+  padding-block-start: calc(var(--app-site-header-height, 4.5rem) + env(safe-area-inset-top, 0px) + 2.5rem);
+}
+
+.page-shell--page-header-safe-area {
+  padding-block-start: calc(2rem + env(safe-area-inset-top, 0px));
+}
+
+@media (min-width: 640px) {
+  .page-shell {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page-shell {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+/* ── Pixel surface panels ──────────────────────────────────────── */
+.page-surface,
+.section-frame,
+.glass-panel,
+.glass-surface {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: var(--border-width) solid var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow-pixel);
+}
+
+.glass-card,
+.glass-control,
+.glass-toolbar,
+.type-accent {
+  position: relative;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+.glass-card {
+  border-radius: var(--radius);
+}
+
+.glass-control {
+  border-radius: var(--radius);
+  transition:
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-control:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+.glass-control:hover .hover-tint {
+  color: var(--hover-color, var(--foreground));
+  background: color-mix(in oklab, var(--hover-color, var(--primary)) 10%, transparent);
+  border-color: color-mix(in oklab, var(--hover-color, var(--primary)) 25%, transparent);
+}
+
+.glass-toolbar {
+  border-radius: var(--radius);
+}
+
+.type-accent {
+  --type-soft: color-mix(in oklab, var(--type-color, var(--primary)) 18%, transparent);
+  background: color-mix(in oklab, var(--type-color, var(--primary)) 10%, var(--card));
+  border-color: color-mix(in oklab, var(--type-color, var(--primary)) 45%, var(--border));
+}
+
+.soft-divider {
+  height: 2px;
+  width: 100%;
+  background: var(--border);
+}
+
+/* ── Editorial typography helpers ──────────────────────────────── */
+
+.page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 0.42rem 0.84rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--foreground);
+  box-shadow: var(--shadow-pixel-sm);
+  font-family: var(--font-body);
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+  text-wrap: balance;
+  color: var(--foreground);
+}
+
+.page-subtitle {
+  max-width: 44rem;
+  font-size: 1rem;
+  line-height: 1.72;
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+}
+
+.page-divider {
+  height: 2px;
+  width: 100%;
+  background: var(--border);
+}
+
+/* Ornament divider */
+.editorial-ornament {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.875rem;
+  color: color-mix(in oklab, var(--primary) 75%, var(--foreground) 25%);
+  font-family: var(--font-display);
+}
+
+.editorial-ornament::before,
+.editorial-ornament::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: var(--border);
+  max-width: 7rem;
+}
+
+.editorial-ornament__glyph {
+  font-size: 0.875rem;
+  letter-spacing: 0.18em;
+  color: var(--primary);
+  text-transform: lowercase;
+}
+
+/* Field stamp — square corner mark, museum-tag feel */
+.field-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.45rem 0.875rem 0.45rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  position: relative;
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+.field-stamp::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  background: var(--primary);
+  border-radius: 0;
+}
+
+/* Catalog number — specimen tag style */
+.cat-no {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.cat-no__num {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* Latin name — used for secondary labels */
+.latin-name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+  letter-spacing: 0.02em;
+}
+
+/* Rule line — thin separator with caps label */
+.rule-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.rule-line::before,
+.rule-line::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: var(--border);
+}
+
+.type-bar {
+  display: inline-block;
+}
+
+/* Specimen badge — small spec number in card corner */
+.specimen-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius);
+  background: var(--background);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+/* Pill — tag style */
+.editorial-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+/* Codex frame — main hero block */
+.codex-frame {
+  position: relative;
+  border-radius: var(--radius);
+  border: var(--border-width) solid var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow-pixel);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Header popovers must be able to extend beyond the toolbar frame. */
+.codex-frame.header-toolbar {
+  overflow: visible;
+}
+
+/* Loading shimmer — pixel shimmer for skeletons */
+.codex-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.codex-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--primary) 20%, transparent), transparent);
+  animation: shimmerSlide 2.4s ease-in-out infinite;
+}
+
+/* Text helpers — all resolve to foreground (gradient effects retired) */
+.gradient-text-primary,
+.gradient-text-premium,
+.gradient-text-hero,
+.gradient-text-syne,
+.gradient-text-vellum {
+  color: var(--foreground);
+}
+
+/* ── Pixel button ──────────────────────────────────────────────── */
+.glass-btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: var(--border-width) solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-pixel-sm);
+  transition:
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-btn:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+.glass-btn:active {
+  transform: scale(0.98);
+}
+
+.glass-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.glass-btn-active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+
+/* ── Pixel type badge ──────────────────────────────────────────── */
+.glass-tag {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 0.25rem 0.625rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: color-mix(in oklab, var(--type-color, var(--primary)) 15%, var(--card));
+  color: color-mix(in oklab, var(--type-color, var(--foreground)) 80%, var(--foreground));
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+.glass-tag.type-accent {
+  color: var(--foreground);
+}
+
+/* ── Pixel card hover interaction ─────────────────────────────── */
+.type-glow {
+  position: relative;
+  transition:
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.type-glow:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+/* TCG holographic border — kept for TCG card feature */
+.holo-border {
+  position: relative;
+}
+
+.holo-border::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, oklch(0.65 0.18 30 / 0.42), oklch(0.58 0.15 270 / 0.28), oklch(0.65 0.13 180 / 0.3), oklch(0.65 0.18 30 / 0.42));
+  background-size: 240% 240%;
+  animation: holographicShimmer 7s ease infinite;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  will-change: background-position, opacity;
+}
+
+.holo-border:hover::before {
+  opacity: 1;
+}
+
+/* ── Pixel sprite utility ──────────────────────────────────────── */
+.pixel-sprite {
+  image-rendering: pixelated;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+}
+
+/* ── TCG holo card (preserved intact) ─────────────────────────── */
+.pokemon-holo-card {
+  contain: layout;
+  overflow: visible;
+  max-width: 100%;
+}
+
+.pokemon-holo-card .card__translater,
+.pokemon-holo-card .card__rotator {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pokemon-holo-card .card__rotator {
+  cursor: pointer;
+}
+
+.pokemon-holo-card .card__front {
+  position: relative;
+}
+
+.pokemon-holo-card .card__back {
+  background:
+    radial-gradient(circle at 50% 46%, oklch(1 0 0 / 0.18), transparent 18%),
+    linear-gradient(135deg, hsl(214, 84%, 32%), hsl(205, 100%, 20%));
+}
+
+.pokemon-holo-card .card__image {
+  display: block;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+  width: 100%;
+}
+
+.pokemon-holo-card.interactive:not(.interacting) .card__translater,
+.pokemon-holo-card.interactive:not(.interacting) .card__rotator,
+.pokemon-holo-card.interactive:not(.interacting) .card__shine,
+.pokemon-holo-card.interactive:not(.interacting) .card__glare {
+  transition:
+    transform 0.26s ease,
+    opacity 0.2s ease,
+    box-shadow 0.26s ease,
+    filter 0.26s ease;
+}
+
+.pokemon-holo-card .card__translater,
+.pokemon-holo-card .card__rotator,
+.pokemon-holo-card .card__shine,
+.pokemon-holo-card .card__glare {
+  transition-property: transform, opacity, filter;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── Toast (sonner) ─────────────────────────────────────────────── */
+.cn-toast {
+  border-radius: var(--radius) !important;
+  border: var(--border-width) solid var(--border) !important;
+  background: var(--popover) !important;
+  color: var(--popover-foreground) !important;
+  box-shadow: var(--shadow-pixel) !important;
+}
+
+/* ── Animations ─────────────────────────────────────────────────── */
+.float-particle {
+  will-change: transform;
+  animation: float 8s ease-in-out infinite;
+}
+
+.float-particle:nth-child(2) {
+  animation-delay: -2s;
+  animation-duration: 10s;
+}
+
+.float-particle:nth-child(3) {
+  animation-delay: -4s;
+  animation-duration: 12s;
+}
+
+.animate-fade-in-up {
+  will-change: transform, opacity;
+  animation: fadeInUp 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-scale-in {
+  will-change: transform, opacity;
+  animation: scaleIn 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-pulse-glow {
+  animation: pulseSlow 4.5s ease-in-out infinite;
+}
+
+.animate-pulse-slow {
+  animation: pulseSlow 8s ease-in-out infinite;
+}
+
+.stat-bar-fill {
+  will-change: transform;
+  animation: statFill 1s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  transform-origin: left;
+}
+
+/* ── end @layer components ──────────────────────────────────────── */
+}
+
+/* ── Keyframes ──────────────────────────────────────────────────── */
+@keyframes holographicShimmer {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes auroraDrift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(1%, -1.5%, 0) scale(1.03); }
+  66% { transform: translate3d(-1.5%, 1%, 0) scale(0.98); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% center; }
+  50% { background-position: 100% center; }
+  100% { background-position: 0% center; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  33% { transform: translateY(-14px) rotate(3deg); }
+  66% { transform: translateY(8px) rotate(-2deg); }
+}
+
+@keyframes pulseSlow {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes shimmerSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@keyframes statFill {
+  from { transform: scaleX(0); }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@utility touch-target {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  touch-action: manipulation;
+}
+
+@utility scroll-snap-x {
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+
+@utility scroll-snap-align-start {
+  scroll-snap-align: start;
+}
+
+/* ── Selection ──────────────────────────────────────────────────── */
+::selection {
+  background: color-mix(in oklab, var(--primary) 28%, transparent);
+  color: var(--foreground);
+}
+
+/* ── Reduced motion ─────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within {
+    scroll-behavior: auto;
+  }
+
+  body,
+  .glass-control,
+  .glass-btn,
+  .type-glow,
+  .pokemon-holo-card,
+  .pokemon-holo-card * {
+    transition-duration: 0.001ms !important;
+  }
+
+  body::before {
+    opacity: 0.06;
+  }
+
+  .float-particle,
+  .codex-shimmer::after,
+  .animate-pulse-glow,
+  .animate-pulse-slow,
+  .holo-border::before,
+  .pokemon-holo-card .card__translater,
+  .pokemon-holo-card .card__rotator {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .animate-fade-in-up,
+  .animate-scale-in,
+  .stat-bar-fill {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

@@ -87,7 +87,7 @@ Vitest tests live beside the code they cover in `src/` and `packages/core/src/`.
 - Use `@/lib/i18n` / `useTranslation` in client code and `@/lib/server-i18n` / server translation helpers in server components and metadata. Do not hard-code new user-facing language strings.
 - Preserve canonical URLs, `hreflang`, JSON-LD, Open Graph output, `llms.txt`, `ai.txt`, OpenSearch output, and established route `robots` behavior when changing routes or metadata.
 - TypeScript is strict. Avoid `any` and broad unstructured records; use explicit interfaces, unions, and validated boundary data. Follow the existing export style and use named exports for new reusable code.
-- Tailwind CSS 4 is loaded through `@import "tailwindcss"` in `src/app/globals.css`. Reuse the `base-nova` component primitives and `cn()` before adding dependencies. Do not add `tailwind.config.js` or Prettier configuration.
+- Tailwind CSS 4 is loaded through `@import "tailwindcss"` in `src/app/globals.css`, which orchestrates ordered partials under `src/styles/global/` (`tokens.css` → `workspace-overrides.css`). Add new styles to the matching partial instead of appending directly to `globals.css`. Reuse the `base-nova` component primitives and `cn()` before adding dependencies. Do not add `tailwind.config.js` or Prettier configuration.
 - Use `next/image` with meaningful alt text. Icon-only controls need accessible names, visible keyboard focus, and touch-sized targets. Preserve SSR-safe output and reduced-motion behavior when adding interaction or animation.
 
 ## Security and data boundaries

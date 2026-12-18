@@ -27,7 +27,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => ({ data: [], isLoading: false, isPending: false, isError: false, refetch: vi.fn() }),
 }));
-vi.mock('lucide-react', () => ({ ArrowRight: () => null, Search: () => null, Sparkles: () => null }));
+vi.mock('lucide-react', () => ({ ArrowRight: () => null, BookOpen: () => null, Search: () => null }));
 vi.mock('@/components/layout/Header', () => ({ default: () => null }));
 vi.mock('@/components/layout/Breadcrumbs', () => ({ Breadcrumbs: () => null }));
 vi.mock('@/components/tcg/TCGImageWithFallback', () => ({ TCGImageWithFallback: () => null }));
