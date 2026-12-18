@@ -12,6 +12,15 @@ import type { TCGDeck, TCGDeckCard } from '@/types/tcg';
 const DECK_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const MAX_CARDS = 60;
 
+// TCGdex localizes the category and its canonical "Normal" subtype.
+// Keep an exact allowlist so a special or unclassified Energy stays capped.
+const ENERGY_CATEGORY_LABELS = new Set(['energy', 'énergie', 'energie', 'energía', 'energia']);
+const BASIC_ENERGY_LABELS = new Set(['basic', 'normal', 'de base', 'basis', 'base', 'básico']);
+
+function normalizeTcgLabel(value: unknown): string {
+  return typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase() : '';
+}
+
 function invalidSavedDecks(): never {
   throw new PublicCardError(500, 'INVALID_SAVED_STATE', 'The saved TCG decks are invalid.');
 }
@@ -183,8 +192,8 @@ export async function setDeckCardQuantity(
         throw new PublicCardError(502, 'CARD_DATA_UNAVAILABLE', 'Card data could not be verified.');
       }
       catalogueCardId = metadata.id;
-      const basicEnergy = metadata.category === 'Energy'
-        && /^(basic|normal)$/i.test(metadata.energyType ?? '');
+      const basicEnergy = ENERGY_CATEGORY_LABELS.has(normalizeTcgLabel(metadata.category))
+        && BASIC_ENERGY_LABELS.has(normalizeTcgLabel(metadata.energyType));
       if (quantity > 4 && !basicEnergy) {
         throw new PublicCardError(422, 'DECK_COPY_LIMIT_REACHED', 'Only basic Energy cards can exceed four copies.');
       }

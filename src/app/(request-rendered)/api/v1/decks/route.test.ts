@@ -144,6 +144,40 @@ describe('account-scoped public TCG deck API', () => {
     expect(db.rows.get(accountA)?.data.tcgOwnedCards).toEqual([]);
   });
 
+  it.each([
+    ['fr', 'base1-98', 'Energy', 'De base'],
+    ['de', 'base1-98', 'Energy', 'Basis'],
+    ['it', 'base1-98', 'Energia', 'Base'],
+    ['es', 'sve-001', 'Energía', 'Básico'],
+    ['pt', 'sve-001', 'Energia', 'Normal'],
+  ])('allows a fifth Basic Energy copy with %s TCGdex metadata', async (language, cardId, category, energyType) => {
+    const db = fixture([{ ...fixtureDeck, cards: [{ cardId, quantity: 4 }] }]);
+    // French and German categories are already normalized by the adapter;
+    // other locales can retain the category and subtype from TCGdex.
+    getTCGCardCached.mockResolvedValueOnce({ id: cardId, category, energyType });
+    const result = await PUT(request(db.token, 'PUT', '', { language, quantity: 5 }), cardCtx(cardId));
+    expect(result.status).toBe(200);
+    expect((await result.json()).data.deck.cards).toEqual([{ cardId, quantity: 5 }]);
+  });
+
+  it.each([
+    ['localized Special Energy', { energyType: 'Spécial' }, 422, 'DECK_COPY_LIMIT_REACHED'],
+    ['an unknown subtype', { energyType: 'Unknown' }, 422, 'DECK_COPY_LIMIT_REACHED'],
+    ['an absent subtype', {}, 422, 'DECK_COPY_LIMIT_REACHED'],
+    ['a non-Energy card', { category: 'Pokemon', energyType: 'De base' }, 422, 'DECK_COPY_LIMIT_REACHED'],
+    ['unavailable card metadata', null, 502, 'CARD_DATA_UNAVAILABLE'],
+  ] as const)('does not permit a fifth copy for %s', async (_label, subtype, status, code) => {
+    const cardId = 'base1-96';
+    const cards = [{ cardId, quantity: 4 }];
+    const db = fixture([{ ...fixtureDeck, cards }]);
+    getTCGCardCached.mockResolvedValueOnce(subtype === null ? null : { id: cardId, category: 'Energy', ...subtype });
+    const result = await PUT(request(db.token, 'PUT', '', { language: 'fr', quantity: 5 }), cardCtx(cardId));
+    expect(result.status).toBe(status);
+    expect((await result.json()).error.code).toBe(code);
+    const saved = await GET(request(db.token), deckCtx);
+    expect((await saved.json()).data.deck.cards).toEqual(cards);
+  });
+
   it('requires bearer write permission, uses private responses, and never deletes another account’s deck', async () => {
     const db = fixture();
     expect((await GET(request(undefined), deckCtx)).status).toBe(401);
