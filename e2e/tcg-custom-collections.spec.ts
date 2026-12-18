@@ -1446,8 +1446,6 @@ for (const viewport of [
     await expect.poll(() => (app.getState().tcgCustomCollections as unknown[]).length).toBe(1);
 
     await confirmDeleteButton.dispatchEvent('pointerdown', { button: 0 });
-    await page.waitForTimeout(1350);
-    await confirmDeleteButton.dispatchEvent('pointerup');
     await page.waitForURL('**/en/tcg/collection?view=custom');
     await expect(page.getByRole('heading', { name: 'No custom collections yet', exact: true })).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => (app.getState().tcgCustomCollections as unknown[]).length).toBe(0);
