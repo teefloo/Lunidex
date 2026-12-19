@@ -74,15 +74,30 @@ export function SecondaryNavigationLinks({ onNavigate }: SecondaryNavigationLink
 
   return (
     <div className="secondary-navigation-groups">
-      <section className="secondary-navigation-language" aria-labelledby={languageHeadingId}>
-        <h2 id={languageHeadingId} className="secondary-navigation-heading">
-          {label('settings.language', 'Language')}
-        </h2>
-        <LanguageSelect
-          className="secondary-navigation-language-field"
-          onLanguageChange={onNavigate}
-        />
-      </section>
+      <div className="secondary-navigation-utility">
+        <section className="secondary-navigation-language" aria-labelledby={languageHeadingId}>
+          <h2 id={languageHeadingId} className="secondary-navigation-heading">
+            {label('settings.language', 'Language')}
+          </h2>
+          <LanguageSelect
+            className="secondary-navigation-language-field"
+            onLanguageChange={onNavigate}
+          />
+        </section>
+        {shouldShowIosInstall && (
+          <button
+            type="button"
+            onClick={() => {
+              window.dispatchEvent(new Event(PWA_INSTALL_OPEN_EVENT));
+              onNavigate?.();
+            }}
+            className="secondary-navigation-link secondary-navigation-install"
+          >
+            <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>{label('pwa.install_title', 'Install Lunidex')}</span>
+          </button>
+        )}
+      </div>
       {SECONDARY_GROUP_ORDER.map((group) => {
         const rootDestination = PRIMARY_NAVIGATION.find((item) => item.group === group);
         const entries = NAVIGATION_DESTINATIONS.filter((item) => item.group === group && !item.primary && !item.paletteOnly);
@@ -148,21 +163,6 @@ export function SecondaryNavigationLinks({ onNavigate }: SecondaryNavigationLink
           </section>
         );
       })}
-      {shouldShowIosInstall && (
-        <div className="secondary-navigation-links">
-          <button
-            type="button"
-            onClick={() => {
-              window.dispatchEvent(new Event(PWA_INSTALL_OPEN_EVENT));
-              onNavigate?.();
-            }}
-            className="secondary-navigation-link"
-          >
-            <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
-            <span>{label('pwa.install_title', 'Install Lunidex')}</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }
