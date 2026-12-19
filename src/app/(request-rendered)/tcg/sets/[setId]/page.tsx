@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -52,7 +53,7 @@ function formatSetMetaDescription(
 
 function translateCardCategory(
   category: string,
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   const key = category === 'Pokemon'
     ? 'tcg.card_category_pokemon'
@@ -69,7 +70,7 @@ function buildChecklist(
   cards: Awaited<ReturnType<typeof getTCGSetCardsCached>>,
   language: SupportedLanguage,
   tcgLanguage: TCGCardLanguage,
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: TFunction,
 ) {
   return cards.map((card) => {
     const collectorNumber = card.localId || card.number || card.id;

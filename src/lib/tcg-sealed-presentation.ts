@@ -1,7 +1,10 @@
+import type { TFunction } from 'i18next';
 import { classifyRecoverableError } from '@/lib/error-feedback';
 import type { SealedExchangeLeg, SealedProduct, SealedTransaction } from '@primedex/core';
 
-export type SealedTranslateFn = (key: string, options?: Record<string, unknown>) => string;
+export type SealedTranslateFn =
+  | TFunction
+  | ((key: string, options?: Record<string, unknown>) => string);
 
 export interface SealedErrorPresentation {
   title: string;

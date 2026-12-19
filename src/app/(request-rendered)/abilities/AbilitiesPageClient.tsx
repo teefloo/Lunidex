@@ -1,5 +1,6 @@
 'use client';
 
+import type { TFunction } from 'i18next';
 import { useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -307,7 +308,7 @@ function AbilityCard({
 }: {
   ability: AbilityListItem;
   index: number;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
   localeHref: (path: string) => string;
   returnTarget: string;
   returnDisplayCount: number;

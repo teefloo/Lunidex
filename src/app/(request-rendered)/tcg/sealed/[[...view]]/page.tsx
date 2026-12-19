@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { SealedPortfolioPage } from '../SealedPortfolioPage';
@@ -19,7 +20,7 @@ interface SealedPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-function routeTitle(view: string | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
+function routeTitle(view: string | undefined, t: TFunction): string {
   if (view === 'market') return t('tcg.sealed.public_market.title');
   if (view === 'collection') return t('tcg.sealed.my_products');
   if (view === 'catalogue') return t('tcg.sealed.reference_catalogue');

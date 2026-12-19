@@ -20,7 +20,7 @@ vi.mock('@/components/auth/SyncAuthPrompt', () => ({ SyncAuthPrompt: () => null 
 vi.mock('@/lib/i18n', () => ({
   createClientI18n: () => {
     const instance = createInstance();
-    void instance.init({ lng: 'en', initImmediate: false, resources: { en: { translation: {} } } });
+    void instance.init({ lng: 'en', initAsync: false, resources: { en: { translation: {} } } });
     return instance;
   },
   isLanguageBundlePartial: () => false,

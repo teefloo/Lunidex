@@ -1,5 +1,6 @@
 'use client';
 
+import type { TFunction } from 'i18next';
 import { useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -446,7 +447,7 @@ export function MoveCard({
   move: MoveListItem;
   index: number;
   onClick: () => void;
-  t: (key: string, options?: { count?: number; defaultValue?: string }) => string;
+  t: TFunction;
   localeHref: (path: string) => string;
   returnTarget: string;
   returnDisplayCount: number;

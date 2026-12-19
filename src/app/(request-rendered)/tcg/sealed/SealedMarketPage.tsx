@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Package, ExternalLink, Search, SlidersHorizontal } from 'lucide-react';
@@ -13,7 +14,7 @@ import { buildBreadcrumbJsonLd, buildInLanguage, localeHref } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_URL } from '@/lib/site';
 
-type Translate = (key: string, options?: Record<string, unknown>) => string;
+type Translate = TFunction | ((key: string, options?: Record<string, unknown>) => string);
 
 export interface PublicMarketData {
   products: SealedProduct[];

@@ -24,7 +24,7 @@ export default function GeneralActivity({ data }: GeneralActivityProps) {
   const language = useClientLanguage();
   const { activity } = data;
   const translateActivity = (key: string, values?: Record<string, string | number>) =>
-    String(t(key, values));
+    values ? String(t(key, values)) : String(t(key));
 
   return (
     <div className="glass-card rounded-sm p-6 md:p-8 space-y-6 relative overflow-hidden">

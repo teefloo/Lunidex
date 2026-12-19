@@ -1,9 +1,9 @@
+import type { TFunction } from 'i18next';
 import { getCanonicalTcgRarity } from './tcg-rarity';
 
-export type TCGLabelTranslator = (
-  key: string,
-  options?: { defaultValue?: string },
-) => string;
+export type TCGLabelTranslator =
+  | TFunction
+  | ((key: string, options?: { defaultValue?: string }) => string);
 
 const TCG_RARITY_ABBREVIATIONS: Readonly<Record<string, string>> = {
   common: 'C',

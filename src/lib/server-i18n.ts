@@ -431,5 +431,7 @@ export async function getServerPokemonLanguage(): Promise<string> {
 // Prefer `getServerT()` in async server components for language-aware rendering.
 export const t = (key: string, options?: TOptions): string => {
   ensureInit();
-  return serverI18n.getFixedT('en', 'translation')(key, options);
+  return options
+    ? serverI18n.getFixedT('en', 'translation')(key, options)
+    : serverI18n.getFixedT('en', 'translation')(key);
 };
