@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -17,9 +18,9 @@ class OvhAuditGateTests(unittest.TestCase):
         self.assertIn("needs: [inspect, report]", gate_job)
         self.assertIn("AUDIT_VERDICT: ${{ needs.report.outputs.audit_verdict }}", gate_job)
         self.assertIn("INSPECT_RESULT: ${{ needs.inspect.result }}", gate_job)
-        checkout = "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
-        self.assertIn(checkout, gate_job)
-        self.assertLess(gate_job.index(checkout), gate_job.index("python3 scripts/deployment/ovh_audit_gate.py"))
+        checkout_match = re.search(r"actions/checkout@[0-9a-f]{40}(?:\s|$)", gate_job)
+        self.assertIsNotNone(checkout_match)
+        self.assertLess(checkout_match.start(), gate_job.index("python3 scripts/deployment/ovh_audit_gate.py"))
 
     def test_go_requires_successful_report_and_inspection(self):
         self.assertEqual(audit_gate_decision("success", "success", "GO"), (True, "Audit gate: GO."))

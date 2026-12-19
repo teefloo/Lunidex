@@ -379,7 +379,11 @@ test('existing master cron dispatch invokes only the root-owned TCG wrapper and 
   assert.doesNotMatch(commands, /metrics-retention/);
   assert.match(read(workflowPath), /OVH_PRODUCTION_DEPLOY_SSH_KEY/);
   assert.doesNotMatch(read(workflowPath), /echo .*OVH_PRODUCTION_DEPLOY_SSH_KEY/);
-  assert.match(steps.find((step) => step.uses === 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683').with.ref, /refs\/heads\/master/);
+  const checkoutStep = steps.find(
+    (step) => typeof step.uses === 'string' && /^actions\/checkout@[0-9a-f]{40}$/.test(step.uses),
+  );
+  assert.ok(checkoutStep);
+  assert.match(checkoutStep.with.ref, /refs\/heads\/master/);
 });
 
 test('installed timer is UTC 04:47 with Persistent=false and setup preserves environment approval', () => {

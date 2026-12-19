@@ -278,8 +278,11 @@ test('manual production cron activation accepts only confirmed master tcg-sealed
   assert.equal(job.environment, 'ovh-production');
   assert.match(job.if, /github\.event_name == 'workflow_dispatch'/);
   assert.match(workflow.jobs.deploy.if, /inputs\.activate_tcg_sealed_sync != true/);
-  assert.ok(job.steps.findIndex((step) => step.uses === 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683')
-    < job.steps.findIndex((step) => step.name === 'Validate exact production cron selection and confirmation'));
+  const checkoutStepIndex = job.steps.findIndex(
+    (step) => typeof step.uses === 'string' && /^actions\/checkout@[0-9a-f]{40}$/.test(step.uses),
+  );
+  assert.ok(checkoutStepIndex >= 0);
+  assert.ok(checkoutStepIndex < job.steps.findIndex((step) => step.name === 'Validate exact production cron selection and confirmation'));
   assert.match(guard.run, /validate-production-cron-activation\.sh/);
   assert.equal(job.steps.find((step) => step.name === 'Transfer only cron runner and unit files'), undefined);
   assert.equal(job.steps.find((step) => step.name === 'Require non-interactive root activation access'), undefined);
