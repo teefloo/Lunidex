@@ -42,7 +42,7 @@ function formatReleaseDate(value: string | undefined, language: SupportedLanguag
 }
 
 function formatSetMetaDescription(
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: TFunction,
   name: string,
   releaseDate: string,
 ): string {
