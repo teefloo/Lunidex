@@ -149,10 +149,10 @@ describe('getTcgClientTranslations', () => {
     'languages',
     'stats',
     'share_menu',
+    'dashboard',
   ] as const;
 
   const requiredTrimmedPaths = [
-    'dashboard.title',
     'detail.view_card_aria',
     'detail.copied',
     'detail.share',
@@ -195,7 +195,6 @@ describe('getTcgClientTranslations', () => {
         expect(selectedValue, `${language}:${path}`).toEqual(serverValue);
       }
 
-      expect(tcgTranslations).not.toHaveProperty('dashboard.overview_heading');
       expect(tcgTranslations).not.toHaveProperty('detail.base_stats');
       expect(tcgTranslations).not.toHaveProperty('booster_guides.pull');
       expect(tcgTranslations.docs).toEqual(publicTranslations.docs);

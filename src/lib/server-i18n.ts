@@ -160,14 +160,12 @@ export const TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES = [
 ] as const;
 
 const TCG_TRIMMED_SHARED_NAMESPACES = [
-  'dashboard',
   'detail',
   'legal',
   'booster_guides',
 ] as const;
 
 const TCG_TRIMMED_SHARED_PATHS = [
-  'dashboard.title',
   'detail.view_card_aria',
   'detail.copied',
   'detail.share',
@@ -218,7 +216,7 @@ export const SEALED_MARKET_CLIENT_TRANSLATION_PATHS = [
   'search',
   'docs.nav_label',
   'api_docs.nav_label',
-  'dashboard.title',
+  'dashboard',
   'investments.title',
   'legal.banner',
   'legal.common.back_to_top',
