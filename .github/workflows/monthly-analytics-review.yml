@@ -1,0 +1,91 @@
+name: Monthly Analytics Review
+
+on:
+  schedule:
+    # Run on the 1st of every month at 08:00 UTC
+    - cron: '0 8 1 * *'
+  workflow_dispatch:
+    inputs:
+      month:
+        description: 'Report month (YYYY-MM). Defaults to current UTC month.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  monthly-review:
+    name: Generate Monthly Analytics Report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Test monthly report generator
+        run: node --test scripts/analytics/generate-monthly-report.test.mjs
+
+      - name: Generate monthly analytics review Markdown
+        id: report
+        env:
+          INPUT_MONTH: ${{ inputs.month }}
+          POSTHOG_EXPORT_JSON: ${{ secrets.POSTHOG_EXPORT_JSON }}
+          GSC_EXPORT_JSON: ${{ secrets.GSC_EXPORT_JSON }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          posthog_file="${RUNNER_TEMP}/posthog-export.json"
+          gsc_file="${RUNNER_TEMP}/gsc-export.json"
+          report_file="${RUNNER_TEMP}/monthly-review.md"
+          trap 'rm -f "${posthog_file}" "${gsc_file}"' EXIT
+
+          report_month="${INPUT_MONTH}"
+          if [[ -z "${report_month}" ]]; then
+            report_month="$(date -u +'%Y-%m')"
+          fi
+          if [[ ! "${report_month}" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]; then
+            echo "::error::Invalid month '${report_month}'. Expected YYYY-MM."
+            exit 1
+          fi
+
+          args=(--month "${report_month}" --output "${report_file}")
+
+          if [[ -n "${POSTHOG_EXPORT_JSON}" ]]; then
+            printf '%s' "${POSTHOG_EXPORT_JSON}" > "${posthog_file}"
+            args+=(--posthog "${posthog_file}")
+          else
+            echo "::notice::POSTHOG_EXPORT_JSON secret is not configured; generating report without PostHog metrics."
+          fi
+
+          if [[ -n "${GSC_EXPORT_JSON}" ]]; then
+            printf '%s' "${GSC_EXPORT_JSON}" > "${gsc_file}"
+            args+=(--gsc "${gsc_file}")
+          else
+            echo "::notice::GSC_EXPORT_JSON secret is not configured; generating report without GSC metrics."
+          fi
+
+          node scripts/analytics/generate-monthly-report.mjs "${args[@]}"
+          cat "${report_file}" >> "${GITHUB_STEP_SUMMARY}"
+          echo "month=${report_month}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload monthly review artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monthly-analytics-review-${{ steps.report.outputs.month }}
+          path: ${{ runner.temp }}/monthly-review.md
+          retention-days: 90
+          if-no-files-found: error
