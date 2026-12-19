@@ -3,7 +3,26 @@ import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-help
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient } from '@/lib/database/postgres';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
+
+const PRICE_ALERT_RATE_LIMIT_WINDOW_MS = 60_000;
+
+async function enforcePriceAlertRateLimit(key: string, maxRequests: number): Promise<NextResponse | null> {
+  const result = await consumeRouteRateLimit(key, maxRequests, PRICE_ALERT_RATE_LIMIT_WINDOW_MS);
+  if (result.allowed) return null;
+  const retryAfterSeconds = Math.max(1, Math.ceil((result.resetAt - Date.now()) / 1_000));
+  return NextResponse.json(
+    { error: 'Too many requests' },
+    {
+      status: 429,
+      headers: {
+        'Retry-After': String(retryAfterSeconds),
+        'Cache-Control': 'private, no-store',
+      },
+    },
+  );
+}
 
 // Price polling is intentionally paused for the public launch. The scheduled
 // sender does not yet use standards-compliant web-push payload encryption.
@@ -79,6 +98,8 @@ async function getPriceAlerts(request: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const rateLimitError = await enforcePriceAlertRateLimit(`tcg-price-alerts:get:${user.id}`, 60);
+  if (rateLimitError) return rateLimitError;
   if (await ensureAppUser(sql, user) === false) {
     return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
   }
@@ -111,6 +132,8 @@ async function postPriceAlert(request: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const rateLimitError = await enforcePriceAlertRateLimit(`tcg-price-alerts:post:${user.id}`, 30);
+  if (rateLimitError) return rateLimitError;
   if (await ensureAppUser(sql, user) === false) {
     return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
   }
@@ -185,6 +208,8 @@ async function deletePriceAlert(request: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const rateLimitError = await enforcePriceAlertRateLimit(`tcg-price-alerts:delete:${user.id}`, 30);
+  if (rateLimitError) return rateLimitError;
   if (await ensureAppUser(sql, user) === false) {
     return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
   }
@@ -216,6 +241,8 @@ async function patchPriceAlert(request: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const rateLimitError = await enforcePriceAlertRateLimit(`tcg-price-alerts:patch:${user.id}`, 30);
+  if (rateLimitError) return rateLimitError;
   if (await ensureAppUser(sql, user) === false) {
     return NextResponse.json({ error: 'Account deletion is in progress' }, { status: 410, headers: { 'Cache-Control': 'private, no-store' } });
   }
