@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Wrench } from 'lucide-react';
+import { ChevronDown, FolderKanban, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/lib/i18n';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
@@ -61,11 +61,18 @@ export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector 
     const translated = t(key, { defaultValue: initialLabels[key] ?? fallback });
     return translated === key ? (initialLabels[key] ?? fallback) : translated;
   };
-  const buildHref = (path: string) => {
+  const isCustomBindersView = isPersonalCollection
+    && (normalizedPathname === '/tcg/collection' && searchParams.get('view') === 'custom'
+      || normalizedPathname.startsWith('/tcg/collection/custom'));
+  const buildHref = (path: string, extraParams?: Record<string, string>) => {
     const href = localizedHref(path);
-    if (!tcgLanguage) return href;
-    const params = new URLSearchParams({ tcgLang: tcgLanguage });
-    return `${href}?${params.toString()}`;
+    const params = new URLSearchParams();
+    if (tcgLanguage) params.set('tcgLang', tcgLanguage);
+    if (extraParams) {
+      for (const [k, v] of Object.entries(extraParams)) params.set(k, v);
+    }
+    const qs = params.toString();
+    return qs ? `${href}?${qs}` : href;
   };
 
   const closeTools = () => {
@@ -99,27 +106,42 @@ export function TCGPageTabs({ context, initialLabels = {}, showLanguageSelector 
           {visibleTabs.map((item) => {
             if (!item.path) return null;
             const Icon = item.icon;
-            const isActive = destination?.id === item.id
-              || (destination?.id === 'collection-start' && item.id === 'collection')
-              || (destination?.id === 'investments' && item.id === 'sealed-portfolio');
-            const isExactPage = normalizedPathname === normalizeNavigationPath(item.path);
+            const isActive = item.id === 'collection'
+              ? (destination?.id === 'collection' || destination?.id === 'collection-start') && !isCustomBindersView
+              : destination?.id === item.id
+                || (destination?.id === 'investments' && item.id === 'sealed-portfolio');
+            const isExactPage = item.id === 'collection'
+              ? normalizedPathname === normalizeNavigationPath(item.path) && !isCustomBindersView
+              : normalizedPathname === normalizeNavigationPath(item.path);
             const itemLabel = item.id === 'collection'
               ? label('tcg.collection_cards_nav', 'Cards')
               : label(item.labelKey, item.fallback);
             return (
-              <Link
-                key={item.id}
-                href={buildHref(item.path)}
-                aria-current={isExactPage ? 'page' : isActive ? 'location' : undefined}
-                data-active={isActive ? 'true' : undefined}
-                className="tcg-local-navigation-link"
-                onMouseEnter={item.id === 'collection' ? prefetchCollection : undefined}
-                onFocus={item.id === 'collection' ? prefetchCollection : undefined}
-                onTouchStart={item.id === 'collection' ? prefetchCollection : undefined}
-              >
-                <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                <span>{itemLabel}</span>
-              </Link>
+              <span key={item.id} className="contents">
+                <Link
+                  href={buildHref(item.path)}
+                  aria-current={isExactPage ? 'page' : isActive ? 'location' : undefined}
+                  data-active={isActive ? 'true' : undefined}
+                  className="tcg-local-navigation-link"
+                  onMouseEnter={item.id === 'collection' ? prefetchCollection : undefined}
+                  onFocus={item.id === 'collection' ? prefetchCollection : undefined}
+                  onTouchStart={item.id === 'collection' ? prefetchCollection : undefined}
+                >
+                  <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>{itemLabel}</span>
+                </Link>
+                {item.id === 'collection' && isPersonalCollection ? (
+                  <Link
+                    href={buildHref('/tcg/collection', { view: 'custom' })}
+                    aria-current={isCustomBindersView ? 'page' : undefined}
+                    data-active={isCustomBindersView ? 'true' : undefined}
+                    className="tcg-local-navigation-link"
+                  >
+                    <FolderKanban aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span>{label('tcg.custom_collections.tab_custom', 'Binders')}</span>
+                  </Link>
+                ) : null}
+              </span>
             );
           })}
         </div>
