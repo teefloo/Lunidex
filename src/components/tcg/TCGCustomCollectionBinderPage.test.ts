@@ -103,6 +103,8 @@ describe('TCGCustomCollectionBinderPage', () => {
     expect(markup).toContain('data-binder-pocket-target="232"');
     expect(markup).toContain('data-binder-page-target="952"');
     expect(markup).toContain('--binder-page-width:min(100%, 952px)');
+    expect(markup).toContain('--binder-mobile-min-width:488px');
+    expect(markup).toContain('overflow-x-auto');
   });
 
   it('renders card details below artwork and preserves empty pockets on a partial page', () => {

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Minus, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -87,6 +87,8 @@ export function TCGCustomCollectionBinderPage({
   const [actionsPresentation, setActionsPresentation] = useState<BinderActionsPresentation>('dialog');
   const pocketWidth = 232;
   const pageWidth = (columns * pocketWidth) + ((columns - 1) * 8);
+  const mobileMinPocketWidth = 116;
+  const mobileMinPageWidth = (columns * mobileMinPocketWidth) + ((columns - 1) * 8);
   const actionsCardId = actionsSelection?.page === page && cards.some((detail) => getTCGCustomCollectionSortableId(detail.layoutRef) === actionsSelection.cardId)
     ? actionsSelection.cardId
     : null;
@@ -156,55 +158,58 @@ export function TCGCustomCollectionBinderPage({
         data-binder-actions-presentation={actionsPresentation}
         className="mx-auto grid w-full max-w-[80rem] grid-cols-1 gap-4 min-[1320px]:grid-cols-[minmax(0,952px)_minmax(16.5rem,1fr)]"
       >
-        <ol
-          aria-label={collectionName}
-          data-binder-pocket-target={pocketWidth}
-          data-binder-page-target={pageWidth}
-          className="mx-auto grid w-full min-w-0 gap-2 md:w-[var(--binder-page-width)]"
-          style={{
-            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-            '--binder-page-width': `min(100%, ${pageWidth}px)`,
-          } as CSSProperties}
-        >
-          {slots.map((slot) => {
-            if (slot.kind === 'empty') {
-              return (
-                <li
-                  key={`empty-${page}-${slot.index}`}
-                  aria-label={loading ? undefined : t('tcg.custom_collections.empty_pocket')}
-                  aria-hidden={loading ? true : undefined}
-                  className="flex min-h-28 min-w-0 items-center justify-center rounded-sm border border-dashed border-border/70 bg-muted/15 px-1.5 text-center text-[10px] font-bold text-muted-foreground shadow-inner sm:min-h-40 sm:px-3 sm:text-xs md:min-h-0 md:py-2"
-                >
-                  {loading ? (
-                    <span className="h-2/3 w-2/3 animate-pulse rounded-sm bg-muted/35 motion-reduce:animate-none" aria-hidden="true" />
-                  ) : (
-                    <span>{t('tcg.custom_collections.empty_pocket')}</span>
-                  )}
-                </li>
-              );
-            }
+        <div className="min-w-0 overflow-x-auto pb-1 md:overflow-visible md:pb-0">
+          <ol
+            aria-label={collectionName}
+            data-binder-pocket-target={pocketWidth}
+            data-binder-page-target={pageWidth}
+            className={`mx-auto grid w-full min-w-0 gap-2 md:min-w-0 md:w-[var(--binder-page-width)] ${columns >= 3 ? 'min-w-[var(--binder-mobile-min-width)]' : ''}`}
+            style={{
+              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+              '--binder-page-width': `min(100%, ${pageWidth}px)`,
+              ...(columns >= 3 ? { '--binder-mobile-min-width': `${mobileMinPageWidth}px` } : {}),
+            } as CSSProperties}
+          >
+            {slots.map((slot) => {
+              if (slot.kind === 'empty') {
+                return (
+                  <li
+                    key={`empty-${page}-${slot.index}`}
+                    aria-label={loading ? undefined : t('tcg.custom_collections.empty_pocket')}
+                    aria-hidden={loading ? true : undefined}
+                    className="flex min-h-28 min-w-0 items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/15 px-1.5 text-center text-[10px] font-medium text-muted-foreground sm:min-h-40 sm:px-3 sm:text-xs md:min-h-0 md:py-2"
+                  >
+                    {loading ? (
+                      <span className="h-2/3 w-2/3 animate-pulse rounded-lg bg-muted/35 motion-reduce:animate-none" aria-hidden="true" />
+                    ) : (
+                      <span>{t('tcg.custom_collections.empty_pocket')}</span>
+                    )}
+                  </li>
+                );
+              }
 
-            const cardId = getTCGCustomCollectionSortableId(slot.detail.layoutRef);
-            return (
-              <BinderPocketCard
-                key={cardId}
-                detail={slot.detail}
-                index={slot.index}
-                page={page}
-                canReorder={canReorder && !loading}
-                shouldRestoreFocus={focusCardId === cardId}
-                onFocusRestored={onFocusRestored}
-                actionsExpanded={actionsCardId === cardId}
-                actionsPanelId={actionsPresentation === 'sidebar' ? BINDER_ACTIONS_PANEL_ID : undefined}
-                onToggleActions={toggleActions}
-                onQuantityCommit={onQuantityCommit}
-                localeHref={localeHref}
-                interfaceLanguage={interfaceLanguage}
-                translate={t}
-              />
-            );
-          })}
-        </ol>
+              const cardId = getTCGCustomCollectionSortableId(slot.detail.layoutRef);
+              return (
+                <BinderPocketCard
+                  key={cardId}
+                  detail={slot.detail}
+                  index={slot.index}
+                  page={page}
+                  canReorder={canReorder && !loading}
+                  shouldRestoreFocus={focusCardId === cardId}
+                  onFocusRestored={onFocusRestored}
+                  actionsExpanded={actionsCardId === cardId}
+                  actionsPanelId={actionsPresentation === 'sidebar' ? BINDER_ACTIONS_PANEL_ID : undefined}
+                  onToggleActions={toggleActions}
+                  onQuantityCommit={onQuantityCommit}
+                  localeHref={localeHref}
+                  interfaceLanguage={interfaceLanguage}
+                  translate={t}
+                />
+              );
+            })}
+          </ol>
+        </div>
 
         {actionsPresentation === 'sidebar' && (
           <aside
@@ -389,13 +394,13 @@ function BinderPocketCard({
         className={`object-contain p-1 transition-transform duration-150 group-hover/card:scale-[1.02] motion-reduce:transition-none ${owned ? '' : 'grayscale'}`}
       />
       {!owned && (
-        <span aria-hidden="true" className="absolute inset-x-1 bottom-1 inline-flex min-h-7 items-center justify-center gap-1 rounded-sm border border-emerald-300/35 bg-background/90 px-1 text-[9px] font-black uppercase tracking-wide text-emerald-800 dark:text-emerald-200 md:hidden">
-          <Plus className="h-3 w-3" />{translate('tcg.collection_add_card')}
+        <span aria-hidden="true" className="absolute inset-x-1 bottom-1 inline-flex min-h-8 items-center justify-center gap-1 rounded-md border border-emerald-300/35 bg-background/90 px-1.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200 md:hidden">
+          <Plus className="h-3 w-3 shrink-0" />{translate('tcg.collection_add_card')}
         </span>
       )}
     </>
   );
-  const artworkClassName = 'group/card relative block aspect-[63/88] w-full min-w-0 overflow-hidden rounded-sm border border-border/50 bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  const artworkClassName = 'group/card relative block aspect-[63/88] w-full min-w-0 overflow-hidden rounded-lg border border-border/50 bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
   const localId = card.localId || ref.cardId;
   const setAndNumber = card.set?.name ? `${card.set.name} · ${localId}` : localId;
   const instanceName = quantity > 1
@@ -410,7 +415,7 @@ function BinderPocketCard({
     <li
       ref={sortableRef}
       data-sortable-id={canonicalId}
-      className={`min-w-0 rounded-sm border border-border/60 bg-card/75 p-1 shadow-inner transition-[opacity,box-shadow] sm:p-1.5 motion-reduce:transition-none ${isDragging ? 'opacity-60 ring-2 ring-primary' : ''}`}
+      className={`min-w-0 rounded-xl border border-border/60 bg-card/75 p-1 transition-[opacity,box-shadow] sm:p-1.5 motion-reduce:transition-none ${isDragging ? 'opacity-60 ring-2 ring-primary' : ''}`}
     >
       <article className="relative flex h-full min-w-0 flex-col gap-1 sm:gap-1.5">
         <div className="relative min-w-0">
@@ -440,10 +445,10 @@ function BinderPocketCard({
               {card.name}
             </Link>
           )}
-          <p className="line-clamp-2 break-words text-[10px] leading-tight text-muted-foreground sm:text-[11px]" title={setAndNumber}>
+          <p className="truncate text-[10px] leading-tight text-muted-foreground sm:text-[11px]" title={setAndNumber}>
             {setAndNumber}
           </p>
-          <p className="truncate text-[10px] font-bold leading-3 text-foreground/65 sm:text-[11px]" aria-label={getTCGCardLanguageName(ref.language, interfaceLanguage)}>
+          <p className="truncate text-[10px] font-medium leading-3 text-foreground/65 sm:text-[11px]" aria-label={getTCGCardLanguageName(ref.language, interfaceLanguage)}>
             {getTCGCardLanguageName(ref.language, interfaceLanguage)}
           </p>
           {unavailable && <p className="line-clamp-2 text-[10px] leading-tight text-amber-700 dark:text-amber-300">{translate('tcg.custom_collections.unavailable')}</p>}
@@ -457,7 +462,7 @@ function BinderPocketCard({
             disabled={!canReorder}
             aria-label={dragCardLabel}
             title={dragCardLabel}
-            className="inline-flex h-11 min-h-11 min-w-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-sm border border-border/60 bg-background/60 text-xs font-bold text-foreground/70 hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-11 min-h-11 min-w-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border/60 bg-background/60 text-xs font-medium text-foreground/70 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
             <GripVertical className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="sr-only">{dragCardLabel}</span>
@@ -471,7 +476,7 @@ function BinderPocketCard({
             aria-controls={actionsExpanded ? actionsPanelId : undefined}
             title={cardActionsLabel}
             onClick={(event) => onToggleActions(canonicalId, event.currentTarget)}
-            className="inline-flex h-11 min-h-11 min-w-11 w-11 shrink-0 items-center justify-center rounded-sm border border-border/70 bg-background/60 p-0 text-xs font-bold text-foreground/75 hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex h-11 min-h-11 min-w-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background/60 p-0 text-xs font-medium text-foreground/75 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="sr-only">{cardActionsLabel}</span>
@@ -527,10 +532,12 @@ function BinderCardActionsFields({
   return (
     <div role="group" aria-label={cardActionsLabel} data-binder-actions-fields className="mt-4 min-w-0 space-y-3">
       <label className="block min-w-0">
-        <span className="mb-1 block text-xs font-bold text-muted-foreground">{translate('tcg.custom_collections.quantity')}</span>
+        <span className="mb-1 block text-xs font-semibold text-muted-foreground">{translate('tcg.custom_collections.quantity')}</span>
         <BinderQuantityInput
           quantity={quantity}
           ariaLabel={`${translate('tcg.custom_collections.quantity')}: ${instanceName} (${ref.language})`}
+          decrementLabel={translate('tcg.collection_variant_decrease', { variant: `${instanceName} (${ref.language})` })}
+          incrementLabel={translate('tcg.collection_variant_increase', { variant: `${instanceName} (${ref.language})` })}
           onCommit={(next) => onQuantityCommit(ref, next)}
         />
       </label>
@@ -630,43 +637,72 @@ function formatCustomCollectionCurrency(value: { currency: string; amount: numbe
   }
 }
 
-function BinderQuantityInput({ quantity, ariaLabel, onCommit }: {
+function BinderQuantityInput({ quantity, ariaLabel, decrementLabel, incrementLabel, onCommit }: {
   quantity: number;
   ariaLabel: string;
+  decrementLabel: string;
+  incrementLabel: string;
   onCommit: (quantity: number) => boolean;
 }) {
   const [draft, setDraft] = useState({ quantity, value: String(quantity) });
   if (draft.quantity !== quantity) setDraft({ quantity, value: String(quantity) });
   const reset = () => setDraft({ quantity, value: String(quantity) });
+  const commitValue = (next: number) => {
+    if (!Number.isSafeInteger(next) || next < 0 || next > 9_999) {
+      reset();
+      return;
+    }
+    if (next !== quantity && !onCommit(next)) reset();
+    else setDraft({ quantity: next, value: String(next) });
+  };
   const commit = () => {
     const value = draft.value.trim();
     const next = value ? Number(value) : Number.NaN;
-    if (!Number.isSafeInteger(next) || next < 0 || next > 9_999 || (next !== quantity && !onCommit(next))) reset();
-    else setDraft({ quantity: next, value: String(next) });
+    commitValue(next);
   };
 
   return (
-    <Input
-      type="number"
-      min={0}
-      max={9999}
-      step={1}
-      inputMode="numeric"
-      value={draft.value}
-      aria-label={ariaLabel}
-      className="h-11 w-full min-w-0 px-1 text-center tabular-nums"
-      onChange={(event) => setDraft({ quantity, value: event.target.value })}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          reset();
-        }
-      }}
-    />
+    <div className="flex min-w-0 items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => commitValue(Math.max(0, quantity - 1))}
+        disabled={quantity <= 0}
+        aria-label={decrementLabel}
+        className="inline-flex h-11 min-h-11 w-11 min-w-11 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border bg-background text-foreground/80 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-45"
+      >
+        <Minus className="h-4 w-4" aria-hidden="true" />
+      </button>
+      <Input
+        type="number"
+        min={0}
+        max={9999}
+        step={1}
+        inputMode="numeric"
+        value={draft.value}
+        aria-label={ariaLabel}
+        className="h-11 w-full min-w-0 rounded-lg px-1 text-center tabular-nums"
+        onChange={(event) => setDraft({ quantity, value: event.target.value })}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            reset();
+          }
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => commitValue(Math.min(9_999, quantity + 1))}
+        disabled={quantity >= 9_999}
+        aria-label={incrementLabel}
+        className="inline-flex h-11 min-h-11 w-11 min-w-11 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border bg-background text-foreground/80 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-45"
+      >
+        <Plus className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
   );
 }

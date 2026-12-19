@@ -197,6 +197,16 @@ describe('TCGCustomCollectionDetail access states', () => {
 
     expect(container.querySelector('h1')?.textContent).toBe('Personal Binder');
     expect(container.querySelector('[data-testid="binder-page"]')?.textContent).toBe('Personal Binder');
+    // Redundant back link beneath breadcrumbs is removed when the binder exists
+    expect(container.querySelector('a[href="/fr/tcg/collection?view=custom"]')).toBeNull();
+    // Share panel is collapsed by default inside a native <details> disclosure
+    const shareDetails = container.querySelector('details');
+    expect(shareDetails).not.toBeNull();
+    expect(shareDetails?.hasAttribute('open')).toBe(false);
+    expect(shareDetails?.querySelector('summary')?.textContent).toContain('tcg.custom_collections.share_title');
+    // Grid layout selector sits inline inside the search toolbar row
+    expect(container.querySelector('#custom-collection-grid-preset')).not.toBeNull();
+    expect(container.querySelector('#custom-collection-card-filter')?.closest('.grid')?.querySelector('#custom-collection-grid-preset')).not.toBeNull();
   });
 
   it('5. renders sync status panel with retry when sync backend/chunk is unavailable', async () => {
