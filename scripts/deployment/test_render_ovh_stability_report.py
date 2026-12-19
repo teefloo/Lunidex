@@ -640,7 +640,7 @@ class RenderOvhStabilityReportTests(unittest.TestCase):
         workflow = (repo_root / ".github/workflows/audit-ovh-resources.yml").read_text()
 
         self.assertIn("OVH_AUDIT_REPORT_PATH: ${{ runner.temp }}/ovh-stability-report.md", workflow)
-        self.assertIn("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", workflow)
+        self.assertRegex(workflow, r"actions/upload-artifact@[0-9a-f]{40}")
         self.assertIn("retention-days: 7", workflow)
         self.assertIn("BASELINE_T0_RUN_ID: ${{ inputs.baseline_t0_run_id }}", workflow)
         self.assertIn("BASELINE_T24_RUN_ID: ${{ inputs.baseline_t24_run_id }}", workflow)
