@@ -67,11 +67,15 @@
   --input: #8a8694;
   --ring: #5140ad;
 
-  /* Soft pixel geometry — rounded outer surfaces, crisp inner controls. */
+  /* Soft geometry — calm rounded controls and surfaces, diffuse floating elevation. */
   --radius: 0.75rem;
+  --radius-control: 0.75rem;
+  --radius-surface: 1rem;
+  --radius-pill: 9999px;
   --border-width: 1px;
   --pixel-shadow: rgba(37, 40, 49, 0.12);
   --pixel-shadow-offset: 0px;
+  --shadow-floating: 0 12px 32px rgba(15, 18, 28, 0.08), 0 1px 2px rgba(15, 18, 28, 0.04);
   --shadow-pixel: 0 12px 32px rgba(15, 18, 28, 0.08);
   --shadow-pixel-sm: 0 2px 8px rgba(15, 18, 28, 0.05);
 
@@ -147,6 +151,7 @@
 
   --pixel-shadow: rgba(0, 0, 0, 0.28);
   --pixel-shadow-offset: 0px;
+  --shadow-floating: 0 16px 40px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.24);
   --shadow-pixel: 0 12px 32px rgba(0, 0, 0, 0.34);
   --shadow-pixel-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
 

@@ -12,7 +12,7 @@ The page is used on mobile and desktop with equal importance. Users should be ab
 
 ## Brand personality
 
-Lunidex should feel playful, tactile, nostalgic, and energetic while remaining practical. The existing Lunidex visual language—warm palette, pixel-style shadows, compact uppercase labels, card-inspired surfaces, and TCG imagery—is part of the product identity and must be preserved.
+Lunidex should feel playful, tactile, nostalgic, and energetic while remaining calm and practical. The Lunidex visual language—warm paper canvas, hairline borders, soft diffuse shadows only on floating surfaces, sentence-case typography with `tabular-nums`, card-inspired surfaces, and artwork-led hierarchy—is central to the product identity and must be preserved.
 
 ## Anti-references
 
@@ -26,7 +26,7 @@ Avoid turning the collection page into:
 ## Product principles
 
 1. Progress and missing cards are the primary information.
-2. Preserve the current page structure and visual identity while improving responsive behavior.
+2. Follow an Apple-inspired clarity and artwork-led hierarchy aligned with `DESIGN.md`: warm paper canvas, hairline borders, soft diffuse elevation only on floating surfaces, and sentence-case labels with `tabular-nums`.
 3. Prefer readable wrapping and predictable stacking over cramped controls or hidden overflow.
 4. Every action must work with pointer, touch, keyboard, and assistive technology.
 
