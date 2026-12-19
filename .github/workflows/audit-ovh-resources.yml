@@ -109,7 +109,7 @@ jobs:
       OVH_DEPLOY_USER: ${{ vars.OVH_DEPLOY_USER }}
       OVH_DEPLOY_KNOWN_HOSTS: ${{ vars.OVH_DEPLOY_KNOWN_HOSTS }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate audit slot against runner UTC date
         id: slot
@@ -388,7 +388,7 @@ jobs:
     outputs:
       audit_verdict: ${{ steps.render.outputs.audit_verdict }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Retrieve T0 and optional T+24 snapshots from prior audit run logs
         id: snapshots
@@ -561,7 +561,7 @@ jobs:
       REPORT_RESULT: ${{ needs.report.result }}
       AUDIT_VERDICT: ${{ needs.report.outputs.audit_verdict }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Enforce the audit verdict without failing report rendering
         shell: bash
