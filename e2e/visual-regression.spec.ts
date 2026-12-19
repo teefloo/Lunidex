@@ -104,6 +104,9 @@ test.describe('Visual regression suite', () => {
               document.documentElement.classList.toggle('dark', activeTheme === 'dark');
               document.documentElement.style.colorScheme = activeTheme;
               await document.fonts.ready;
+              await new Promise<void>((resolve) => {
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+              });
             }, theme);
 
             await expect(page).toHaveScreenshot(snapshotName, {
