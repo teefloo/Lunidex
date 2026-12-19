@@ -4,7 +4,7 @@ import { ArrowRight, Package, ExternalLink, Search, SlidersHorizontal } from 'lu
 import type { SealedPriceSnapshot, SealedProduct } from '@primedex/core/types/sealed';
 import Header from '@/components/layout/Header';
 import { SealedWorkspaceNavigation, type SealedWorkspaceView } from '@/components/tcg/SealedWorkspaceNavigation';
-import PublicSealedGuideSection from '@/components/tcg/PublicSealedGuideSection';
+import { PublicSealedAnalyticsDisclosure } from '@/components/tcg/PublicSealedGuideSection';
 import { PublicExpansionFilter } from '@/components/tcg/PublicExpansionFilter';
 import { hasPublicExpansionName, publicExpansionName, publicMarketContactHref, publicMarketHref, summarizePublicPrice, type PublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 import { formatPublicMarketReleaseDate, resolvePublicMarketReleaseDate } from '@/lib/tcg-sealed-market-releases';
@@ -63,12 +63,12 @@ export function MarketFrame({
   );
 }
 
-export function MarketProductImage({ product, large = false, t }: { product: SealedProduct; large?: boolean; t: Translate }) {
+export function MarketProductImage({ product, large = false, priority = false, t }: { product: SealedProduct; large?: boolean; priority?: boolean; t: Translate }) {
   const classes = large
     ? 'h-52 w-40 rounded-sm border border-border/50 bg-muted/20 sm:h-72 sm:w-56'
     : 'h-full w-full';
   return product.imageAvailable
-    ? <Image src={`/api/tcg/sealed/products/${product.cardmarketProductId}/image`} alt={t('tcg.sealed.image_alt', { name: product.name })} width={224} height={288} unoptimized className={`${classes} shrink-0 object-contain`} />
+    ? <Image src={`/api/tcg/sealed/products/${product.cardmarketProductId}/image`} alt={t('tcg.sealed.image_alt', { name: product.name })} width={224} height={288} unoptimized priority={priority} loading={priority ? 'eager' : undefined} className={`${classes} shrink-0 object-contain`} />
     : <div className={`${classes} flex shrink-0 items-center justify-center text-primary/45`}><Package aria-hidden="true" className={large ? 'h-8 w-8' : 'h-10 w-10'} /></div>;
 }
 
@@ -217,13 +217,13 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
     {data ? <>
       <div className="mt-7 flex items-end justify-between gap-3"><h2 className="text-xl font-black">{copy('products')}</h2><span className="rounded-full border border-border/60 bg-card/50 px-3 py-1.5 text-sm font-semibold tabular-nums text-foreground/70">{new Intl.NumberFormat(lang).format(data.total)} {copy('products').toLocaleLowerCase(lang)}</span></div>
       {data.pricedCount > 0 && <p className="mt-2 text-xs text-muted-foreground">{t('tcg.market_price_indicative')}</p>}
-      {data.products.length ? <div className="mt-4 grid grid-cols-2 gap-3 min-[480px]:gap-4 sm:grid-cols-3 xl:grid-cols-4">{data.products.map((product) => {
+      {data.products.length ? <div className="mt-4 grid grid-cols-2 gap-3 min-[480px]:gap-4 sm:grid-cols-3 xl:grid-cols-4">{data.products.map((product, index) => {
         const summary = summarizePublicPrice(pricesById.get(product.cardmarketProductId) ?? [], today);
         const releaseDate = isReleaseSort ? resolvePublicMarketReleaseDate(product.cardmarketProductId, product.expansionId) : null;
         return <article key={product.cardmarketProductId} className="min-w-0">
-          <Link href={`/${lang}/tcg/sealed/market/${product.cardmarketProductId}`} className="group flex h-full min-w-0 flex-col rounded-sm border border-border/60 bg-card/50 p-2.5 transition-colors hover:border-primary/55 hover:bg-card/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-3">
+          <Link href={`/${lang}/tcg/sealed/market/${product.cardmarketProductId}`} prefetch={index < 4 ? undefined : false} className="group flex h-full min-w-0 flex-col rounded-sm border border-border/60 bg-card/50 p-2.5 transition-colors hover:border-primary/55 hover:bg-card/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-3">
             <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-sm border border-border/40 bg-primary/[0.06] p-3 sm:p-5">
-              <MarketProductImage product={product} t={t} />
+              <MarketProductImage product={product} priority={index < 4} t={t} />
             </div>
             <div className="mt-3 flex min-h-14 flex-col justify-center">
               <p className="truncate text-[0.68rem] font-bold uppercase tracking-wide text-primary/85">{product.categoryName}</p>
@@ -255,28 +255,24 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
       <Link href={localeHref('/tcg', lang)} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('tcg.nav_catalog', { defaultValue: 'TCG catalog' })}</Link>
     </nav>
 
-    <details className="mt-10 rounded-sm border border-border/60 bg-card/40 p-5 sm:p-7">
-      <summary className="flex min-h-11 cursor-pointer items-center rounded-sm text-lg font-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">{t('tcg.sealed.analytics')}</summary>
-      <div className="mt-5 space-y-9">
-        <PublicSealedGuideSection />
-        {data ? <>
-          <section aria-label={copy('products')} className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-sm border border-border/60 bg-card/50 p-4"><p className="text-xs font-bold uppercase tracking-wider text-foreground/55">{copy('products')}</p><p className="mt-2 text-3xl font-black tabular-nums">{new Intl.NumberFormat(lang).format(data.total)}</p></div>
-            <div className="rounded-sm border border-border/60 bg-card/50 p-4"><p className="text-xs font-bold uppercase tracking-wider text-foreground/55">{copy('priced_products')}</p><p className="mt-2 text-3xl font-black tabular-nums">{new Intl.NumberFormat(lang).format(data.pricedCount)}</p></div>
-            <div className="rounded-sm border border-border/60 bg-card/50 p-4"><p className="text-xs font-bold uppercase tracking-wider text-foreground/55">{copy('median_price')}</p><p className="mt-2 text-3xl font-black tabular-nums">{marketMoney(data.medianCents, lang)}</p></div>
-          </section>
-          <section aria-labelledby="sealed-category-medians-heading">
-            <h2 id="sealed-category-medians-heading" className="text-xl font-black">{copy('category_medians')}</h2>
-            <div className="mt-3 flex gap-3 overflow-x-auto pb-2">{data.categories.map((category) => <Link key={category.id} href={link(lang, { q: '', page: 0, category: category.id })} className="min-w-44 rounded-sm border border-border/60 bg-card/50 p-4 hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring"><span className="block text-sm font-bold">{category.name}</span><span className="mt-2 block text-xl font-black tabular-nums">{marketMoney(category.medianCents, lang)}</span><span className="mt-1 block text-xs text-foreground/50">{category.productCount} {copy('products')}</span></Link>)}</div>
-          </section>
-        </> : null}
-        <section aria-labelledby="sealed-market-methodology-heading">
-          <h2 id="sealed-market-methodology-heading" className="text-xl font-black">{copy('methodology')}</h2>
-          <p className="mt-3 max-w-4xl text-sm leading-7 text-foreground/65">{copy('methodology_body')}</p>
-          <p className="mt-3 text-xs text-foreground/50">{t('tcg.sealed.source_prices')} · Cardmarket</p>
+    <PublicSealedAnalyticsDisclosure summary={t('tcg.sealed.analytics')} className="mt-10 rounded-sm border border-border/60 bg-card/40 p-5 sm:p-7">
+      {data ? <>
+        <section aria-label={copy('products')} className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-sm border border-border/60 bg-card/50 p-4"><p className="text-xs font-bold uppercase tracking-wider text-foreground/55">{copy('products')}</p><p className="mt-2 text-3xl font-black tabular-nums">{new Intl.NumberFormat(lang).format(data.total)}</p></div>
+          <div className="rounded-sm border border-border/60 bg-card/50 p-4"><p className="text-xs font-bold uppercase tracking-wider text-foreground/55">{copy('priced_products')}</p><p className="mt-2 text-3xl font-black tabular-nums">{new Intl.NumberFormat(lang).format(data.pricedCount)}</p></div>
+          <div className="rounded-sm border border-border/60 bg-card/50 p-4"><p className="text-xs font-bold uppercase tracking-wider text-foreground/55">{copy('median_price')}</p><p className="mt-2 text-3xl font-black tabular-nums">{marketMoney(data.medianCents, lang)}</p></div>
         </section>
-      </div>
-    </details>
+        <section aria-labelledby="sealed-category-medians-heading">
+          <h2 id="sealed-category-medians-heading" className="text-xl font-black">{copy('category_medians')}</h2>
+          <div className="mt-3 flex gap-3 overflow-x-auto pb-2">{data.categories.map((category) => <Link key={category.id} href={link(lang, { q: '', page: 0, category: category.id })} className="min-w-44 rounded-sm border border-border/60 bg-card/50 p-4 hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring"><span className="block text-sm font-bold">{category.name}</span><span className="mt-2 block text-xl font-black tabular-nums">{marketMoney(category.medianCents, lang)}</span><span className="mt-1 block text-xs text-foreground/50">{category.productCount} {copy('products')}</span></Link>)}</div>
+        </section>
+      </> : null}
+      <section aria-labelledby="sealed-market-methodology-heading">
+        <h2 id="sealed-market-methodology-heading" className="text-xl font-black">{copy('methodology')}</h2>
+        <p className="mt-3 max-w-4xl text-sm leading-7 text-foreground/65">{copy('methodology_body')}</p>
+        <p className="mt-3 text-xs text-foreground/50">{t('tcg.sealed.source_prices')} · Cardmarket</p>
+      </section>
+    </PublicSealedAnalyticsDisclosure>
     <Link href={publicMarketContactHref(lang)} className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-primary underline-offset-4 hover:underline"><ExternalLink size={16} aria-hidden="true" />{copy('report_issue')}</Link>
   </MarketFrame>;
 }

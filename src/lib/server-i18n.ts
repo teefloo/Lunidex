@@ -97,6 +97,11 @@ export function isTcgClientRoute(pathname: string): boolean {
   return /^\/(?:en|fr|es|de|it|ja|ko|zh)\/tcg(?:\/|$)/.test(normalizedPath);
 }
 
+export function isSealedMarketClientRoute(pathname: string): boolean {
+  const normalizedPath = pathname.replace(/\/+$/, '');
+  return /^\/(?:en|fr|es|de|it|ja|ko|zh)\/tcg\/sealed\/market$/.test(normalizedPath);
+}
+
 /**
  * Unrelated Pokédex, game-tool, editorial, and server-rendered namespaces that
  * are never referenced by client components mounted under `/tcg/**`.
@@ -110,6 +115,7 @@ export const TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES = [
   'breeding',
   'builds',
   'capabilities',
+  'card',
   'caught_filter',
   'collection_guide',
   'colors',
@@ -119,39 +125,68 @@ export const TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES = [
   'contact',
   'egg_groups',
   'ev_iv',
+  'favorites',
   'feedback',
   'footer',
+  'friends',
   'generations',
   'growth_rates',
   'habitats',
   'home',
   'items_page',
+  'list',
   'loading',
   'lunidex_archive',
   'lunidex_home',
   'meta',
   'moves',
   'moves_page',
+  'not_found_page',
+  'nuzlocke',
   'nuzlocke_guide',
   'offline',
   'pokedex',
   'pokedex_page',
+  'pokemon',
   'profile',
   'quiz',
+  'recently_viewed',
   'regions',
   'shapes',
+  'sort',
   'team',
   'team_guide',
   'types_page',
 ] as const;
 
+const TCG_TRIMMED_SHARED_NAMESPACES = [
+  'detail',
+  'legal',
+  'booster_guides',
+] as const;
+
+const TCG_TRIMMED_SHARED_PATHS = [
+  'detail.view_card_aria',
+  'detail.copied',
+  'detail.share',
+  'detail.weaknesses',
+  'detail.resistances',
+  'detail.moveset',
+  'legal.banner',
+  'legal.common.back_to_top',
+  'booster_guides.links.pull',
+  'booster_guides.links.value',
+] as const;
+
 /**
  * TCG routes keep their full interactive workspace and shared shell namespaces
  * while omitting unrelated Pokédex, game-tool, and server-rendered namespaces
- * from the serialized RSC client payload. The complete locale bundle remains
- * available on demand via `loadLanguage` when navigating outside `/tcg/**`.
+ * and leaf-trimming bloated shared namespaces from the serialized RSC client
+ * payload. The complete locale bundle remains available on demand via
+ * `loadLanguage` when navigating outside `/tcg/**`.
  */
 export function getTcgClientTranslations(lang: SupportedLanguage): ResourceLanguage {
+  const source = serverResources[lang].translation as unknown as Record<string, unknown>;
   const selected = {
     ...getPublicClientTranslations(lang),
   } as Record<string, unknown>;
@@ -160,7 +195,55 @@ export function getTcgClientTranslations(lang: SupportedLanguage): ResourceLangu
     delete selected[namespace];
   }
 
+  for (const namespace of TCG_TRIMMED_SHARED_NAMESPACES) {
+    delete selected[namespace];
+  }
+
+  Object.assign(selected, selectTranslationPaths(source, TCG_TRIMMED_SHARED_PATHS));
+
   return selected as ResourceLanguage;
+}
+
+export const SEALED_MARKET_CLIENT_TRANSLATION_PATHS = [
+  'common',
+  'nav',
+  'header',
+  'settings',
+  'languages',
+  'auth',
+  'pwa',
+  'command_palette',
+  'search',
+  'docs.nav_label',
+  'api_docs.nav_label',
+  'dashboard',
+  'investments.title',
+  'legal.banner',
+  'legal.common.back_to_top',
+  'booster_guides.links.pull',
+  'booster_guides.links.value',
+  'tcg.nav_catalog',
+  'tcg.nav_collection',
+  'tcg.nav_wishlist',
+  'tcg.nav_sealed_market',
+  'tcg.nav_deck_builder',
+  'tcg.page_title',
+  'tcg.collection_title',
+  'tcg.collection_cards_nav',
+  'tcg.market_price_indicative',
+  'tcg.sealed',
+  'tcg.editorial_sealed',
+] as const;
+
+/**
+ * `/tcg/sealed/market` renders its product grid, filters, and methodology on
+ * the server. Keep only the shared shell, navigation, and sealed-market client
+ * strings in the initial RSC payload; the complete locale bundle remains
+ * available via `loadLanguage` when idle or navigating to other workspaces.
+ */
+export function getSealedMarketClientTranslations(lang: SupportedLanguage): ResourceLanguage {
+  const source = serverResources[lang].translation as unknown as Record<string, unknown>;
+  return selectTranslationPaths(source, SEALED_MARKET_CLIENT_TRANSLATION_PATHS);
 }
 
 /**
