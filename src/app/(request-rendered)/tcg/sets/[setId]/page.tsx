@@ -10,11 +10,11 @@ import { getTCGSetCached, getTCGSetCardsCached } from '@/lib/api/server-cache';
 import { isTcgLangSupported } from '@/lib/api/tcg';
 import { buildInLanguage, localeHref } from '@/lib/seo';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { supportedLanguages, type SupportedLanguage } from '@/lib/languages';
+import { languageToOpenGraphLocale, supportedLanguages, type SupportedLanguage } from '@/lib/languages';
 import { getTCGCardImageCandidates, getTCGSetImageCandidates } from '@/lib/tcg-images';
 import { buildTCGDetailPath, getTCGSetCardCount, getTCGSetPreviewCards, isIndexableTCGSetCardList } from '@/lib/tcg-seo';
 import { serializeJsonLd } from '@/lib/json-ld';
-import { SITE_URL } from '@/lib/site';
+import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { normalizeTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 import { getTCGRarityLabel } from '@/lib/tcg-labels';
 
@@ -38,6 +38,16 @@ function buildSetLanguages(setId: string, tcgLanguage: TCGCardLanguage): Record<
 function formatReleaseDate(value: string | undefined, language: SupportedLanguage): string {
   if (!value || Number.isNaN(Date.parse(value))) return '—';
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(value));
+}
+
+function formatSetMetaDescription(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  name: string,
+  releaseDate: string,
+): string {
+  const hasDate = releaseDate !== '—';
+  const raw = t('tcg.set_meta_description', { name, releaseDate: hasDate ? releaseDate : '' });
+  return hasDate ? raw : raw.replace(/\s*\(\s*\)|\s*（\s*）/g, '');
 }
 
 function translateCardCategory(
@@ -114,7 +124,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
   const releaseDate = formatReleaseDate(data.set.releaseDate, language);
   const title = t('tcg.set_meta_title', { name: data.set.name, releaseDate });
-  const description = t('tcg.set_meta_description', { name: data.set.name, releaseDate });
+  const description = formatSetMetaDescription(t, data.set.name, releaseDate);
   const canonicalLanguage = language;
   const canonicalPath = buildTCGDetailPath('sets', setId, tcgLanguage);
   const ogImage = `${SITE_URL}/api/og/tcg-set?set=${encodeURIComponent(setId)}&lang=${tcgLanguage}`;
@@ -134,6 +144,8 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
       description,
       url: `/${canonicalLanguage}${canonicalPath}`,
       type: 'website',
+      locale: languageToOpenGraphLocale[canonicalLanguage],
+      siteName: SITE_NAME,
       images: [{ url: ogImage, width: 1200, height: 630, alt: data.set.name }],
     },
     twitter: { card: 'summary_large_image', title, description, images: [ogImage] },
@@ -159,7 +171,7 @@ export default async function TCGSetPage({ params, searchParams }: PageProps) {
   const previewCards = getTCGSetPreviewCards(cards);
   const path = buildTCGDetailPath('sets', setId, tcgLanguage);
   const pageTitle = t('tcg.set_meta_title', { name: set.name, releaseDate });
-  const pageDescription = t('tcg.set_meta_description', { name: set.name, releaseDate });
+  const pageDescription = formatSetMetaDescription(t, set.name, releaseDate);
   const setUrl = `${SITE_URL}${localeHref(path, language)}`;
   const setImage = getTCGSetImageCandidates(set);
   const collectionPage = {
@@ -327,6 +339,35 @@ export default async function TCGSetPage({ params, searchParams }: PageProps) {
               {t('tcg.activation.choose_set')}
             </Link>
           </section>
+
+          <nav className="mt-8 border-t border-border/35 pt-6" aria-label={t('faq.related_links_label')}>
+            <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold text-foreground/75">
+              <li>
+                <Link
+                  href={localeHref('/tcg/sealed/market', language)}
+                  className="inline-flex min-h-11 items-center underline decoration-border/70 underline-offset-4 transition-colors hover:text-primary hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                >
+                  {t('tcg.nav_sealed_market')}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={localeHref('/tcg/booster-value', language)}
+                  className="inline-flex min-h-11 items-center underline decoration-border/70 underline-offset-4 transition-colors hover:text-primary hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                >
+                  {t('booster_guides.links.value')}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href={localeHref('/tcg/pull-rates', language)}
+                  className="inline-flex min-h-11 items-center underline decoration-border/70 underline-offset-4 transition-colors hover:text-primary hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                >
+                  {t('booster_guides.links.pull')}
+                </Link>
+              </li>
+            </ul>
+          </nav>
         </main>
       </div>
     </>

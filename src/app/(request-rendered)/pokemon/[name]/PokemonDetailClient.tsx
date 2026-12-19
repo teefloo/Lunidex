@@ -1072,15 +1072,24 @@ export function PokemonDetailClient({
               {species ? (
                 <>
                   <div className="glass-panel p-6 md:p-8 rounded-sm space-y-6">
-                    <div className="flex items-center justify-between pb-4 border-b border-border/60">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border/60">
                       <h3 className="text-xl font-black text-foreground/90">{t('detail.breeding')}</h3>
-                      <Link
-                        href={localeHref(`/breeding?pokemon=${pokemon.name}`)}
-                        className="flex items-center gap-1.5 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-all"
-                      >
-                        <Egg className="h-3.5 w-3.5" /> Breeding Calculator
-                        <ExternalLink className="h-3 w-3" />
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={localeHref(`/tcg?q=${encodeURIComponent(pokemon.name)}`)}
+                          className="flex items-center gap-1.5 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider bg-secondary/50 text-foreground/80 border border-border/60 hover:bg-secondary/80 hover:text-foreground transition-all"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> {t('tcg.page_heading')}
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                        <Link
+                          href={localeHref(`/breeding?pokemon=${pokemon.name}`)}
+                          className="flex items-center gap-1.5 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-all"
+                        >
+                          <Egg className="h-3.5 w-3.5" aria-hidden="true" /> Breeding Calculator
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">

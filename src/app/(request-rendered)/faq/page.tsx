@@ -10,6 +10,7 @@ import {
   GITHUB_ISSUES_URL,
 } from '@/lib/site';
 import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { languageToOpenGraphLocale } from '@/lib/languages';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { isEditorialIndexable } from '@/lib/editorial';
 import { FAQ_LINK_DEFINITIONS } from '@/lib/faq-navigation';
@@ -40,12 +41,15 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       url: `/${lang}/faq`,
       type: 'website',
+      locale: languageToOpenGraphLocale[lang],
+      siteName: SITE_NAME,
       images: [DEFAULT_OG_IMAGE],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
+      images: [DEFAULT_OG_IMAGE.url],
     },
   };
 }

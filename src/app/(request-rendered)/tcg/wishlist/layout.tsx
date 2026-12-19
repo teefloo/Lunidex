@@ -26,18 +26,21 @@ export async function generateMetadata(): Promise<Metadata> {
       images: [DEFAULT_OG_IMAGE],
     },
     twitter: {
+      card: 'summary_large_image',
       title,
       description,
+      images: [DEFAULT_OG_IMAGE.url],
     },
   };
 }
 
 export default async function WishlistLayout({ children }: { children: React.ReactNode }) {
   const lang = await getServerLanguage();
+  const t = await getServerT();
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Lunidex', path: '/' },
     { name: 'TCG', path: '/tcg' },
-    { name: 'Wishlist', path: '/tcg/wishlist' },
+    { name: t('tcg.wishlist_title'), path: '/tcg/wishlist' },
   ], lang);
   return (
     <>
