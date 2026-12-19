@@ -301,7 +301,8 @@ test('shows the estimated value of positive custom binder quantities across lang
   await page.goto(`/en/tcg/collection/custom/${collectionId}`);
   await expect(page.getByRole('heading', { name: 'Valuation binder', level: 1 })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Estimated binder value', { exact: true })).toBeVisible();
-  await expect(page.getByText('$7.00', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('$7.00', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+  await page.getByText('Estimated binder value', { exact: true }).click();
   await expect(page.getByText('3 of 3 copies have a price.', { exact: true })).toBeVisible();
   expect(app.getState().tcgCollectionCards).toEqual([]);
   await context.close();
@@ -445,6 +446,7 @@ test('custom binder combines rarity and set filters and sorts missing prices las
   const sort = page.getByRole('combobox', { name: 'Sort cards', exact: true });
   await sort.selectOption('asc');
   await expect(cardSlots).toHaveCount(3);
+  await page.getByText('Estimated binder value', { exact: true }).click();
   await expect(page.getByText('1 known copies have no quote in the selected currency.', { exact: true })).toBeVisible();
   const ascendingNames = (await cardSlots.allTextContents()).map((text) =>
     ['Charizard', 'Alakazam', 'Card 10'].find((name) => text.includes(name)) ?? '',

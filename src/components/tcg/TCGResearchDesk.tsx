@@ -598,7 +598,7 @@ export function TCGResearchDesk({
                   onClick={() => void fetchNextPage()}
                   disabled={isFetchingNextPage}
                   aria-busy={isFetchingNextPage}
-                  className="mx-auto flex min-h-11 items-center justify-center rounded-sm border border-border/45 bg-card/55 px-5 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/60 transition-colors hover:border-primary/35 hover:bg-primary/10 hover:text-primary"
+                  className="mx-auto flex min-h-11 items-center justify-center rounded-xl border border-border/50 bg-card/55 px-5 text-xs font-semibold text-foreground/70 transition-colors hover:border-primary/35 hover:bg-primary/10 hover:text-primary"
                 >
                   {isFetchingNextPage ? t('tcg.refreshing', { defaultValue: 'Loading…' }) : isFetchNextPageError ? t('common.retry') : t('tcg.load_more_cards', { defaultValue: 'Load more cards' })}
                 </button>
@@ -619,7 +619,7 @@ export function TCGResearchDesk({
       <Sheet open={isFiltersOpen} onOpenChange={setIsFiltersOpen}>
         <SheetContent side="right" className="data-[side=right]:w-[92vw] max-w-[480px] p-0">
           <SheetHeader className="border-b border-border/50 px-5 py-4">
-            <SheetTitle className="flex items-center gap-2 text-base font-black uppercase tracking-[0.2em]">
+            <SheetTitle className="flex items-center gap-2 text-base font-semibold tracking-tight">
               <Filter className="h-4 w-4 text-primary" />
               {t('tcg.filters')}
             </SheetTitle>
@@ -631,7 +631,7 @@ export function TCGResearchDesk({
                 applyQuickPreset('latest');
                 setIsFiltersOpen(false);
               }}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm border border-border/50 bg-card/50 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/60 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border/50 bg-card/50 px-4 text-xs font-semibold text-foreground/70 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
             >
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
               {t('tcg.latest_cards')}
@@ -691,7 +691,7 @@ function DiscoveryHero({
           <p className="mt-0.5 max-w-2xl text-xs leading-5 text-foreground/55 sm:text-sm">{subtitle}</p>
         </div>
         <div className="relative isolate">
-          <div className="pointer-events-none absolute left-2.5 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm border border-border/45 bg-card/75 text-primary/80">
+          <div className="pointer-events-none absolute left-2.5 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg border border-border/45 bg-card/75 text-primary/80">
             <Search className="h-3.5 w-3.5" />
           </div>
           <input
@@ -718,7 +718,7 @@ function DiscoveryHero({
               >
                 <SelectTrigger
                   aria-label={t('tcg.filter_set')}
-                  className="glass-control h-auto min-h-11 w-full cursor-pointer justify-start whitespace-normal px-3 pl-10 text-left text-sm font-semibold transition-colors hover:border-primary focus:border-primary focus:ring-2 focus:ring-primary/25 md:max-w-[18rem] [&>span]:min-w-0"
+                  className="glass-control h-auto min-h-11 w-full cursor-pointer justify-start whitespace-normal rounded-xl px-3 pl-10 text-left text-sm font-semibold transition-colors hover:border-primary focus:border-primary focus:ring-2 focus:ring-primary/25 md:max-w-[18rem] [&>span]:min-w-0"
                 >
                   <SelectValue>
                     {selectedCollectionId ? (
@@ -738,16 +738,16 @@ function DiscoveryHero({
                 <SelectContent
                   align="start"
                   alignItemWithTrigger={false}
-                  className="max-h-[min(32rem,var(--available-height))] min-w-[min(30rem,calc(100vw-2rem))] rounded-sm border border-border/70 bg-popover/95 shadow-lg"
+                  className="max-h-[min(32rem,var(--available-height))] min-w-[min(30rem,calc(100vw-2rem))] rounded-xl border border-border/70 bg-popover/95 shadow-lg"
                 >
-                  <SelectItem value="" className="min-h-11 rounded-sm py-2.5 focus:bg-primary/10">
+                  <SelectItem value="" className="min-h-11 rounded-lg py-2.5 focus:bg-primary/10">
                     <span className="min-w-0 flex-1 whitespace-normal">{t('tcg.all_collections')}</span>
                   </SelectItem>
                   {collections.map((collection) => (
                     <SelectItem
                       key={collection.id}
                       value={collection.id}
-                      className="min-h-12 rounded-sm py-2.5 pl-2.5 focus:bg-primary/10"
+                      className="min-h-12 rounded-lg py-2.5 pl-2.5 focus:bg-primary/10"
                     >
                       <TCGSetOptionLabel
                         setId={collection.id}
@@ -763,7 +763,7 @@ function DiscoveryHero({
             )}
           </div>
           <div className="col-span-1 md:w-auto md:min-w-44 md:max-w-[15rem]">
-            <div className="relative overflow-hidden rounded-sm">
+            <div className="relative overflow-hidden rounded-xl">
               <select
                 value={sortValue}
                 onChange={(event) => {
@@ -773,7 +773,7 @@ function DiscoveryHero({
                   ];
                   onSortChange(sortBy, sortOrder);
                 }}
-                className="h-11 w-full appearance-none rounded-sm border border-border/50 bg-card/50 px-3 pr-9 text-sm font-semibold text-foreground/75 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary focus:border-primary/50 focus:outline-none focus:ring-4 focus:ring-primary/10"
+                className="h-11 w-full appearance-none rounded-xl border border-border/50 bg-card/50 px-3 pr-9 text-sm font-semibold text-foreground/75 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/15"
                 aria-label={t('tcg.sort_label')}
               >
                 <option value="name-asc">{t('tcg.sort_name_asc')}</option>
@@ -798,7 +798,7 @@ function DiscoveryHero({
           <button
             type="button"
             onClick={onOpenFilters}
-            className="col-span-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border border-primary/25 bg-primary/10 px-4 text-[11px] font-black uppercase tracking-[0.14em] text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70 md:w-auto md:justify-start"
+            className="col-span-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-4 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70 md:w-auto md:justify-start"
           >
             <Filter className="h-3.5 w-3.5" />
             {t('tcg.filters')}
@@ -807,7 +807,7 @@ function DiscoveryHero({
             <button
               type="button"
               onClick={onClearSearch}
-              className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-border/50 bg-card/50 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/45 transition-colors hover:text-[var(--action-favorite)] md:w-auto"
+              className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border/50 bg-card/50 px-4 text-xs font-semibold text-foreground/60 transition-colors hover:text-[var(--action-favorite)] md:w-auto"
             >
               {t('tcg.clear_search')}
             </button>
@@ -838,11 +838,11 @@ function ResultSummary({
       role={isFetching && count === 0 ? 'status' : undefined}
       aria-live={isFetching && count === 0 ? 'polite' : undefined}
     >
-      <span className="text-[10px] font-black uppercase tracking-[0.14em] text-foreground/40">
+      <span className="text-xs font-medium text-foreground/50">
         {isFetching ? t('tcg.refreshing') : t('tcg.cards_found')}
       </span>
       {!(isFetching && count === 0) && (
-        <span className="text-xs font-semibold text-foreground/70">
+        <span className="text-xs font-semibold tabular-nums text-foreground/80">
           {activeSetName
             ? t('tcg.card_count_in_set', { count, set: activeSetName })
             : t('tcg.results_count', { count })
@@ -906,8 +906,8 @@ function ViewModeSelector({
   ];
 
   return (
-    <fieldset className="rounded-sm border border-border/40 bg-card/35 p-3">
-      <legend className="px-1 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/35">
+    <fieldset className="rounded-xl border border-border/40 bg-card/35 p-3">
+      <legend className="px-1 text-xs font-semibold text-foreground/60">
         {t('tcg.view_mode')}
       </legend>
       <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('tcg.view_mode')}>
@@ -921,10 +921,10 @@ function ViewModeSelector({
               aria-checked={isActive}
               onClick={() => onChange(optionValue)}
               className={cn(
-                'flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-sm border px-2 py-2 text-center text-[10px] font-black uppercase leading-tight tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70',
+                'flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[11px] font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70',
                 isActive
                   ? 'border-primary/45 bg-primary/15 text-primary'
-                  : 'border-border/45 bg-card/45 text-foreground/55 hover:border-primary/25 hover:bg-primary/10 hover:text-primary',
+                  : 'border-border/45 bg-card/45 text-foreground/60 hover:border-primary/25 hover:bg-primary/10 hover:text-primary',
               )}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
@@ -954,22 +954,22 @@ function EmptyState({
   const isLimited = isTcgLangLimited(language);
 
   return (
-    <div className="flex flex-col items-center justify-center rounded-[1.75rem] border border-dashed border-border/50 bg-card/35 px-6 py-20 text-center">
-        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-sm border border-primary/20 bg-primary/10 text-primary">
-          <SearchX className="h-7 w-7" aria-hidden="true" />
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/60 bg-card/25 px-6 py-20 text-center">
+        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-border/60 bg-muted/40 text-foreground/60">
+          <SearchX className="h-6 w-6" aria-hidden="true" />
         </div>
-      <h2 className="text-2xl font-black uppercase tracking-[0.16em] text-foreground">
+      <h2 className="text-xl font-semibold tracking-tight text-foreground">
         {t('tcg.no_cards')}
       </h2>
-      <p className="mt-3 max-w-md text-sm leading-7 text-foreground/50">
+      <p className="mt-2.5 max-w-md text-sm leading-6 text-foreground/60">
         {t('tcg.no_results_hint')}
       </p>
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
         {isLimited && (
           <button
             type="button"
             onClick={onTryEnglish}
-            className="inline-flex h-11 items-center rounded-sm border border-primary/40 bg-primary/15 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-primary transition-colors hover:border-primary/60 hover:bg-primary/25"
+            className="inline-flex h-11 items-center rounded-full border border-primary/40 bg-primary/10 px-4 text-xs font-semibold text-primary transition-colors hover:border-primary/60 hover:bg-primary/15"
           >
             {t('tcg.try_english')}
           </button>
@@ -977,21 +977,21 @@ function EmptyState({
         <button
           type="button"
           onClick={onClear}
-          className="inline-flex h-11 items-center rounded-sm border border-border/45 bg-card/55 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/60 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
+          className="inline-flex h-11 items-center rounded-full border border-border/50 bg-card/55 px-4 text-xs font-semibold text-foreground/70 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
         >
           {t('tcg.reset_filters')}
         </button>
         <button
           type="button"
           onClick={onLatest}
-          className="inline-flex h-11 items-center rounded-sm border border-border/45 bg-card/55 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/60 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
+          className="inline-flex h-11 items-center rounded-full border border-border/50 bg-card/55 px-4 text-xs font-semibold text-foreground/70 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
         >
           {t('tcg.latest_cards')}
         </button>
         <button
           type="button"
           onClick={onPikachu}
-          className="inline-flex h-11 items-center rounded-sm border border-border/45 bg-card/55 px-4 text-[11px] font-black uppercase tracking-[0.18em] text-foreground/60 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
+          className="inline-flex h-11 items-center rounded-full border border-border/50 bg-card/55 px-4 text-xs font-semibold text-foreground/70 transition-colors hover:border-primary/25 hover:bg-primary/10 hover:text-primary"
         >
           {t('tcg.search_pikachu')}
         </button>
@@ -1005,16 +1005,16 @@ function CardGridSkeleton({ viewMode }: { viewMode: TCGCardViewMode }) {
   const gridClassName = isList
     ? 'grid grid-cols-1 gap-4'
     : viewMode === 'scan'
-      ? 'grid grid-cols-2 gap-2'
-      : 'grid grid-cols-2 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4';
+      ? 'grid grid-cols-2 gap-3'
+      : 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
   return (
     <div className={gridClassName}>
-      {Array.from({ length: 9 }).map((_, index) => (
+      {Array.from({ length: 12 }).map((_, index) => (
         <div
           key={index}
           className={cn(
-            'rounded-[1rem] border border-border/40 bg-card/45 motion-safe:animate-pulse',
+            'rounded-xl border border-border/40 bg-card/45 motion-safe:animate-pulse',
             isList ? 'h-44' : 'aspect-[2.05/2.88]',
           )}
         />

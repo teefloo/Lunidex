@@ -149,7 +149,7 @@ export const TCGCardItem = memo(function TCGCardItem({
         {catalogView ? (
           <>
             <div className="min-w-0">
-              <h3 className="line-clamp-2 min-h-7 overflow-hidden break-normal text-sm font-black leading-snug tracking-tight text-foreground">
+              <h3 className="line-clamp-2 min-h-7 overflow-hidden break-normal text-sm font-semibold leading-snug tracking-tight text-foreground">
                 <Link
                   href={getCardHref?.(displayCard) ?? `${localeHref(`/tcg/cards/${displayCard.id}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
                   prefetch={false}
@@ -163,7 +163,7 @@ export const TCGCardItem = memo(function TCGCardItem({
               </h3>
               <p
                 title={displayCard.set?.name}
-                className="line-clamp-2 min-h-5 overflow-hidden break-normal text-[11px] font-bold leading-snug tracking-wide text-foreground/60 sm:text-xs"
+                className="line-clamp-2 min-h-5 overflow-hidden break-normal text-[11px] font-medium leading-snug text-foreground/60 sm:text-xs"
               >
                 {displayCard.set?.id ? (
                   <Link
@@ -182,8 +182,8 @@ export const TCGCardItem = memo(function TCGCardItem({
               </p>
             </div>
 
-            <div className="flex min-w-0 items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wide text-foreground/65">
-              <span className="inline-flex min-h-7 shrink-0 items-center rounded-sm border border-border/40 bg-muted/40 px-1.5 tabular-nums">
+            <div className="flex min-w-0 items-center justify-between gap-2 text-[11px] font-medium text-foreground/65">
+              <span className="inline-flex min-h-7 shrink-0 items-center rounded-full border border-border/40 bg-muted/40 px-2 tabular-nums">
                 {displayCard.localId ? `#${displayCard.localId}` : '—'}
               </span>
               <TCGRarityBadge
@@ -199,7 +199,7 @@ export const TCGCardItem = memo(function TCGCardItem({
           <>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <h3 className="line-clamp-2 max-w-full overflow-hidden break-words text-xs font-black uppercase tracking-tight text-foreground sm:text-[13px]">
+                <h3 className="line-clamp-2 max-w-full overflow-hidden break-words text-xs font-semibold tracking-tight text-foreground sm:text-[13px]">
                   <Link
                     href={getCardHref?.(displayCard) ?? `${localeHref(`/tcg/cards/${displayCard.id}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
                     prefetch={false}
@@ -209,7 +209,7 @@ export const TCGCardItem = memo(function TCGCardItem({
                     {displayCard.name}
                   </Link>
                 </h3>
-                <p className="mt-0.5 line-clamp-2 whitespace-normal break-words text-[11px] font-black uppercase leading-snug tracking-[0.1em] text-foreground/60 sm:text-xs">
+                <p className="mt-0.5 line-clamp-2 whitespace-normal break-words text-[11px] font-medium leading-snug text-foreground/60 sm:text-xs">
                   {displayCard.set?.id ? (
                     <Link
                       href={`${localeHref(`/tcg/sets/${encodeURIComponent(displayCard.set.id)}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
@@ -225,20 +225,20 @@ export const TCGCardItem = memo(function TCGCardItem({
                 </p>
               </div>
 
-              <span className="min-w-0 max-w-[48%] break-words rounded-sm border border-border/50 bg-card/65 px-1 py-0.5 text-right text-[11px] font-black uppercase leading-tight tracking-[0.1em] text-foreground/70 sm:max-w-none sm:shrink-0 sm:text-xs">
+              <span className="min-w-0 max-w-[48%] break-words rounded-full border border-border/50 bg-card/65 px-2 py-0.5 text-right text-[11px] font-medium leading-tight text-foreground/70 sm:max-w-none sm:shrink-0 sm:text-xs">
                 {getTCGRarityLabel(displayCard.rarity, t)}
               </span>
             </div>
 
-            <div className="flex min-w-0 flex-wrap items-center gap-1 text-[10px] font-black uppercase tracking-[0.08em] text-foreground/65 sm:text-xs">
-              <span className="shrink-0 rounded-sm border border-border/40 bg-muted/40 px-1.5 py-0.5 tabular-nums">#{displayCard.localId}</span>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] font-medium text-foreground/65 sm:text-xs">
+              <span className="shrink-0 rounded-full border border-border/40 bg-muted/40 px-2 py-0.5 tabular-nums">#{displayCard.localId}</span>
               {displayCard.category && (
-                <span className="shrink-0 rounded-sm border border-border/40 bg-muted/40 px-1.5 py-0.5">
+                <span className="shrink-0 rounded-full border border-border/40 bg-muted/40 px-2 py-0.5">
                   {getTCGCategoryLabel(displayCard.category, t)}
                 </span>
               )}
               {displayCard.hp ? (
-                <span className="shrink-0 rounded-sm border border-border/40 bg-muted/40 px-1.5 py-0.5">
+                <span className="shrink-0 rounded-full border border-border/40 bg-muted/40 px-2 py-0.5 tabular-nums">
                   HP {displayCard.hp}
                 </span>
               ) : null}
@@ -265,10 +265,10 @@ export const TCGCardItem = memo(function TCGCardItem({
                 }
               }}
               className={cn(
-                'touch-target inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-lg border text-[11px] font-black uppercase tracking-[0.08em] transition-[color,background-color,border-color]',
+                'touch-target inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-[color,background-color,border-color]',
                 owned
-                  ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
-                  : 'border-border/45 bg-card/60 text-foreground/45 hover:border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-400',
+                  ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                  : 'border-border/50 bg-card/60 text-foreground/65 hover:border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-400',
               )}
               aria-pressed={ownershipPresentation.pressed}
               aria-label={t(ownershipPresentation.ariaLabelKey, { name: accessibleCardName })}
