@@ -113,32 +113,31 @@ export function TCGCollectionSetRow({
           </div>
         </Link>
 
-        <div className="min-w-0 lg:w-44 lg:text-right">
-          <p className="text-xs font-medium text-foreground/50">
-            {t('tcg.collection_set_owned_value')}
-          </p>
+        <div className="min-w-0 shrink-0 lg:w-40 lg:text-right">
           {started && valuationLoading && !valuation ? (
-            <p className="mt-1 text-sm font-medium text-foreground/50" aria-live="polite">{t('tcg.collection_loading')}</p>
+            <p className="text-xs font-medium text-foreground/50" aria-live="polite">{t('tcg.collection_loading')}</p>
           ) : valuation?.groups.length ? (
-            <p className="mt-1 break-words text-sm font-semibold leading-tight tabular-nums text-primary">
+            <p
+              className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground/85"
+              title={t('tcg.collection_set_owned_value')}
+            >
               {valuation.groups.map((group) => formatCurrency(group, interfaceLanguage)).join(' · ')}
             </p>
-          ) : started ? (
-            <p className="mt-1 text-xs font-medium text-foreground/50">{t('tcg.collection_value_unavailable')}</p>
           ) : (
-            <p className="mt-1 text-xs font-medium text-foreground/45">{t('tcg.collection_value_none_owned')}</p>
-          )}
-          {unpricedCount > 0 && (
-            <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/70">
-              {t('tcg.collection_value_partial', { count: unpricedCount })}
+            <p
+              className="text-xs font-medium tabular-nums text-foreground/45"
+              title={started ? t('tcg.collection_value_unavailable') : t('tcg.collection_value_none_owned')}
+            >
+              —
             </p>
           )}
           {started && valuation && (
-            <p className="mt-1 text-[11px] font-medium text-foreground/50">
+            <p className="mt-0.5 text-[11px] font-medium tabular-nums text-foreground/50">
               {t('tcg.collection_value_coverage', {
                 priced: valuation.pricedCount,
                 owned: valuation.ownedCount,
               })}
+              {unpricedCount > 0 ? ` · ${t('tcg.collection_value_partial', { count: unpricedCount })}` : ''}
             </p>
           )}
         </div>

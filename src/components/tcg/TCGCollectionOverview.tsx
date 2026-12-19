@@ -652,7 +652,7 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
                     filterKey: collectionFilterKey,
                     visibleCount: catalogDisplay.entries.length + TCG_COLLECTION_CATALOG_BATCH_SIZE,
                   })}
-                  className="min-h-11 rounded-sm border border-primary/35 bg-primary/10 px-4 text-[11px] font-black uppercase tracking-[0.08em] text-primary transition-[background-color,color] duration-100 hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                  className="min-h-11 rounded-full border border-primary/35 bg-primary/10 px-5 text-xs font-semibold text-primary transition-[background-color,color] duration-100 hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                 >
                   {t('tcg.collection_show_more', { defaultValue: 'Show more' })}
                 </button>
@@ -688,8 +688,8 @@ function EmptyCollectionState({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center justify-center gap-4 rounded-sm border border-dashed border-border/30 bg-card/20 px-5 py-16 text-center" role="status" aria-live="polite">
-      <p className="max-w-md text-base font-bold text-foreground/75">
+    <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-border/50 bg-card/20 px-5 py-16 text-center" role="status" aria-live="polite">
+      <p className="max-w-md text-base font-semibold text-foreground/80">
         {personal
           ? t('tcg.collection_empty_personal', { defaultValue: 'No sets have cards yet.' })
           : t('tcg.collection_no_results', { defaultValue: 'No sets match these filters.' })}
@@ -702,7 +702,7 @@ function EmptyCollectionState({
       {personal ? (
         <Link
           href={startHref}
-          className="inline-flex min-h-11 items-center rounded-sm border border-primary/40 bg-primary/10 px-4 text-[11px] font-black uppercase tracking-[0.08em] text-primary transition-[background-color,color] duration-100 hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          className="inline-flex min-h-11 items-center rounded-full border border-primary/40 bg-primary/10 px-5 text-xs font-semibold text-primary transition-[background-color,color] duration-100 hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         >
           {t('tcg.collection_add_set', { defaultValue: 'Add a set' })}
         </Link>
@@ -710,7 +710,7 @@ function EmptyCollectionState({
         <button
           type="button"
           onClick={onReset}
-          className="min-h-11 rounded-sm border border-primary/40 bg-primary/10 px-4 text-[11px] font-black uppercase tracking-[0.08em] text-primary transition-[background-color,color] duration-100 hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          className="min-h-11 rounded-full border border-primary/40 bg-primary/10 px-5 text-xs font-semibold text-primary transition-[background-color,color] duration-100 hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         >
           {t('tcg.collection_reset_filters', { defaultValue: 'Reset filters' })}
         </button>
@@ -735,8 +735,8 @@ function LegacySetAttributionRow({
   const language = selectedLanguage ?? browseLanguage;
 
   return (
-    <div className="flex min-h-12 flex-col gap-2 rounded-sm border border-amber-200/20 bg-card/35 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-      <span className="min-w-0 truncate text-sm font-bold text-amber-50">
+    <div className="flex min-h-12 flex-col gap-2 rounded-xl border border-amber-200/20 bg-card/35 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+      <span className="min-w-0 truncate text-sm font-semibold text-amber-50">
         {setId} <span className="tabular-nums text-amber-100/60">({cards.length})</span>
       </span>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
@@ -750,7 +750,7 @@ function LegacySetAttributionRow({
         <button
           type="button"
           onClick={() => onAssign(setId, language)}
-          className="min-h-11 shrink-0 rounded-sm border border-amber-200/30 px-3 text-[11px] font-black uppercase tracking-[0.08em] text-amber-100 hover:bg-amber-200/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/70"
+          className="min-h-11 shrink-0 rounded-xl border border-amber-200/30 px-3 text-xs font-semibold text-amber-100 hover:bg-amber-200/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/70"
         >
           {t('tcg.collection_attribute', { defaultValue: 'Attribute' })}
         </button>

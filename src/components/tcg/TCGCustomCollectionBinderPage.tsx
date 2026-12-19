@@ -44,6 +44,7 @@ export interface TCGCustomCollectionBinderPageProps {
   onQuantityCommit: (card: TCGCustomCollectionCard, quantity: number) => boolean;
   onRemove: (card: TCGCustomCollectionCard) => void;
   onMoveCard: (card: TCGCustomCollectionLayoutCardRef, move: TCGCustomCollectionCardMove) => void;
+  onPageChange?: (page: number) => void;
   loading?: boolean;
 }
 
@@ -77,6 +78,7 @@ export function TCGCustomCollectionBinderPage({
   onQuantityCommit,
   onRemove,
   onMoveCard,
+  onPageChange,
   loading = false,
 }: TCGCustomCollectionBinderPageProps) {
   const { t } = useTranslation();
@@ -135,6 +137,28 @@ export function TCGCustomCollectionBinderPage({
       sidebar.removeEventListener('change', updatePresentation);
     };
   }, []);
+
+  useEffect(() => {
+    if (!onPageChange || pageCount <= 1) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
+      }
+      if (actionsCardId !== null) return;
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+      if (document.querySelector('[data-dnd-dragging="true"], [aria-grabbed="true"]')) return;
+      const nextPage = event.key === 'ArrowLeft' ? page - 1 : page + 1;
+      if (nextPage < 1 || nextPage > pageCount) return;
+      event.preventDefault();
+      onPageChange(nextPage);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [actionsCardId, onPageChange, page, pageCount]);
 
   const slots: PocketSlot[] = loading
     ? Array.from({ length: capacity }, (_, index) => ({ kind: 'empty' as const, index }))
@@ -415,7 +439,7 @@ function BinderPocketCard({
     <li
       ref={sortableRef}
       data-sortable-id={canonicalId}
-      className={`min-w-0 rounded-xl border border-border/60 bg-card/75 p-1 transition-[opacity,box-shadow] sm:p-1.5 motion-reduce:transition-none ${isDragging ? 'opacity-60 ring-2 ring-primary' : ''}`}
+      className={`min-w-0 rounded-xl border border-border/50 bg-muted/30 p-1 transition-[opacity,box-shadow] sm:p-1.5 motion-reduce:transition-none ${isDragging ? 'opacity-60 ring-2 ring-primary' : ''}`}
     >
       <article className="relative flex h-full min-w-0 flex-col gap-1 sm:gap-1.5">
         <div className="relative min-w-0">
@@ -439,9 +463,9 @@ function BinderPocketCard({
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 md:gap-px">
           {unavailable ? (
-            <h2 className="line-clamp-2 break-words text-xs font-black leading-tight sm:text-sm">{card.name}</h2>
+            <h2 className="line-clamp-2 break-words text-xs font-semibold leading-tight sm:text-sm">{card.name}</h2>
           ) : (
-            <Link href={cardHref} title={card.name} className="line-clamp-2 break-words text-xs font-black leading-tight hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm">
+            <Link href={cardHref} title={card.name} className="line-clamp-2 break-words text-xs font-semibold leading-tight hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-sm">
               {card.name}
             </Link>
           )}
@@ -462,7 +486,7 @@ function BinderPocketCard({
             disabled={!canReorder}
             aria-label={dragCardLabel}
             title={dragCardLabel}
-            className="inline-flex h-11 min-h-11 min-w-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border/60 bg-background/60 text-xs font-medium text-foreground/70 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-11 min-h-11 min-w-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border/40 bg-background/40 text-xs font-medium text-foreground/60 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
             <GripVertical className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="sr-only">{dragCardLabel}</span>
@@ -476,7 +500,7 @@ function BinderPocketCard({
             aria-controls={actionsExpanded ? actionsPanelId : undefined}
             title={cardActionsLabel}
             onClick={(event) => onToggleActions(canonicalId, event.currentTarget)}
-            className="inline-flex h-11 min-h-11 min-w-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background/60 p-0 text-xs font-medium text-foreground/75 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex h-11 min-h-11 min-w-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border/40 bg-background/40 p-0 text-xs font-medium text-foreground/65 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="sr-only">{cardActionsLabel}</span>
