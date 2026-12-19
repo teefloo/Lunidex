@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQueries } from '@tanstack/react-query';
-import { ChevronDown, Search, Trophy } from 'lucide-react';
+import { ChevronDown, RotateCcw, Search, Trophy } from 'lucide-react';
 import { useMounted } from '@/hooks/useMounted';
 import { useClientLanguage, useLocaleHref } from '@/hooks/useLocaleHref';
 import { usePrimeDexStore } from '@/store/primedex';
@@ -384,13 +384,13 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h2 id="tcg-collection-summary-title" className="text-[11px] font-black uppercase tracking-[0.12em] text-foreground/70">
+            <h2 id="tcg-collection-summary-title" className="text-xs font-semibold text-foreground/75">
               {t('tcg.collection_recap_title')}
             </h2>
           </div>
           <Link
             href={localeHref(`/tcg/start?tcgLang=${encodeURIComponent(browseLanguage)}`)}
-            className="inline-flex min-h-11 items-center rounded-sm border border-primary/40 bg-primary/15 px-4 text-[11px] font-black uppercase tracking-[0.12em] text-primary transition-[background-color,color] duration-100 hover:bg-primary/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            className="inline-flex min-h-11 items-center rounded-lg border border-primary/40 bg-primary/10 px-4 text-xs font-semibold text-primary transition-[background-color,color] duration-100 hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
           >
             {t('tcg.collection_add_set', { defaultValue: 'Add a set' })}
           </Link>
@@ -403,82 +403,97 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
           />
           <Stat label={t('tcg.collection_sets_completed')} value={`${stats.completeSets}/${stats.totalSets}`} />
           <div>
-            <p className="text-[11px] font-black uppercase tracking-[0.1em] text-foreground/60">{t('tcg.collection_overall_progress')}</p>
-            <p className="mt-1 tabular-nums text-3xl font-black leading-none">{stats.totalCards > 0 && stats.ownedInCollections > 0 && stats.percentage === 0 ? '<1%' : `${stats.percentage}%`}</p>
+            <p className="text-xs font-medium text-foreground/60">{t('tcg.collection_overall_progress')}</p>
+            <p className="mt-1 tabular-nums text-3xl font-semibold leading-none">{stats.totalCards > 0 && stats.ownedInCollections > 0 && stats.percentage === 0 ? '<1%' : `${stats.percentage}%`}</p>
             <TCGProgressBar owned={stats.ownedInCollections} total={stats.totalCards} size="sm" className="mt-2 w-full" />
           </div>
         </div>
-        <section className="mt-3 rounded-sm border border-border/35 bg-card/20 px-3 py-3" aria-labelledby="tcg-collection-value-heading" aria-busy={valuationPending}>
-          <h3 id="tcg-collection-value-heading" className="text-xs font-black uppercase tracking-[0.08em] text-foreground/65">
-            {t('tcg.custom_collections.value_estimate')}
-          </h3>
+        <section className="mt-4 border-t border-border/60 pt-4" aria-labelledby="tcg-collection-value-heading" aria-busy={valuationPending}>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="tcg-collection-value-heading" className="text-xs font-semibold text-foreground/70">
+              {t('tcg.custom_collections.value_estimate')}
+            </h3>
+            {hasValuationResult && (
+              <p className="text-xs font-medium text-foreground/60">
+                {t('tcg.custom_collections.value_coverage', { priced: valuationCoverage.priced, owned: valuationCoverage.owned })}
+              </p>
+            )}
+          </div>
           <div className="mt-2">
             {valuationPending && !hasValuationResult ? (
-              <p className="mt-1 text-sm font-bold text-foreground/55" aria-live="polite">{t('tcg.collection_loading')}</p>
+              <p className="mt-1 text-sm font-medium text-foreground/60" aria-live="polite">{t('tcg.collection_loading')}</p>
             ) : totalValueGroups.length ? (
               <>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="flex flex-wrap gap-x-8 gap-y-3">
                   {totalValueGroups.map((group) => (
-                    <div key={`${group.currency}:${group.provider ?? 'unknown'}`} className="min-w-0 rounded-sm border border-primary/15 bg-primary/5 px-3 py-2">
-                      <p className="break-words text-2xl font-black tabular-nums text-primary">{formatCurrency(group, interfaceLanguage)}</p>
-                      <p className="text-[10px] font-black uppercase tracking-[0.08em] text-foreground/55">
+                    <div key={`${group.currency}:${group.provider ?? 'unknown'}`} className="min-w-0">
+                      <p className="break-words text-2xl font-semibold tabular-nums text-primary">{formatCurrency(group, interfaceLanguage)}</p>
+                      <p className="text-xs font-medium text-foreground/60">
                         {group.provider === 'cardmarket' ? 'Cardmarket' : group.provider === 'tcgplayer' ? 'TCGplayer' : t('tcg.market_price')}
                         {' · '}{t('tcg.custom_collections.value_priced_copies', { count: group.count })}
                       </p>
-                      {group.oldestPriceAt && group.newestPriceAt ? (
-                        <p className="mt-1 text-[10px] text-foreground/50">
-                          {t('tcg.custom_collections.value_source_period', {
-                            from: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.oldestPriceAt)),
-                            to: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.newestPriceAt)),
-                            defaultValue: 'Source dates: {{from}} to {{to}}',
-                          })}
-                        </p>
-                      ) : (
-                        <p className="mt-1 text-[10px] text-foreground/50">{t('tcg.market_provider_timestamp_unavailable')}</p>
-                      )}
-                      {(group.staleCount ?? 0) > 0 && (
-                        <p className="mt-1 text-[10px] font-bold text-amber-700 dark:text-amber-200/80">
-                          {t('tcg.custom_collections.value_stale_copies', { count: group.staleCount })}
-                        </p>
-                      )}
-                      {(group.missingTimestampCount ?? 0) > 0 && (
-                        <p className="mt-1 text-[10px] text-foreground/50">
-                          {t('tcg.custom_collections.value_missing_dates', { count: group.missingTimestampCount })}
-                        </p>
-                      )}
                     </div>
                   ))}
                 </div>
-                <div className="mt-3 grid gap-1 text-[11px] font-bold sm:grid-cols-3">
-                  <p>{t('tcg.custom_collections.value_coverage', { priced: valuationCoverage.priced, owned: valuationCoverage.owned })}</p>
-                  {valuationCoverage.unpriced > 0 && (
-                    <p className="text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationCoverage.unpriced })}</p>
-                  )}
-                  {valuationCoverage.unavailable > 0 && (
-                    <p className="text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationCoverage.unavailable })}</p>
-                  )}
-                </div>
-                {valuationPending && <p className="text-[11px] font-bold text-foreground/55">{t('tcg.collection_loading')}</p>}
+                {valuationCoverage.unpriced > 0 && (
+                  <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-200/80">
+                    {t('tcg.custom_collections.value_unpriced', { count: valuationCoverage.unpriced })}
+                  </p>
+                )}
+                {valuationPending && <p className="mt-1 text-xs font-medium text-foreground/55">{t('tcg.collection_loading')}</p>}
+                <details className="mt-3 text-xs text-muted-foreground">
+                  <summary className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md font-medium text-foreground/65 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
+                    {t('tcg.market_price_indicative')}
+                  </summary>
+                  <div className="mt-2 space-y-1.5 border-l border-border/60 pl-3 text-[11px] text-foreground/55">
+                    {totalValueGroups.map((group) => (
+                      <div key={`meta:${group.currency}:${group.provider ?? 'unknown'}`}>
+                        {group.oldestPriceAt && group.newestPriceAt ? (
+                          <p>
+                            {group.provider === 'cardmarket' ? 'Cardmarket' : group.provider === 'tcgplayer' ? 'TCGplayer' : t('tcg.market_price')}
+                            {' · '}
+                            {t('tcg.custom_collections.value_source_period', {
+                              from: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.oldestPriceAt)),
+                              to: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.newestPriceAt)),
+                              defaultValue: 'Source dates: {{from}} to {{to}}',
+                            })}
+                          </p>
+                        ) : (
+                          <p>{t('tcg.market_provider_timestamp_unavailable')}</p>
+                        )}
+                        {(group.staleCount ?? 0) > 0 && (
+                          <p className="font-medium text-amber-700 dark:text-amber-200/80">
+                            {t('tcg.custom_collections.value_stale_copies', { count: group.staleCount })}
+                          </p>
+                        )}
+                        {(group.missingTimestampCount ?? 0) > 0 && (
+                          <p>{t('tcg.custom_collections.value_missing_dates', { count: group.missingTimestampCount })}</p>
+                        )}
+                      </div>
+                    ))}
+                    {valuationCoverage.unavailable > 0 && (
+                      <p>{t('tcg.custom_collections.value_unknown_copies', { count: valuationCoverage.unavailable })}</p>
+                    )}
+                  </div>
+                </details>
               </>
             ) : physicalCount > 0 ? (
               <>
-                <p className="text-sm font-bold text-foreground/55">{t('tcg.custom_collections.value_unavailable')}</p>
-                <p className="mt-1 text-[11px] font-bold text-foreground/50">{t('tcg.custom_collections.value_coverage', { priced: valuationCoverage.priced, owned: valuationCoverage.owned })}</p>
-                {valuationCoverage.unpriced > 0 && <p className="mt-1 text-[11px] font-bold text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationCoverage.unpriced })}</p>}
-                {valuationCoverage.unavailable > 0 && <p className="mt-1 text-[11px] font-bold text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationCoverage.unavailable })}</p>}
+                <p className="text-sm font-medium text-foreground/60">{t('tcg.custom_collections.value_unavailable')}</p>
+                {valuationCoverage.unpriced > 0 && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationCoverage.unpriced })}</p>}
+                {valuationCoverage.unavailable > 0 && <p className="mt-1 text-xs font-medium text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationCoverage.unavailable })}</p>}
               </>
             ) : (
-              <p className="mt-1 text-sm font-bold text-foreground/55">{t('tcg.custom_collections.value_none_owned')}</p>
+              <p className="mt-1 text-sm font-medium text-foreground/60">{t('tcg.custom_collections.value_none_owned')}</p>
             )}
-            {totalValueGroups.length > 0 && <p className="mt-3 text-xs text-muted-foreground">{t('tcg.market_price_indicative')}</p>}
           </div>
         </section>
       </section>
 
       {legacyGroups.length > 0 && (
-        <section className="rounded-sm border border-amber-500/30 bg-amber-500/10 p-5" aria-labelledby="tcg-legacy-title">
+        <section className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5" aria-labelledby="tcg-legacy-title">
           <div>
-            <h2 id="tcg-legacy-title" className="text-sm font-black uppercase tracking-[0.12em] text-amber-100">
+            <h2 id="tcg-legacy-title" className="text-sm font-semibold text-amber-100">
               {t('tcg.collection_legacy_title', { defaultValue: 'Historical cards need a language' })}
             </h2>
             <p className="mt-1 max-w-2xl text-sm leading-6 text-amber-100/70">
@@ -500,15 +515,15 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
       )}
 
       <section className="space-y-4" aria-labelledby="tcg-collection-sets-title">
-        <div className="flex flex-col gap-4 rounded-sm border border-border/20 bg-card/20 p-3 sm:p-4">
+        <div className="flex flex-col gap-4 rounded-xl border border-border/50 bg-card/30 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 id="tcg-collection-sets-title" className="text-base font-black tracking-tight text-balance">
+              <h2 id="tcg-collection-sets-title" className="text-base font-semibold tracking-tight text-balance">
                 {t(urlState.view === 'mine' ? 'tcg.collection_my_sets' : 'tcg.collection_all_sets', {
                   defaultValue: urlState.view === 'mine' ? 'My sets' : 'All sets',
                 })}
               </h2>
-              <p className="mt-1 max-w-2xl text-sm text-foreground/55">
+              <p className="mt-1 max-w-2xl text-sm text-foreground/60">
                 {t(urlState.view === 'mine' ? 'tcg.collection_my_sets_description' : 'tcg.collection_all_sets_description', {
                   defaultValue: urlState.view === 'mine'
                     ? 'Your started sets, progress, and collection value.'
@@ -516,12 +531,12 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
                 })}
               </p>
             </div>
-            <div className="inline-flex min-h-11 rounded-sm border border-border/40 bg-card/50 p-1" role="group" aria-label={t('tcg.collection_view_mode', { defaultValue: 'Collection view' })}>
+            <div className="inline-flex min-h-11 rounded-lg border border-border/60 bg-secondary/40 p-1" role="group" aria-label={t('tcg.collection_view_mode', { defaultValue: 'Collection view' })}>
               <button
                 type="button"
                 onClick={() => changeView('mine')}
                 aria-pressed={urlState.view === 'mine'}
-                className={`min-h-9 rounded-sm px-3 text-[11px] font-black uppercase tracking-[0.07em] transition-[background-color,color] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${urlState.view === 'mine' ? 'bg-primary text-primary-foreground' : 'text-foreground/60 hover:text-primary'}`}
+                className={`min-h-11 rounded-md px-3.5 text-xs font-semibold transition-[background-color,color] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${urlState.view === 'mine' ? 'bg-primary text-primary-foreground' : 'text-foreground/70 hover:text-primary'}`}
               >
                 {t('tcg.collection_my_sets', { defaultValue: 'My sets' })}
               </button>
@@ -529,35 +544,37 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
                 type="button"
                 onClick={() => changeView('all')}
                 aria-pressed={urlState.view === 'all'}
-                className={`min-h-9 rounded-sm px-3 text-[11px] font-black uppercase tracking-[0.07em] transition-[background-color,color] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${urlState.view === 'all' ? 'bg-primary text-primary-foreground' : 'text-foreground/60 hover:text-primary'}`}
+                className={`min-h-11 rounded-md px-3.5 text-xs font-semibold transition-[background-color,color] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${urlState.view === 'all' ? 'bg-primary text-primary-foreground' : 'text-foreground/70 hover:text-primary'}`}
               >
                 {t('tcg.collection_all_sets', { defaultValue: 'All sets' })}
               </button>
             </div>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <div className="flex min-h-11 min-w-0 items-center gap-2 rounded-sm border border-border/35 bg-card/55 px-3 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20">
+          <div className={`grid gap-2 ${hasActiveFilters ? 'sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]' : 'sm:grid-cols-[minmax(0,1fr)_auto_auto]'}`}>
+            <div className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-border/50 bg-card/60 px-3 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20">
               <Search className="h-4 w-4 shrink-0 text-foreground/45" aria-hidden="true" />
               <label htmlFor={searchId} className="sr-only">{t('tcg.collection_search_sets')}</label>
               <input
                 id={searchId}
+                type="search"
+                enterKeyHint="search"
                 name="collection-set-search"
                 autoComplete="off"
                 value={urlState.query}
                 onChange={(event) => replaceUrlState({ ...urlState, query: event.target.value })}
                 placeholder={t('tcg.collection_search_sets_placeholder', { defaultValue: 'Search sets…' })}
-                className="min-h-11 min-w-0 flex-1 bg-transparent text-sm font-semibold text-foreground placeholder:text-foreground/45 focus:outline-none"
+                className="min-h-11 min-w-0 flex-1 bg-transparent text-sm font-medium text-foreground placeholder:text-foreground/45 focus:outline-none"
               />
             </div>
-            <div className="flex min-h-11 items-center gap-1 rounded-sm border border-border/35 bg-card/55 pl-3 pr-2">
+            <div className="flex min-h-11 items-center gap-1 rounded-lg border border-border/50 bg-card/60 pl-3 pr-2">
               <label htmlFor={sortId} className="sr-only">{t('tcg.collection_sort_label')}</label>
               <select
                 id={sortId}
                 name="collection-set-sort"
                 value={urlState.sort}
                 onChange={(event) => changeSort(event.target.value as TCGCollectionSortMode)}
-                className="min-h-11 min-w-0 appearance-none bg-card text-[11px] font-bold text-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                className="min-h-11 min-w-0 appearance-none bg-transparent text-xs font-medium text-foreground/85 outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
               >
                 <option value="progress">{t('tcg.collection_sort_default')}</option>
                 <option value="release-newest">{t('tcg.collection_sort_release_newest')}</option>
@@ -572,10 +589,20 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
               onClick={toggleIncomplete}
               aria-pressed={urlState.incompleteOnly}
               aria-controls={setListId}
-              className={`min-h-11 rounded-sm border px-3 text-[11px] font-black uppercase tracking-[0.07em] transition-[border-color,background-color,color] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${urlState.incompleteOnly ? 'border-primary/40 bg-primary/15 text-primary' : 'border-border/35 bg-card/55 text-foreground/70 hover:border-primary/30 hover:text-primary'}`}
+              className={`min-h-11 rounded-lg border px-3.5 text-xs font-semibold transition-[border-color,background-color,color] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${urlState.incompleteOnly ? 'border-primary/40 bg-primary/15 text-primary' : 'border-border/50 bg-card/60 text-foreground/75 hover:border-primary/30 hover:text-primary'}`}
             >
               {t('tcg.collection_to_finish', { defaultValue: 'To finish' })}
             </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => replaceUrlState({ view: urlState.view, query: '', sort: 'release-newest', incompleteOnly: false })}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-transparent px-3 text-xs font-medium text-muted-foreground transition hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('tcg.collection_reset_filters', { defaultValue: 'Reset filters' })}
+              </button>
+            )}
           </div>
         </div>
 
@@ -641,9 +668,9 @@ export function TCGCollectionOverview({ collections, legacyOwnedCards = [] }: TC
 function Stat({ label, value, detail }: { label: string; value: number | string; detail?: string }) {
   return (
     <div>
-      <p className="text-[11px] font-black uppercase tracking-[0.1em] text-foreground/60">{label}</p>
-      <p className="mt-1 tabular-nums text-3xl font-black leading-none">{value}</p>
-      {detail && <p className="mt-1 text-[11px] font-bold text-foreground/50">{detail}</p>}
+      <p className="text-xs font-medium text-foreground/60">{label}</p>
+      <p className="mt-1 tabular-nums text-3xl font-semibold leading-none">{value}</p>
+      {detail && <p className="mt-1 text-xs font-medium text-foreground/50">{detail}</p>}
     </div>
   );
 }

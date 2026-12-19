@@ -4,11 +4,14 @@ import { supportedLanguages } from './languages';
 import {
   getEditorialClientTranslations,
   getPublicClientTranslations,
+  getSealedMarketClientTranslations,
   getStaticLocaleClientTranslations,
   getTcgClientTranslations,
   getServerTranslations,
   isEditorialClientRoute,
+  isSealedMarketClientRoute,
   isTcgClientRoute,
+  SEALED_MARKET_CLIENT_TRANSLATION_PATHS,
   STATIC_LOCALE_CLIENT_TRANSLATION_PATHS,
   TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES,
 } from './server-i18n';
@@ -138,24 +141,31 @@ describe('getTcgClientTranslations', () => {
     'auth',
     'tcg',
     'filters',
-    'sort',
     'search',
     'types',
-    'legal',
     'pwa',
     'command_palette',
     'investments',
     'languages',
-    'dashboard',
-    'booster_guides',
-    'detail',
     'stats',
     'share_menu',
-    'friends',
-    'nuzlocke',
+    'dashboard',
   ] as const;
 
-  it('prunes unrelated namespaces while preserving all critical TCG namespaces in every locale', () => {
+  const requiredTrimmedPaths = [
+    'detail.view_card_aria',
+    'detail.copied',
+    'detail.share',
+    'detail.weaknesses',
+    'detail.resistances',
+    'detail.moveset',
+    'legal.banner',
+    'legal.common.back_to_top',
+    'booster_guides.links.pull',
+    'booster_guides.links.value',
+  ] as const;
+
+  it('prunes unrelated namespaces and leaf-trims shared namespaces in every locale', () => {
     for (const language of supportedLanguages) {
       const publicTranslations = getPublicClientTranslations(language) as unknown as Record<string, unknown>;
       const tcgTranslations = getTcgClientTranslations(language) as unknown as Record<string, unknown>;
@@ -173,12 +183,68 @@ describe('getTcgClientTranslations', () => {
         expect(tcgTranslations[namespace], `${language}:${namespace}`).toEqual(serverTranslations[namespace]);
       }
 
+      for (const path of requiredTrimmedPaths) {
+        const segments = path.split('.');
+        let selectedValue: unknown = tcgTranslations;
+        let serverValue: unknown = serverTranslations;
+        for (const segment of segments) {
+          selectedValue = (selectedValue as Record<string, unknown> | undefined)?.[segment];
+          serverValue = (serverValue as Record<string, unknown> | undefined)?.[segment];
+        }
+        expect(serverValue, `${language}:${path} should exist`).not.toBeUndefined();
+        expect(selectedValue, `${language}:${path}`).toEqual(serverValue);
+      }
+
+      expect(tcgTranslations).not.toHaveProperty('detail.base_stats');
+      expect(tcgTranslations).not.toHaveProperty('booster_guides.pull');
       expect(tcgTranslations.docs).toEqual(publicTranslations.docs);
       expect(tcgTranslations.api_docs).toEqual(publicTranslations.api_docs);
 
       const beforeBytes = Buffer.byteLength(JSON.stringify(publicTranslations));
       const afterBytes = Buffer.byteLength(JSON.stringify(tcgTranslations));
-      expect(afterBytes, `${language} TCG bundle should be at least 40% smaller`).toBeLessThan(beforeBytes * 0.6);
+      expect(afterBytes, `${language} TCG bundle should be at least 50% smaller`).toBeLessThan(beforeBytes * 0.5);
+    }
+  });
+});
+
+describe('isSealedMarketClientRoute', () => {
+  it('matches only locale-prefixed /tcg/sealed/market routes', () => {
+    expect(isSealedMarketClientRoute('/fr/tcg/sealed/market')).toBe(true);
+    expect(isSealedMarketClientRoute('/en/tcg/sealed/market/')).toBe(true);
+    expect(isSealedMarketClientRoute('/fr/tcg/sealed/market/12345')).toBe(false);
+    expect(isSealedMarketClientRoute('/fr/tcg/sealed')).toBe(false);
+    expect(isSealedMarketClientRoute('/fr/tcg')).toBe(false);
+    expect(isSealedMarketClientRoute('/fr/pokedex')).toBe(false);
+  });
+});
+
+describe('getSealedMarketClientTranslations', () => {
+  it('ships only the sealed-market and shell strings in every locale', () => {
+    for (const language of supportedLanguages) {
+      const selected = getSealedMarketClientTranslations(language) as unknown as Record<string, unknown>;
+      const serverTranslations = getServerTranslations(language) as unknown as Record<string, unknown>;
+
+      for (const path of SEALED_MARKET_CLIENT_TRANSLATION_PATHS) {
+        const segments = path.split('.');
+        let selectedValue: unknown = selected;
+        let serverValue: unknown = serverTranslations;
+
+        for (const segment of segments) {
+          selectedValue = (selectedValue as Record<string, unknown> | undefined)?.[segment];
+          serverValue = (serverValue as Record<string, unknown> | undefined)?.[segment];
+        }
+
+        expect(serverValue, `${language}:${path} should exist`).not.toBeUndefined();
+        expect(selectedValue, `${language}:${path}`).toEqual(serverValue);
+      }
+
+      expect(selected).not.toHaveProperty('tcg.custom_collections');
+      expect(selected).not.toHaveProperty('tcg.demo');
+      expect(selected).not.toHaveProperty('tcg.activation');
+      expect(selected).not.toHaveProperty('tcg.deck_builder');
+      expect(selected).toHaveProperty('investments.title', (serverTranslations.investments as { title: string }).title);
+      expect(selected).not.toHaveProperty('investments.subtitle');
+      expect(selected).not.toHaveProperty('investments.add');
     }
   });
 });

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Filter, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Copy, Filter, Pencil, Plus, RotateCcw, Share2, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { HoldToConfirm } from '@/components/ui/hold-to-confirm';
@@ -164,7 +164,6 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
     () => filterAndSortTCGCustomCollectionCards(manualOrderReferences, metadataDetails, viewFilters),
     [manualOrderReferences, metadataDetails, viewFilters],
   );
-  const viewPocketCount = useMemo(() => sortedReferences.reduce((total, reference) => total + Math.max(1, reference.quantity ?? 1), 0), [sortedReferences]);
   const isTemporaryView = hasTCGCustomCollectionCardViewTransform(viewFilters);
   const viewLayout = useMemo(() => isTemporaryView ? ({
     ...manualLayout,
@@ -388,17 +387,14 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
           </section>
         ) : (
           <>
-            <Link href={returnHref} className="inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />{t('tcg.custom_collections.return')}
-            </Link>
             <header className="flex flex-col gap-4 border-b border-border/50 pb-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
-                <h1 id="custom-collection-title" className="break-words text-2xl font-black tracking-tight sm:text-3xl">{collection.name}</h1>
+                <h1 id="custom-collection-title" className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{collection.name}</h1>
                 {collection.description && <p className="mt-2 max-w-3xl whitespace-pre-wrap break-words text-sm leading-6 text-foreground/65">{collection.description}</p>}
-                <p className="mt-3 text-sm font-bold text-primary">{t('tcg.custom_collections.cards_count', { count: binderPocketCount })}</p>
+                <p className="mt-2 text-sm font-medium text-primary">{t('tcg.custom_collections.cards_count', { count: binderPocketCount })}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <button ref={addPanelTriggerRef} type="button" onClick={openAddPanel} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-sm bg-primary px-4 text-sm font-black text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+                <button ref={addPanelTriggerRef} type="button" onClick={openAddPanel} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
                   <Plus className="h-4 w-4" aria-hidden="true" />{t('tcg.custom_collections.add_cards')}
                 </button>
                 <button
@@ -406,39 +402,50 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                   id="custom-collection-copy-all-trigger"
                   type="button"
                   onClick={() => { setCopyAllStatus(null); setCopyAllOpen(true); }}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border border-border px-4 text-sm font-bold hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-4 text-sm font-medium transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Copy className="h-4 w-4" aria-hidden="true" />{t('tcg.custom_collections.copy_all_cards')}
                 </button>
-                <button type="button" onClick={() => setFormOpen(true)} aria-label={`${t('tcg.custom_collections.edit_title')}: ${collection.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border px-3 hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <button type="button" onClick={() => setFormOpen(true)} aria-label={`${t('tcg.custom_collections.edit_title')}: ${collection.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border px-3 transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                 </button>
-                <button type="button" onClick={() => setDeleteOpen(true)} aria-label={`${t('tcg.custom_collections.delete')}: ${collection.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border px-3 hover:border-destructive/50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive">
+                <button type="button" onClick={() => setDeleteOpen(true)} aria-label={`${t('tcg.custom_collections.delete')}: ${collection.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border px-3 transition hover:border-destructive/50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive">
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </header>
 
-            <TCGCustomCollectionSharePanel
-              collectionId={collectionId}
-              signedIn={Boolean(user)}
-              canManage={Boolean(user) && syncStatus === 'ready'}
-              authLoading={authLoading}
-            />
+            <details className="group rounded-xl border border-border/60 bg-card/30">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-foreground/85 transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <Share2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="truncate">{t('tcg.custom_collections.share_title')}</span>
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+              </summary>
+              <div className="border-t border-border/50 p-3 sm:p-4">
+                <TCGCustomCollectionSharePanel
+                  collectionId={collectionId}
+                  signedIn={Boolean(user)}
+                  canManage={Boolean(user) && syncStatus === 'ready'}
+                  authLoading={authLoading}
+                />
+              </div>
+            </details>
 
-            <section className="rounded-sm border border-primary/20 bg-gradient-to-br from-primary/10 via-card/40 to-card/20 p-5" aria-labelledby="custom-collection-value-title" aria-busy={ownedPhysicalCount > 0 && valuationQuery.isPending}>
-              <h2 id="custom-collection-value-title" className="text-[11px] font-black uppercase tracking-[0.12em] text-foreground/70">
+            <section className="rounded-xl border border-primary/20 bg-gradient-to-br from-primary/10 via-card/40 to-card/20 p-4 sm:p-5" aria-labelledby="custom-collection-value-title" aria-busy={ownedPhysicalCount > 0 && valuationQuery.isPending}>
+              <h2 id="custom-collection-value-title" className="text-xs font-semibold text-foreground/75">
                 {t('tcg.custom_collections.estimated_value')}
               </h2>
               <p className="mt-1 text-xs leading-5 text-foreground/55">{t('tcg.custom_collections.estimated_value_disclaimer')}</p>
               {ownedPhysicalCount === 0 ? (
-                <p className="mt-3 text-sm font-bold text-foreground/55">{t('tcg.collection_value_none_owned')}</p>
+                <p className="mt-3 text-sm font-medium text-foreground/60">{t('tcg.collection_value_none_owned')}</p>
               ) : valuationQuery.isPending && !valuationQuery.isPaused ? (
-                <p className="mt-3 text-sm font-bold text-foreground/55" aria-live="polite">{t('tcg.collection_loading')}</p>
+                <p className="mt-3 text-sm font-medium text-foreground/60" aria-live="polite">{t('tcg.collection_loading')}</p>
               ) : valuationQuery.isError || (valuationQuery.isPaused && !valuationQuery.data) ? (
                 <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <p className="text-sm font-bold text-foreground/55">{t('tcg.collection_value_unavailable')}</p>
-                  <button type="button" onClick={() => void valuationQuery.refetch()} className="inline-flex min-h-11 items-center rounded-sm border border-primary/40 px-3 text-xs font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <p className="text-sm font-medium text-foreground/60">{t('tcg.collection_value_unavailable')}</p>
+                  <button type="button" onClick={() => void valuationQuery.refetch()} className="inline-flex min-h-11 items-center rounded-lg border border-primary/40 px-3 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                     {t('tcg.custom_collections.retry')}
                   </button>
                 </div>
@@ -446,128 +453,75 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                 <>
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {valuationQuery.data.groups.map((group) => (
-                      <article key={`${group.currency}:${group.provider ?? 'unknown'}`} className="min-w-0 rounded-sm border border-primary/15 bg-primary/5 px-3 py-2">
-                        <p className="break-words text-2xl font-black tabular-nums text-primary">
+                      <article key={`${group.currency}:${group.provider ?? 'unknown'}`} className="min-w-0 rounded-lg border border-primary/15 bg-primary/5 px-3 py-2">
+                        <p className="break-words text-2xl font-semibold tabular-nums text-primary">
                           {formatCustomCollectionCurrency({ currency: group.currency, amount: group.total }, interfaceLanguage)}
                         </p>
-                        <p className="text-[10px] font-black uppercase tracking-[0.08em] text-foreground/55">
+                        <p className="text-xs font-medium text-foreground/60">
                           {group.provider === 'cardmarket' ? 'Cardmarket' : group.provider === 'tcgplayer' ? 'TCGplayer' : t('tcg.market_price')}
                           {' · '}{t('tcg.custom_collections.value_priced_copies', { count: group.count })}
                         </p>
                         {group.oldestPriceAt && group.newestPriceAt ? (
-                          <p className="mt-1 text-[10px] text-foreground/50">
+                          <p className="mt-1 text-[11px] text-foreground/50">
                             {t('tcg.custom_collections.value_source_period', {
                               from: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.oldestPriceAt)),
                               to: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.newestPriceAt)),
                             })}
                           </p>
                         ) : (
-                          <p className="mt-1 text-[10px] text-foreground/50">{t('tcg.market_provider_timestamp_unavailable')}</p>
+                          <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.market_provider_timestamp_unavailable')}</p>
                         )}
-                        {(group.staleCount ?? 0) > 0 && <p className="mt-1 text-[10px] font-bold text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_stale_copies', { count: group.staleCount })}</p>}
-                        {(group.missingTimestampCount ?? 0) > 0 && <p className="mt-1 text-[10px] text-foreground/50">{t('tcg.custom_collections.value_missing_dates', { count: group.missingTimestampCount })}</p>}
+                        {(group.staleCount ?? 0) > 0 && <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_stale_copies', { count: group.staleCount })}</p>}
+                        {(group.missingTimestampCount ?? 0) > 0 && <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.custom_collections.value_missing_dates', { count: group.missingTimestampCount })}</p>}
                       </article>
                     ))}
                   </div>
-                  <p className="mt-2 text-[11px] font-bold text-foreground/55" aria-live="polite">
+                  <p className="mt-2 text-xs font-medium text-foreground/60" aria-live="polite">
                     {t('tcg.custom_collections.value_coverage', { priced: valuationQuery.data.pricedCount, owned: valuationQuery.data.ownedCount })}
                   </p>
-                  {(valuationQuery.data.unpricedCount ?? 0) > 0 && <p className="mt-1 text-[11px] font-bold text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data.unpricedCount })}</p>}
-                  {(valuationQuery.data.unavailableCount ?? 0) > 0 && <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data.unavailableCount })}</p>}
+                  {(valuationQuery.data.unpricedCount ?? 0) > 0 && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data.unpricedCount })}</p>}
+                  {(valuationQuery.data.unavailableCount ?? 0) > 0 && <p className="mt-1 text-xs text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data.unavailableCount })}</p>}
                 </>
               ) : (
                 <>
-                  <p className="mt-3 text-sm font-bold text-foreground/55">{t('tcg.custom_collections.value_unavailable')}</p>
-                  <p className="mt-1 text-[11px] font-bold text-foreground/55">
+                  <p className="mt-3 text-sm font-medium text-foreground/60">{t('tcg.custom_collections.value_unavailable')}</p>
+                  <p className="mt-1 text-xs font-medium text-foreground/60">
                     {t('tcg.custom_collections.value_coverage', { priced: valuationQuery.data?.pricedCount ?? 0, owned: valuationQuery.data?.ownedCount ?? ownedPhysicalCount })}
                   </p>
-                  {(valuationQuery.data?.unpricedCount ?? 0) > 0 && <p className="mt-1 text-[11px] font-bold text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data?.unpricedCount ?? 0 })}</p>}
-                  {(valuationQuery.data?.unavailableCount ?? ownedPhysicalCount) > 0 && <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data?.unavailableCount ?? ownedPhysicalCount })}</p>}
+                  {(valuationQuery.data?.unpricedCount ?? 0) > 0 && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data?.unpricedCount ?? 0 })}</p>}
+                  {(valuationQuery.data?.unavailableCount ?? ownedPhysicalCount) > 0 && <p className="mt-1 text-xs text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data?.unavailableCount ?? ownedPhysicalCount })}</p>}
                 </>
               )}
               {Boolean(valuationQuery.data?.groups.length) && <p className="mt-3 text-xs text-muted-foreground">{t('tcg.market_price_indicative')}</p>}
             </section>
 
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
-              <label className="block w-full max-w-xl space-y-2 text-sm font-bold" htmlFor="custom-collection-card-filter">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-end">
+              <label className="block w-full space-y-1.5 text-xs font-semibold sm:col-span-2 lg:col-span-1" htmlFor="custom-collection-card-filter">
                 <span>{t('tcg.custom_collections.search_cards')}</span>
                 <Input
                   id="custom-collection-card-filter"
                   type="search"
+                  enterKeyHint="search"
                   value={search}
                   onChange={(event) => { setSearch(event.target.value); setPage(1); }}
                   placeholder={t('tcg.custom_collections.search_cards_placeholder')}
+                  className="rounded-lg"
                 />
               </label>
-              <label className="space-y-2 text-sm font-bold">
+              <label className="space-y-1.5 text-xs font-semibold">
                 <span>{t('tcg.card_language')}</span>
-                <select aria-label={t('tcg.card_language')} value={languageFilter} onChange={(event) => { const value = event.target.value; if (value === '' || isTCGCardLanguage(value)) { setLanguageFilter(value); setPage(1); } }} className="block min-h-11 w-full rounded-sm border border-border bg-background px-3 focus-visible:ring-2 focus-visible:ring-primary">
+                <select aria-label={t('tcg.card_language')} value={languageFilter} onChange={(event) => { const value = event.target.value; if (value === '' || isTCGCardLanguage(value)) { setLanguageFilter(value); setPage(1); } }} className="block min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                   <option value="">{t('tcg.custom_collections.all_languages')}</option>
                   {[...new Set(references.map((ref) => ref.language))].sort().map((language) => <option key={language} value={language}>{getTCGCardLanguageName(language, interfaceLanguage)}</option>)}
                 </select>
               </label>
-              <button type="button" onClick={() => setFiltersOpen((current) => !current)} aria-expanded={filtersOpen} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border border-border px-3 text-xs font-black hover:border-primary/45 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                <Filter className="h-4 w-4" aria-hidden="true" />{t('tcg.catalog_filters')}
-                {Boolean(search || languageFilter || rarityFilter || setFilter || priceOrder !== 'none') && <span className="rounded-sm bg-primary/10 px-1.5 py-0.5 text-primary">{[search, languageFilter, rarityFilter, setFilter, priceOrder !== 'none' ? 'price' : ''].filter(Boolean).length}</span>}
-              </button>
-            </div>
-
-            {filtersOpen && (
-              <section className="rounded-sm border border-border/50 bg-card/35 p-3 sm:p-4" aria-label={t('tcg.catalog_filters')}>
-                {references.length > 0 && metadataQuery.isPending && !metadataQuery.isPaused ? (
-                  <p role="status" aria-busy="true" className="text-sm text-muted-foreground">{t('tcg.custom_collections.loading')}</p>
-                ) : metadataQuery.isError || (metadataQuery.isPaused && !metadataQuery.data) ? (
-                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                    <p>{t('tcg.custom_collections.load_error')}</p>
-                    <button type="button" onClick={() => void metadataQuery.refetch()} className="inline-flex min-h-11 items-center rounded-sm border border-primary/40 px-3 font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{t('tcg.custom_collections.retry')}</button>
-                  </div>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto] xl:items-end">
-                    <label className="space-y-1.5 text-xs font-bold">
-                      <span>{t('tcg.filter_rarity')}</span>
-                      <select value={rarityFilter} onChange={(event) => { setRarityFilter(event.target.value); setPage(1); }} className="block min-h-11 w-full rounded-sm border border-border bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                        <option value="">{t('tcg.custom_collections.all_rarities')}</option>
-                        {rarities.map((rarity) => <option key={rarity} value={rarity}>{rarity}</option>)}
-                      </select>
-                    </label>
-                    <label className="space-y-1.5 text-xs font-bold">
-                      <span>{t('tcg.filter_set')}</span>
-                      <select value={setFilter} onChange={(event) => { setSetFilter(event.target.value); setPage(1); }} className="block min-h-11 w-full rounded-sm border border-border bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                        <option value="">{t('tcg.custom_collections.all_sets')}</option>
-                        {sets.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                      </select>
-                    </label>
-                    <label className="space-y-1.5 text-xs font-bold">
-                      <span>{t('tcg.sort_label')}</span>
-                      <select value={priceOrder} onChange={(event) => { const value = event.target.value; if (value === 'none' || value === 'asc' || value === 'desc') { setPriceOrder(value); setPage(1); } }} className="block min-h-11 w-full rounded-sm border border-border bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                        <option value="none">{t('tcg.custom_collections.sort_added')}</option>
-                        <option value="asc">{t('tcg.sort_price_asc')}</option>
-                        <option value="desc">{t('tcg.sort_price_desc')}</option>
-                      </select>
-                    </label>
-                    {(search || languageFilter || rarityFilter || setFilter || priceOrder !== 'none') && (
-                      <button type="button" onClick={() => { setSearch(''); setLanguageFilter(''); setRarityFilter(''); setSetFilter(''); setPriceOrder('none'); setPage(1); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border border-border px-3 text-xs font-bold hover:border-primary/45 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />{t('filters.reset')}
-                      </button>
-                    )}
-                    <p className="text-[11px] text-muted-foreground sm:col-span-2 xl:col-span-full">{t('tcg.custom_collections.price_per_card')} · {displayCurrency}</p>
-                  </div>
-                )}
-              </section>
-            )}
-
-            <p className="-mt-3 text-sm text-muted-foreground" aria-live="polite">
-              {t('tcg.custom_collections.cards_count', { count: viewPocketCount })}
-            </p>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <label className="block w-full max-w-xs space-y-2 text-sm font-bold" htmlFor="custom-collection-grid-preset">
+              <label className="space-y-1.5 text-xs font-semibold" htmlFor="custom-collection-grid-preset">
                 <span>{t('tcg.custom_collections.grid_layout')}</span>
                 <select
                   id="custom-collection-grid-preset"
                   value={manualLayout.gridPreset}
                   onChange={(event) => updateGridPreset(event.target.value)}
-                  className="block min-h-11 w-full rounded-sm border border-border bg-background px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="block min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <option value="2x2">2 × 2</option>
                   <option value="3x3">3 × 3</option>
@@ -575,12 +529,61 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                   <option value="4x4">4 × 4</option>
                 </select>
               </label>
-              {isTemporaryView && (
-                <p role="status" className="max-w-2xl rounded-sm border border-primary/25 bg-primary/5 px-3 py-2 text-sm text-foreground/75">
-                  {t('tcg.custom_collections.view_only')}
-                </p>
-              )}
+              <button type="button" onClick={() => setFiltersOpen((current) => !current)} aria-expanded={filtersOpen} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-3.5 text-xs font-semibold transition hover:border-primary/45 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:col-span-2 lg:col-span-1">
+                <Filter className="h-4 w-4" aria-hidden="true" />{t('tcg.catalog_filters')}
+                {Boolean(search || languageFilter || rarityFilter || setFilter || priceOrder !== 'none') && <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-primary">{[search, languageFilter, rarityFilter, setFilter, priceOrder !== 'none' ? 'price' : ''].filter(Boolean).length}</span>}
+              </button>
             </div>
+
+            {filtersOpen && (
+              <section className="rounded-xl border border-border/50 bg-card/35 p-3 sm:p-4" aria-label={t('tcg.catalog_filters')}>
+                {references.length > 0 && metadataQuery.isPending && !metadataQuery.isPaused ? (
+                  <p role="status" aria-busy="true" className="text-sm text-muted-foreground">{t('tcg.custom_collections.loading')}</p>
+                ) : metadataQuery.isError || (metadataQuery.isPaused && !metadataQuery.data) ? (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                    <p>{t('tcg.custom_collections.load_error')}</p>
+                    <button type="button" onClick={() => void metadataQuery.refetch()} className="inline-flex min-h-11 items-center rounded-lg border border-primary/40 px-3 font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{t('tcg.custom_collections.retry')}</button>
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_auto] xl:items-end">
+                    <label className="space-y-1.5 text-xs font-semibold">
+                      <span>{t('tcg.filter_rarity')}</span>
+                      <select value={rarityFilter} onChange={(event) => { setRarityFilter(event.target.value); setPage(1); }} className="block min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <option value="">{t('tcg.custom_collections.all_rarities')}</option>
+                        {rarities.map((rarity) => <option key={rarity} value={rarity}>{rarity}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1.5 text-xs font-semibold">
+                      <span>{t('tcg.filter_set')}</span>
+                      <select value={setFilter} onChange={(event) => { setSetFilter(event.target.value); setPage(1); }} className="block min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <option value="">{t('tcg.custom_collections.all_sets')}</option>
+                        {sets.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1.5 text-xs font-semibold">
+                      <span>{t('tcg.sort_label')}</span>
+                      <select value={priceOrder} onChange={(event) => { const value = event.target.value; if (value === 'none' || value === 'asc' || value === 'desc') { setPriceOrder(value); setPage(1); } }} className="block min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <option value="none">{t('tcg.custom_collections.sort_added')}</option>
+                        <option value="asc">{t('tcg.sort_price_asc')}</option>
+                        <option value="desc">{t('tcg.sort_price_desc')}</option>
+                      </select>
+                    </label>
+                    {(search || languageFilter || rarityFilter || setFilter || priceOrder !== 'none') && (
+                      <button type="button" onClick={() => { setSearch(''); setLanguageFilter(''); setRarityFilter(''); setSetFilter(''); setPriceOrder('none'); setPage(1); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold hover:border-primary/45 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />{t('filters.reset')}
+                      </button>
+                    )}
+                    <p className="text-xs text-muted-foreground sm:col-span-2 xl:col-span-full">{t('tcg.custom_collections.price_per_card')} · {displayCurrency}</p>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {isTemporaryView && (
+              <p role="status" className="max-w-2xl rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-sm text-foreground/75">
+                {t('tcg.custom_collections.view_only')}
+              </p>
+            )}
 
             {error && <p role="alert" className="rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 

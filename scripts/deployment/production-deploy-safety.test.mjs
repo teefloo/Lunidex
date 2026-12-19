@@ -214,7 +214,7 @@ test('production dispatch requires master and explicit confirmation; image sourc
   const inputs = workflow.on.workflow_dispatch.inputs;
   const job = workflow.jobs.deploy;
   const guard = stepByName(job.steps, 'Guard the production branch and commit');
-  const checkout = job.steps.find((step) => step.uses === 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683');
+  const checkout = job.steps.find((step) => /^actions\/checkout@[0-9a-f]{40}$/.test(step.uses));
 
   assert.equal(inputs.production_commit.required, true);
   assert.equal(inputs.confirmation.required, true);

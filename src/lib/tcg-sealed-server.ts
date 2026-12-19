@@ -137,6 +137,20 @@ interface SealedProductRow {
   updated_at: string | Date;
   active: boolean;
   alias: string | null;
+  latest_day?: string | Date | null;
+  latest_source_at?: string | Date | null;
+  latest_fetched_at?: string | Date | null;
+  latest_avg_cents?: number | string | null;
+  latest_low_cents?: number | string | null;
+  latest_trend_cents?: number | string | null;
+  latest_avg1_cents?: number | string | null;
+  latest_avg7_cents?: number | string | null;
+  latest_avg30_cents?: number | string | null;
+}
+
+export interface PublicSealedCatalogueFacets {
+  expansions: Array<{ id: number; productCount: number }>;
+  categories: Array<{ id: number; name: string; productCount: number; pricedCount: number; medianCents: number | null }>;
 }
 
 interface SealedPriceRow {
@@ -706,6 +720,60 @@ export async function searchSealedCatalogue(
   };
 }
 
+function mapLatestSnapshotPrice(row: SealedProductRow): SealedPriceSnapshot | null {
+  if (row.latest_source_at == null || row.latest_day == null) return null;
+  return mapPrice({
+    cardmarket_product_id: row.cardmarket_product_id,
+    day: row.latest_day,
+    source_at: row.latest_source_at,
+    fetched_at: row.latest_fetched_at ?? row.latest_source_at,
+    avg_cents: row.latest_avg_cents ?? null,
+    low_cents: row.latest_low_cents ?? null,
+    trend_cents: row.latest_trend_cents ?? null,
+    avg1_cents: row.latest_avg1_cents ?? null,
+    avg7_cents: row.latest_avg7_cents ?? null,
+    avg30_cents: row.latest_avg30_cents ?? null,
+  });
+}
+
+export async function getPublicSealedFacets(sql: PostgresSql): Promise<PublicSealedCatalogueFacets> {
+  const [categoryRows, expansionRows] = await Promise.all([
+    sql.query(`
+      with latest as (
+        select distinct on (cardmarket_product_id) cardmarket_product_id, trend_cents
+        from public.tcg_sealed_price_snapshots
+        where source_at >= now() - interval '3 days' and source_at <= now() and trend_cents > 0
+        order by cardmarket_product_id, source_at desc
+      )
+      select p.category_id, p.category_name, count(*)::int as product_count,
+        count(latest.trend_cents)::int as priced_count,
+        percentile_cont(0.5) within group (order by latest.trend_cents)::bigint as median_cents
+      from public.tcg_sealed_products p
+      left join latest on latest.cardmarket_product_id = p.cardmarket_product_id
+      where p.active = true and p.category_id = any($1::int[])
+      group by p.category_id, p.category_name
+      order by product_count desc, p.category_name asc
+    `, [SEALED_CATEGORY_SQL]) as unknown as Promise<Array<{ category_id: number | string; category_name: string; product_count: number | string; priced_count: number | string; median_cents: number | string | null }>>,
+    sql.query(`
+      select expansion_id, count(*)::int as product_count
+      from public.tcg_sealed_products
+      where active = true and category_id = any($1::int[])
+      group by expansion_id
+      order by product_count desc, expansion_id asc
+    `, [SEALED_CATEGORY_SQL]) as unknown as Promise<Array<{ expansion_id: number | string; product_count: number | string }>>,
+  ]);
+  return {
+    expansions: expansionRows.map((row) => ({ id: Number(row.expansion_id), productCount: Number(row.product_count) })),
+    categories: categoryRows.map((row) => ({
+      id: Number(row.category_id),
+      name: row.category_name,
+      productCount: Number(row.product_count),
+      pricedCount: Number(row.priced_count),
+      medianCents: row.median_cents === null ? null : Number(row.median_cents),
+    })),
+  };
+}
+
 /** Public catalogue search. This deliberately reads only global catalogue and price data. */
 export async function searchPublicSealedCatalogue(
   sql: PostgresSql,
@@ -713,6 +781,7 @@ export async function searchPublicSealedCatalogue(
   page: number,
   pageSize = 24,
   filters: Pick<PublicMarketFilters, 'category' | 'expansion' | 'sort' | 'minPriceCents' | 'maxPriceCents' | 'pricedOnly'> = { sort: 'release-newest' },
+  options: { loadFacets?: () => Promise<PublicSealedCatalogueFacets> } = {},
 ) {
   const boundedQuery = Array.from(queryText).slice(0, 150).join('');
   const curatedExpansionId = findCuratedPublicExpansionId(boundedQuery);
@@ -766,72 +835,61 @@ export async function searchPublicSealedCatalogue(
     left join release_dates expansion_release
       on expansion_release.kind = 'expansion' and expansion_release.catalogue_id = p.expansion_id`
     : '';
-  const rows = await sql.query(`
-    with latest as (
-      select distinct on (cardmarket_product_id) cardmarket_product_id, trend_cents
-      from public.tcg_sealed_price_snapshots
-      where source_at >= now() - interval '3 days' and source_at <= now() and trend_cents > 0
-      order by cardmarket_product_id, source_at desc
-    )${releaseDatesCte}
-    select p.cardmarket_product_id, p.name, p.category_id, p.category_name,
-      p.expansion_id, p.cardmarket_url, p.image_available, p.source_at::text,
-      p.updated_at::text, p.active, null::text as alias
-    from public.tcg_sealed_products p
-    left join latest on latest.cardmarket_product_id = p.cardmarket_product_id
-    ${releaseDateJoins}
-    where ${where}
-    order by ${orderBy}
-    limit $${limitParameter} offset $${offsetParameter}
-  `, [...params, boundedSize, boundedPage * boundedSize]) as unknown as SealedProductRow[];
-  const countRows = await sql.query(`
-    with latest as (
-      select distinct on (cardmarket_product_id) cardmarket_product_id, trend_cents
-      from public.tcg_sealed_price_snapshots
-      where source_at >= now() - interval '3 days' and source_at <= now() and trend_cents > 0
-      order by cardmarket_product_id, source_at desc
-    )
-    select count(*)::int as count, count(latest.trend_cents)::int as priced_count,
-      percentile_cont(0.5) within group (order by latest.trend_cents)::bigint as median_cents
-    from public.tcg_sealed_products p
-    left join latest on latest.cardmarket_product_id = p.cardmarket_product_id
-    where ${where}
-  `, params) as unknown as Array<{ count: number | string; priced_count: number | string; median_cents: number | string | null }>;
+  const loadFacets = options.loadFacets ?? (() => getPublicSealedFacets(sql));
+  const [rows, countRows, facets] = await Promise.all([
+    sql.query(`
+      with latest as (
+        select distinct on (cardmarket_product_id)
+          cardmarket_product_id, day, source_at, fetched_at,
+          avg_cents, low_cents, trend_cents, avg1_cents, avg7_cents, avg30_cents
+        from public.tcg_sealed_price_snapshots
+        where source_at >= now() - interval '3 days' and source_at <= now() and trend_cents > 0
+        order by cardmarket_product_id, source_at desc
+      )${releaseDatesCte}
+      select p.cardmarket_product_id, p.name, p.category_id, p.category_name,
+        p.expansion_id, p.cardmarket_url, p.image_available, p.source_at::text,
+        p.updated_at::text, p.active, null::text as alias,
+        latest.day::text as latest_day,
+        latest.source_at::text as latest_source_at,
+        latest.fetched_at::text as latest_fetched_at,
+        latest.avg_cents as latest_avg_cents,
+        latest.low_cents as latest_low_cents,
+        latest.trend_cents as latest_trend_cents,
+        latest.avg1_cents as latest_avg1_cents,
+        latest.avg7_cents as latest_avg7_cents,
+        latest.avg30_cents as latest_avg30_cents
+      from public.tcg_sealed_products p
+      left join latest on latest.cardmarket_product_id = p.cardmarket_product_id
+      ${releaseDateJoins}
+      where ${where}
+      order by ${orderBy}
+      limit $${limitParameter} offset $${offsetParameter}
+    `, [...params, boundedSize, boundedPage * boundedSize]) as unknown as Promise<SealedProductRow[]>,
+    sql.query(`
+      with latest as (
+        select distinct on (cardmarket_product_id) cardmarket_product_id, trend_cents
+        from public.tcg_sealed_price_snapshots
+        where source_at >= now() - interval '3 days' and source_at <= now() and trend_cents > 0
+        order by cardmarket_product_id, source_at desc
+      )
+      select count(*)::int as count, count(latest.trend_cents)::int as priced_count,
+        percentile_cont(0.5) within group (order by latest.trend_cents)::bigint as median_cents
+      from public.tcg_sealed_products p
+      left join latest on latest.cardmarket_product_id = p.cardmarket_product_id
+      where ${where}
+    `, params) as unknown as Promise<Array<{ count: number | string; priced_count: number | string; median_cents: number | string | null }>>,
+    loadFacets(),
+  ]);
   const products = rows.map(mapProduct);
-  const prices = await getSealedPrices(sql, products.map((product) => product.cardmarketProductId), new Date(Date.now() - 35 * 86_400_000).toISOString().slice(0, 10));
-  const categoryRows = await sql.query(`
-    with latest as (
-      select distinct on (cardmarket_product_id) cardmarket_product_id, trend_cents
-      from public.tcg_sealed_price_snapshots
-      where source_at >= now() - interval '3 days' and source_at <= now() and trend_cents > 0
-      order by cardmarket_product_id, source_at desc
-    )
-    select p.category_id, p.category_name, count(*)::int as product_count,
-      count(latest.trend_cents)::int as priced_count,
-      percentile_cont(0.5) within group (order by latest.trend_cents)::bigint as median_cents
-    from public.tcg_sealed_products p
-    left join latest on latest.cardmarket_product_id = p.cardmarket_product_id
-    where p.active = true and p.category_id = any($1::int[])
-    group by p.category_id, p.category_name
-    order by product_count desc, p.category_name asc
-  `, [SEALED_CATEGORY_SQL]) as unknown as Array<{ category_id: number | string; category_name: string; product_count: number | string; priced_count: number | string; median_cents: number | string | null }>;
-  const expansionRows = await sql.query(`
-    select expansion_id, count(*)::int as product_count
-    from public.tcg_sealed_products
-    where active = true and category_id = any($1::int[])
-    group by expansion_id
-    order by product_count desc, expansion_id asc
-  `, [SEALED_CATEGORY_SQL]) as unknown as Array<{ expansion_id: number | string; product_count: number | string }>;
+  const prices = rows.flatMap((row) => {
+    const price = mapLatestSnapshotPrice(row);
+    return price ? [price] : [];
+  });
   return {
     products,
     prices,
-    expansions: expansionRows.map((row) => ({ id: Number(row.expansion_id), productCount: Number(row.product_count) })),
-    categories: categoryRows.map((row) => ({
-      id: Number(row.category_id),
-      name: row.category_name,
-      productCount: Number(row.product_count),
-      pricedCount: Number(row.priced_count),
-      medianCents: row.median_cents === null ? null : Number(row.median_cents),
-    })),
+    expansions: facets.expansions,
+    categories: facets.categories,
     total: Number(countRows[0]?.count ?? 0),
     pricedCount: Number(countRows[0]?.priced_count ?? 0),
     medianCents: countRows[0]?.median_cents == null ? null : Number(countRows[0].median_cents),

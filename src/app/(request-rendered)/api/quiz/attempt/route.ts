@@ -4,7 +4,8 @@ import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-help
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient } from '@/lib/database/postgres';
-import { ipKey, rateLimit } from '@/lib/rate-limit';
+import { ipKey } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import {
   DAILY_LEADERBOARD_CHALLENGE,
@@ -68,7 +69,7 @@ async function postQuizAttempt(request: NextRequest): Promise<NextResponse> {
   const originError = requireTrustedMutationOrigin(request);
   if (originError) return originError;
 
-  if (!rateLimit(`quiz-attempt:${ipKey(request)}`, 30)) {
+  if (!(await consumeRouteRateLimit(`quiz-attempt:${ipKey(request)}`, 30)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: noStoreHeaders() });
   }
 

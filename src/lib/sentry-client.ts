@@ -3,7 +3,7 @@
 import * as Sentry from '@sentry/nextjs';
 
 import { getProductConsent, type ProductConsent } from '@/lib/product-measurement';
-import { scrubSentryEvent, scrubSentryFeedback } from '@/lib/sentry-common';
+import { SENTRY_DATA_COLLECTION, scrubSentryEvent, scrubSentryFeedback } from '@/lib/sentry-common';
 
 type ReplayIntegration = {
   name: string;
@@ -44,7 +44,7 @@ export function initializeSentryClient(): void {
     enabled: true,
     release,
     environment: getEnvironment(),
-    sendDefaultPii: false,
+    dataCollection: SENTRY_DATA_COLLECTION,
     // Tracing and Replay integrations are added only after consent. Keeping
     // their rates configured here lets Sentry enable them lazily later.
     tracesSampleRate: getTraceSampleRate(),
@@ -56,7 +56,6 @@ export function initializeSentryClient(): void {
       Sentry.browserApiErrorsIntegration(),
       Sentry.dedupeIntegration(),
       Sentry.breadcrumbsIntegration({
-        console: false,
         dom: false,
         fetch: true,
         history: false,

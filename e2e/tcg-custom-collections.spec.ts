@@ -1116,6 +1116,9 @@ test('share link defaults to private, can reveal fields, rotate, and revoke @sha
   const rejectCookies = page.getByRole('button', { name: 'Reject all', exact: true });
   if (await rejectCookies.isVisible()) await rejectCookies.click();
   await expect(page.getByRole('heading', { name: 'Shared binder', level: 1 })).toBeVisible({ timeout: 15_000 });
+  const shareDisclosure = page.locator('details').filter({ has: sharePanel });
+  await expect(sharePanel).toBeHidden();
+  await shareDisclosure.locator('summary').click();
   await expect(sharePanel.getByText('This binder is private.', { exact: true })).toBeVisible();
   await sharePanel.getByRole('button', { name: 'Create share link', exact: true }).click();
 

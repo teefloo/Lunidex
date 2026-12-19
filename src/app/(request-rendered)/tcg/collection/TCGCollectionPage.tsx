@@ -148,7 +148,7 @@ export function TCGCollectionPage({
             </p>
             <Link
               href={localeHref(`/tcg/start?tcgLang=${collectionLanguage}`)}
-              className="mt-6 inline-flex min-h-11 items-center justify-center rounded-sm border border-primary/45 bg-primary/10 px-5 py-2 text-sm font-bold text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              className="mt-6 inline-flex min-h-11 items-center justify-center rounded-lg border border-primary/45 bg-primary/10 px-5 py-2 text-sm font-semibold text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
             >
               {t('tcg.collection_guest_cta')}
             </Link>
@@ -171,7 +171,7 @@ export function TCGCollectionPage({
                 <button
                   type="button"
                   onClick={() => setGuestCreateDialogOpen(true)}
-                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-sm bg-primary px-4 text-sm font-black text-primary-foreground shadow-[var(--shadow-pixel-sm)] hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 >
                   {t('tcg.custom_collections.create')}
                 </button>
@@ -180,7 +180,7 @@ export function TCGCollectionPage({
               <>
                 {!user && <Link
                   href={localeHref(`/tcg/start?tcgLang=${collectionLanguage}`)}
-                  className="mb-6 inline-flex min-h-12 items-center rounded-sm border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-bold text-primary hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                  className="mb-6 inline-flex min-h-12 items-center rounded-lg border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-semibold text-primary hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                 >
                   {t('tcg.demo.try_checklist')}
                 </Link>}
@@ -196,7 +196,7 @@ export function TCGCollectionPage({
               {viewTabs}
               {Boolean(user) && syncStatus === 'checking' && (
                 <span
-                  className="mb-6 inline-flex items-center gap-2 rounded-sm border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs font-bold text-foreground/70"
+                  className="mb-6 inline-flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-1.5 text-xs font-medium text-foreground/70"
                   aria-live="polite"
                 >
                   <span className="h-2 w-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
@@ -205,14 +205,14 @@ export function TCGCollectionPage({
               )}
             </div>
             {activeView === 'custom' ? <TCGCustomCollectionOverview /> : setsError && sets.length === 0 ? (
-              <div className="rounded-sm border border-destructive/30 bg-destructive/10 p-5" role="alert">
+              <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-5" role="alert">
                 <p className="text-sm text-foreground/75">
                   {t('tcg.activation.sets_load_error', { defaultValue: 'Unable to load sets right now.' })}
                 </p>
                 <button
                   type="button"
                   onClick={() => void refetchSets()}
-                  className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-sm border border-primary/40 px-4 text-sm font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                  className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-primary/40 px-4 text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                 >
                   <RefreshCw className="h-4 w-4" aria-hidden="true" />
                   {t('common.retry', { defaultValue: 'Retry' })}
@@ -221,34 +221,34 @@ export function TCGCollectionPage({
             ) : setsLoading ? (
               <div className="space-y-8" aria-busy="true" aria-live="polite">
                 <span className="sr-only">{t('tcg.collection_loading')}</span>
-                <div className="min-h-[220px] rounded-sm border border-primary/20 bg-muted/60 p-5 shadow-[var(--shadow-pixel)]">
-                  <div className="h-3 w-32 animate-pulse rounded-sm bg-primary/20" />
+                <div className="min-h-[220px] rounded-xl border border-primary/20 bg-muted/60 p-5">
+                  <div className="h-3 w-32 animate-pulse rounded-md bg-primary/20" />
                   <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {Array.from({ length: 4 }, (_, index) => (
                       <div key={index} className="space-y-2">
-                        <div className="h-2 w-20 animate-pulse rounded-sm bg-foreground/10" />
-                        <div className="h-8 w-16 animate-pulse rounded-sm bg-foreground/10" />
+                        <div className="h-2 w-20 animate-pulse rounded-md bg-foreground/10" />
+                        <div className="h-8 w-16 animate-pulse rounded-md bg-foreground/10" />
                       </div>
                     ))}
                   </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {Array.from({ length: 4 }, (_, index) => (
-                    <div key={index} className="h-24 animate-pulse rounded-sm border border-border/20 bg-card/30" />
+                    <div key={index} className="h-24 animate-pulse rounded-xl border border-border/20 bg-card/30" />
                   ))}
                 </div>
               </div>
             ) : (
               <>
                 {setsError && (
-                  <div className="mb-6 rounded-sm border border-amber-500/30 bg-amber-500/10 p-5" role="alert">
+                  <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-5" role="alert">
                     <p className="text-sm text-foreground/75">
                       {t('tcg.activation.sets_load_error', { defaultValue: 'Some collections could not be loaded.' })}
                     </p>
                     <button
                       type="button"
                       onClick={() => void refetchSets()}
-                      className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-sm border border-primary/40 px-4 text-sm font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                      className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-primary/40 px-4 text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                     >
                       <RefreshCw className="h-4 w-4" aria-hidden="true" />
                       {t('common.retry', { defaultValue: 'Retry' })}

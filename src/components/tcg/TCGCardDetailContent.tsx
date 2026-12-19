@@ -1,5 +1,6 @@
 'use client';
 
+import type { TFunction } from 'i18next';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -1011,7 +1012,7 @@ function ActionPill({
   );
 }
 
-function getCategoryLabel(category: TCGCardCategory, t: (key: string, options?: { defaultValue?: string }) => string) {
+function getCategoryLabel(category: TCGCardCategory, t: TFunction) {
   switch (category) {
     case 'Trainer':
       return t('tcg.card_category_trainer');
@@ -1039,7 +1040,7 @@ function getCategoryTone(category: TCGCardCategory) {
   }
 }
 
-function getStageLabel(stage: string, t: (key: string, options?: { defaultValue?: string }) => string) {
+function getStageLabel(stage: string, t: TFunction) {
   const mapping: Record<string, string> = {
     Basic: 'tcg.phase_basic',
     Stage1: 'tcg.phase_stage_1',
@@ -1056,7 +1057,7 @@ function getStageLabel(stage: string, t: (key: string, options?: { defaultValue?
   return mapping[stage] ? t(mapping[stage]) : stage;
 }
 
-function getTrainerTypeLabel(type: string, t: (key: string, options?: { defaultValue?: string }) => string) {
+function getTrainerTypeLabel(type: string, t: TFunction) {
   const mapping: Record<string, string> = {
     Supporter: 'tcg.trainer_type_supporter',
     Item: 'tcg.trainer_type_item',
@@ -1071,7 +1072,7 @@ function getTrainerTypeLabel(type: string, t: (key: string, options?: { defaultV
   return mapping[type] ? t(mapping[type]) : type;
 }
 
-function getEnergyTypeLabel(type: string, t: (key: string, options?: { defaultValue?: string }) => string) {
+function getEnergyTypeLabel(type: string, t: TFunction) {
   switch (type) {
     case 'Basic':
       return t('tcg.energy_type_basic');
@@ -1087,7 +1088,7 @@ function formatCardList(items: { type: string; value: string }[] | undefined, fa
   return items.map((item) => `${item.type} ${item.value}`).join(' · ');
 }
 
-function formatRetreatCost(retreat: number, t: (key: string, options?: { defaultValue?: string }) => string) {
+function formatRetreatCost(retreat: number, t: TFunction) {
   if (!retreat) return t('tcg.none');
   return Array.from({ length: retreat }).map(() => '●').join(' ');
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ipKey, rateLimit } from '@/lib/rate-limit';
+import { ipKey } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { readJsonBody, requireTrustedMutationOrigin } from '@/lib/api/route-helpers';
 import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
@@ -149,7 +150,7 @@ async function postQuizLeaderboard(request: NextRequest): Promise<NextResponse> 
   const originError = requireTrustedMutationOrigin(request);
   if (originError) return originError;
 
-  if (!rateLimit(`leaderboard-post:${ipKey(request)}`, 10)) {
+  if (!(await consumeRouteRateLimit(`leaderboard-post:${ipKey(request)}`, 10)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
   }
 
