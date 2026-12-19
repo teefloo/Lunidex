@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   getPostgresClient: vi.fn(),
   getAuthUserFromRequest: vi.fn(),
   ensureAppUser: vi.fn(),
-  rateLimit: vi.fn(),
+  consumeRouteRateLimit: vi.fn(),
   requireTrustedMutationOrigin: vi.fn(),
 }));
 
@@ -17,8 +17,8 @@ vi.mock('@/lib/auth/server', () => ({
   getAuthUserFromRequest: mocks.getAuthUserFromRequest,
   ensureAppUser: mocks.ensureAppUser,
 }));
-vi.mock('@/lib/rate-limit', () => ({
-  rateLimit: mocks.rateLimit,
+vi.mock('@/lib/rate-limit-store', () => ({
+  consumeRouteRateLimit: mocks.consumeRouteRateLimit,
 }));
 vi.mock('@/lib/api/observed-route', () => ({
   withObservedRouteHandler: (_path: string, _feature: string, handler: (request: NextRequest) => Promise<Response>) => handler,
@@ -54,7 +54,12 @@ describe('/api/user-state', () => {
     mocks.getPostgresClient.mockReturnValue(mocks.sql);
     mocks.getAuthUserFromRequest.mockResolvedValue(user);
     mocks.ensureAppUser.mockResolvedValue(true);
-    mocks.rateLimit.mockReturnValue(true);
+    mocks.consumeRouteRateLimit.mockResolvedValue({
+      allowed: true,
+      remaining: 59,
+      resetAt: Date.now() + 60_000,
+      backend: 'postgres',
+    });
     mocks.requireTrustedMutationOrigin.mockReturnValue(null);
   });
 

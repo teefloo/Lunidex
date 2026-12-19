@@ -5,7 +5,7 @@ import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient, type PostgresSql } from '@/lib/database/postgres';
 import { MAX_USER_STATE_BYTES } from '@/lib/user-state-limit';
 import { normalizeUserStateData } from '@/lib/tcg-owned-cards';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 
 interface UserStateRow {
@@ -67,7 +67,7 @@ async function getUserState(request: NextRequest): Promise<NextResponse> {
   const user = await getAuthUserFromRequest(request);
   if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
-  if (!rateLimit(`user-state-read:${user.id}`, 120)) {
+  if (!(await consumeRouteRateLimit(`user-state-read:${user.id}`, 120)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
   }
 
@@ -93,7 +93,7 @@ async function putUserState(request: NextRequest): Promise<NextResponse> {
 
   // Writes rewrite the full snapshot; the client debounces, so a generous
   // per-account ceiling only blocks runaway loops.
-  if (!rateLimit(`user-state-write:${user.id}`, 60)) {
+  if (!(await consumeRouteRateLimit(`user-state-write:${user.id}`, 60)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } });
   }
 
