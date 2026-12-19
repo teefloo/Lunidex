@@ -5,12 +5,14 @@ import Providers from './providers';
 import { cn } from '@/lib/utils';
 import {
   getEditorialClientTranslations,
+  getPokemonDetailClientTranslations,
   getPublicClientTranslations,
   getSealedMarketClientTranslations,
   getStaticLocaleClientTranslations,
   getTcgClientTranslations,
   getServerTForLanguage,
   isEditorialClientRoute,
+  isPokemonDetailClientRoute,
   isSealedMarketClientRoute,
   isTcgClientRoute,
 } from '@/lib/server-i18n';
@@ -166,17 +168,20 @@ export default function RootLayoutDocument({
   const t = getServerTForLanguage(lang);
   const isHomeRoute = /^\/(?:en|fr|es|de|it|ja|ko|zh)\/?$/.test(requestPathname);
   const isEditorialRoute = isEditorialClientRoute(requestPathname);
+  const isPokemonDetailRoute = isPokemonDetailClientRoute(requestPathname);
   const isSealedMarketRoute = isSealedMarketClientRoute(requestPathname);
   const isTcgRoute = isTcgClientRoute(requestPathname);
   const initialTranslations = isEditorialRoute
     ? getEditorialClientTranslations(lang)
-    : isSealedMarketRoute
-      ? getSealedMarketClientTranslations(lang)
-      : isTcgRoute
-        ? getTcgClientTranslations(lang)
-        : staticLocaleRoutes
-          ? getStaticLocaleClientTranslations(lang)
-          : getPublicClientTranslations(lang);
+    : isPokemonDetailRoute
+      ? getPokemonDetailClientTranslations(lang)
+      : isSealedMarketRoute
+        ? getSealedMarketClientTranslations(lang)
+        : isTcgRoute
+          ? getTcgClientTranslations(lang)
+          : staticLocaleRoutes
+            ? getStaticLocaleClientTranslations(lang)
+            : getPublicClientTranslations(lang);
   const baseUrl = SITE_URL;
   const description = t('lunidex_home.meta_description', { defaultValue: SITE_DESCRIPTION });
 
@@ -260,8 +265,8 @@ export default function RootLayoutDocument({
         <Providers
           initialLanguage={lang}
           initialTranslations={initialTranslations}
-          initialTranslationsPartial={isEditorialRoute || staticLocaleRoutes || isTcgRoute}
-          deferFullTranslationsUntilIdle={isEditorialRoute || isTcgRoute}
+          initialTranslationsPartial={isEditorialRoute || isPokemonDetailRoute || staticLocaleRoutes || isTcgRoute}
+          deferFullTranslationsUntilIdle={isEditorialRoute || isPokemonDetailRoute || isTcgRoute}
         >
           <AppContent>
             <div id="main-content" tabIndex={-1}>

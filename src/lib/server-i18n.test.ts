@@ -3,14 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { supportedLanguages } from './languages';
 import {
   getEditorialClientTranslations,
+  getPokemonDetailClientTranslations,
   getPublicClientTranslations,
   getSealedMarketClientTranslations,
   getStaticLocaleClientTranslations,
   getTcgClientTranslations,
   getServerTranslations,
   isEditorialClientRoute,
+  isPokemonDetailClientRoute,
   isSealedMarketClientRoute,
   isTcgClientRoute,
+  POKEMON_DETAIL_CLIENT_TRANSLATION_PATHS,
   SEALED_MARKET_CLIENT_TRANSLATION_PATHS,
   STATIC_LOCALE_CLIENT_TRANSLATION_PATHS,
   TCG_SERVER_ONLY_CLIENT_TRANSLATION_NAMESPACES,
@@ -245,6 +248,51 @@ describe('getSealedMarketClientTranslations', () => {
       expect(selected).toHaveProperty('investments.title', (serverTranslations.investments as { title: string }).title);
       expect(selected).not.toHaveProperty('investments.subtitle');
       expect(selected).not.toHaveProperty('investments.add');
+    }
+  });
+});
+
+describe('isPokemonDetailClientRoute', () => {
+  it('matches locale-prefixed /pokemon/[name] routes only', () => {
+    expect(isPokemonDetailClientRoute('/fr/pokemon/pikachu')).toBe(true);
+    expect(isPokemonDetailClientRoute('/en/pokemon/charizard-mega-x/')).toBe(true);
+    expect(isPokemonDetailClientRoute('/fr/pokemon')).toBe(false);
+    expect(isPokemonDetailClientRoute('/fr/pokemon/pikachu/extra')).toBe(false);
+    expect(isPokemonDetailClientRoute('/fr/pokedex')).toBe(false);
+    expect(isPokemonDetailClientRoute('/fr/tcg')).toBe(false);
+  });
+});
+
+describe('getPokemonDetailClientTranslations', () => {
+  it('ships only shell and Pokémon detail strings while shrinking the payload in every locale', () => {
+    for (const language of supportedLanguages) {
+      const publicTranslations = getPublicClientTranslations(language) as unknown as Record<string, unknown>;
+      const selected = getPokemonDetailClientTranslations(language) as unknown as Record<string, unknown>;
+      const serverTranslations = getServerTranslations(language) as unknown as Record<string, unknown>;
+
+      for (const path of POKEMON_DETAIL_CLIENT_TRANSLATION_PATHS) {
+        const segments = path.split('.');
+        let selectedValue: unknown = selected;
+        let serverValue: unknown = serverTranslations;
+
+        for (const segment of segments) {
+          selectedValue = (selectedValue as Record<string, unknown> | undefined)?.[segment];
+          serverValue = (serverValue as Record<string, unknown> | undefined)?.[segment];
+        }
+
+        expect(serverValue, `${language}:${path} should exist`).not.toBeUndefined();
+        expect(selectedValue, `${language}:${path}`).toEqual(serverValue);
+      }
+
+      expect(selected).not.toHaveProperty('tcg.sets');
+      expect(selected).not.toHaveProperty('tcg.custom_collections');
+      expect(selected).not.toHaveProperty('tcg.deck_builder');
+      expect(selected).not.toHaveProperty('dashboard.overview_heading');
+      expect(selected).not.toHaveProperty('editorial');
+
+      const beforeBytes = Buffer.byteLength(JSON.stringify(publicTranslations));
+      const afterBytes = Buffer.byteLength(JSON.stringify(selected));
+      expect(afterBytes, `${language} Pokemon detail bundle should be at least 50% smaller`).toBeLessThan(beforeBytes * 0.5);
     }
   });
 });

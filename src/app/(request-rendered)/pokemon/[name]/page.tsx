@@ -8,6 +8,7 @@ import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { PokemonDetail, PokemonForm, PokemonSpecies, PokemonEncounter, LocalizedPokemonData } from '@/types/pokemon';
 import { getBaseSpeciesName, getPokemonDisplayName } from '@/lib/form-names';
 import { getServerLanguage, getServerPokemonLanguage, getServerT } from '@/lib/server-i18n';
+import { trimPokemonForDetailClient, trimSpeciesForDetailClient } from '@/lib/pokemon-detail-payload';
 import { languageToPokemonLanguageId, languageToMetadataLocale, supportedLanguages, type SupportedLanguage } from '@/lib/languages';
 import { OG_SIZE } from '@/lib/og/theme';
 
@@ -203,8 +204,8 @@ export default async function PokemonPage({ params, searchParams }: Props) {
         homeLabel={t('common.home', { defaultValue: 'Home' })}
       />
       <PokemonDetailClient
-        initialPokemon={pokemon}
-        initialSpecies={species}
+        initialPokemon={trimPokemonForDetailClient(pokemon)}
+        initialSpecies={trimSpeciesForDetailClient(species, lang)}
         initialForm={form}
         initialLocalized={localized}
         initialEncounters={encounters}
