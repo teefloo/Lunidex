@@ -433,67 +433,96 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
               </div>
             </details>
 
-            <section className="rounded-xl border border-primary/20 bg-gradient-to-br from-primary/10 via-card/40 to-card/20 p-4 sm:p-5" aria-labelledby="custom-collection-value-title" aria-busy={ownedPhysicalCount > 0 && valuationQuery.isPending}>
-              <h2 id="custom-collection-value-title" className="text-xs font-semibold text-foreground/75">
-                {t('tcg.custom_collections.estimated_value')}
-              </h2>
-              <p className="mt-1 text-xs leading-5 text-foreground/55">{t('tcg.custom_collections.estimated_value_disclaimer')}</p>
-              {ownedPhysicalCount === 0 ? (
-                <p className="mt-3 text-sm font-medium text-foreground/60">{t('tcg.collection_value_none_owned')}</p>
-              ) : valuationQuery.isPending && !valuationQuery.isPaused ? (
-                <p className="mt-3 text-sm font-medium text-foreground/60" aria-live="polite">{t('tcg.collection_loading')}</p>
-              ) : valuationQuery.isError || (valuationQuery.isPaused && !valuationQuery.data) ? (
-                <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <p className="text-sm font-medium text-foreground/60">{t('tcg.collection_value_unavailable')}</p>
-                  <button type="button" onClick={() => void valuationQuery.refetch()} className="inline-flex min-h-11 items-center rounded-lg border border-primary/40 px-3 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    {t('tcg.custom_collections.retry')}
-                  </button>
-                </div>
-              ) : valuationQuery.data?.groups.length ? (
-                <>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {valuationQuery.data.groups.map((group) => (
-                      <article key={`${group.currency}:${group.provider ?? 'unknown'}`} className="min-w-0 rounded-lg border border-primary/15 bg-primary/5 px-3 py-2">
-                        <p className="break-words text-2xl font-semibold tabular-nums text-primary">
-                          {formatCustomCollectionCurrency({ currency: group.currency, amount: group.total }, interfaceLanguage)}
-                        </p>
-                        <p className="text-xs font-medium text-foreground/60">
-                          {group.provider === 'cardmarket' ? 'Cardmarket' : group.provider === 'tcgplayer' ? 'TCGplayer' : t('tcg.market_price')}
-                          {' · '}{t('tcg.custom_collections.value_priced_copies', { count: group.count })}
-                        </p>
-                        {group.oldestPriceAt && group.newestPriceAt ? (
-                          <p className="mt-1 text-[11px] text-foreground/50">
-                            {t('tcg.custom_collections.value_source_period', {
-                              from: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.oldestPriceAt)),
-                              to: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.newestPriceAt)),
-                            })}
-                          </p>
-                        ) : (
-                          <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.market_provider_timestamp_unavailable')}</p>
-                        )}
-                        {(group.staleCount ?? 0) > 0 && <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_stale_copies', { count: group.staleCount })}</p>}
-                        {(group.missingTimestampCount ?? 0) > 0 && <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.custom_collections.value_missing_dates', { count: group.missingTimestampCount })}</p>}
-                      </article>
-                    ))}
+            <details
+              className="group rounded-xl border border-border/60 bg-card/30"
+              aria-labelledby="custom-collection-value-title"
+              aria-busy={ownedPhysicalCount > 0 && valuationQuery.isPending}
+            >
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span id="custom-collection-value-title" className="text-xs font-medium text-foreground/65">
+                    {t('tcg.custom_collections.estimated_value')}
+                  </span>
+                  {ownedPhysicalCount === 0 ? (
+                    <span className="text-xs font-medium text-foreground/50">{t('tcg.collection_value_none_owned')}</span>
+                  ) : valuationQuery.isPending && !valuationQuery.isPaused ? (
+                    <span className="text-xs font-medium text-foreground/50" aria-live="polite">{t('tcg.collection_loading')}</span>
+                  ) : valuationQuery.data?.groups.length ? (
+                    <>
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {valuationQuery.data.groups
+                          .map((group) => formatCustomCollectionCurrency({ currency: group.currency, amount: group.total }, interfaceLanguage))
+                          .join(' · ')}
+                      </span>
+                      <span className="text-xs font-medium tabular-nums text-foreground/55">
+                        · {valuationQuery.data.pricedCount}/{valuationQuery.data.ownedCount}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs font-medium text-foreground/50">{t('tcg.collection_value_unavailable')}</span>
+                  )}
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+              </summary>
+              <div className="border-t border-border/50 p-4">
+                <p className="text-xs leading-5 text-foreground/55">{t('tcg.custom_collections.estimated_value_disclaimer')}</p>
+                {ownedPhysicalCount === 0 ? (
+                  <p className="mt-3 text-sm font-medium text-foreground/60">{t('tcg.collection_value_none_owned')}</p>
+                ) : valuationQuery.isPending && !valuationQuery.isPaused ? (
+                  <p className="mt-3 text-sm font-medium text-foreground/60" aria-live="polite">{t('tcg.collection_loading')}</p>
+                ) : valuationQuery.isError || (valuationQuery.isPaused && !valuationQuery.data) ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <p className="text-sm font-medium text-foreground/60">{t('tcg.collection_value_unavailable')}</p>
+                    <button type="button" onClick={() => void valuationQuery.refetch()} className="inline-flex min-h-11 items-center rounded-lg border border-primary/40 px-3 text-xs font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                      {t('tcg.custom_collections.retry')}
+                    </button>
                   </div>
-                  <p className="mt-2 text-xs font-medium text-foreground/60" aria-live="polite">
-                    {t('tcg.custom_collections.value_coverage', { priced: valuationQuery.data.pricedCount, owned: valuationQuery.data.ownedCount })}
-                  </p>
-                  {(valuationQuery.data.unpricedCount ?? 0) > 0 && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data.unpricedCount })}</p>}
-                  {(valuationQuery.data.unavailableCount ?? 0) > 0 && <p className="mt-1 text-xs text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data.unavailableCount })}</p>}
-                </>
-              ) : (
-                <>
-                  <p className="mt-3 text-sm font-medium text-foreground/60">{t('tcg.custom_collections.value_unavailable')}</p>
-                  <p className="mt-1 text-xs font-medium text-foreground/60">
-                    {t('tcg.custom_collections.value_coverage', { priced: valuationQuery.data?.pricedCount ?? 0, owned: valuationQuery.data?.ownedCount ?? ownedPhysicalCount })}
-                  </p>
-                  {(valuationQuery.data?.unpricedCount ?? 0) > 0 && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data?.unpricedCount ?? 0 })}</p>}
-                  {(valuationQuery.data?.unavailableCount ?? ownedPhysicalCount) > 0 && <p className="mt-1 text-xs text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data?.unavailableCount ?? ownedPhysicalCount })}</p>}
-                </>
-              )}
-              {Boolean(valuationQuery.data?.groups.length) && <p className="mt-3 text-xs text-muted-foreground">{t('tcg.market_price_indicative')}</p>}
-            </section>
+                ) : valuationQuery.data?.groups.length ? (
+                  <>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {valuationQuery.data.groups.map((group) => (
+                        <article key={`${group.currency}:${group.provider ?? 'unknown'}`} className="min-w-0 rounded-xl border border-border/50 bg-muted/25 px-3 py-2">
+                          <p className="break-words text-xl font-semibold tabular-nums text-foreground">
+                            {formatCustomCollectionCurrency({ currency: group.currency, amount: group.total }, interfaceLanguage)}
+                          </p>
+                          <p className="text-xs font-medium text-foreground/60">
+                            {group.provider === 'cardmarket' ? 'Cardmarket' : group.provider === 'tcgplayer' ? 'TCGplayer' : t('tcg.market_price')}
+                            {' · '}{t('tcg.custom_collections.value_priced_copies', { count: group.count })}
+                          </p>
+                          {group.oldestPriceAt && group.newestPriceAt ? (
+                            <p className="mt-1 text-[11px] text-foreground/50">
+                              {t('tcg.custom_collections.value_source_period', {
+                                from: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.oldestPriceAt)),
+                                to: new Intl.DateTimeFormat(interfaceLanguage, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(group.newestPriceAt)),
+                              })}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.market_provider_timestamp_unavailable')}</p>
+                          )}
+                          {(group.staleCount ?? 0) > 0 && <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_stale_copies', { count: group.staleCount })}</p>}
+                          {(group.missingTimestampCount ?? 0) > 0 && <p className="mt-1 text-[11px] text-foreground/50">{t('tcg.custom_collections.value_missing_dates', { count: group.missingTimestampCount })}</p>}
+                        </article>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs font-medium text-foreground/60" aria-live="polite">
+                      {t('tcg.custom_collections.value_coverage', { priced: valuationQuery.data.pricedCount, owned: valuationQuery.data.ownedCount })}
+                    </p>
+                    {(valuationQuery.data.unpricedCount ?? 0) > 0 && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data.unpricedCount })}</p>}
+                    {(valuationQuery.data.unavailableCount ?? 0) > 0 && <p className="mt-1 text-xs text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data.unavailableCount })}</p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-3 text-sm font-medium text-foreground/60">{t('tcg.custom_collections.value_unavailable')}</p>
+                    <p className="mt-1 text-xs font-medium text-foreground/60">
+                      {t('tcg.custom_collections.value_coverage', { priced: valuationQuery.data?.pricedCount ?? 0, owned: valuationQuery.data?.ownedCount ?? ownedPhysicalCount })}
+                    </p>
+                    {(valuationQuery.data?.unpricedCount ?? 0) > 0 && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-200/80">{t('tcg.custom_collections.value_unpriced', { count: valuationQuery.data?.unpricedCount ?? 0 })}</p>}
+                    {(valuationQuery.data?.unavailableCount ?? ownedPhysicalCount) > 0 && <p className="mt-1 text-xs text-foreground/50">{t('tcg.custom_collections.value_unknown_copies', { count: valuationQuery.data?.unavailableCount ?? ownedPhysicalCount })}</p>}
+                  </>
+                )}
+                {Boolean(valuationQuery.data?.groups.length) && <p className="mt-3 text-xs text-muted-foreground">{t('tcg.market_price_indicative')}</p>}
+              </div>
+            </details>
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-end">
               <label className="block w-full space-y-1.5 text-xs font-semibold sm:col-span-2 lg:col-span-1" htmlFor="custom-collection-card-filter">
@@ -648,6 +677,7 @@ export function TCGCustomCollectionDetail({ collectionId }: TCGCustomCollectionD
                     onQuantityCommit={updateQuantity}
                     onRemove={remove}
                     onMoveCard={moveCard}
+                    onPageChange={setPage}
                   />
                   <nav className="flex flex-col gap-3 border-t border-border/50 pt-4" aria-label={t('tcg.custom_collections.title')}>
                     <div className="flex items-center justify-between gap-3">

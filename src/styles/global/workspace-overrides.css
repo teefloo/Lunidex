@@ -376,25 +376,15 @@ body:has(.pokedex-redesign)::before {
 }
 
 html:not(.dark) .lunidex-home {
-  --home-bg: #f7f5ef;
-  --home-ink: #252831;
-  --home-muted: #66666f;
-  --home-faint: #66666f;
   --home-border: rgba(37, 40, 49, 0.13);
   --home-line: rgba(37, 40, 49, 0.13);
   --home-panel: #fffdf8;
   --home-panel-raised: #efede7;
   --home-shadow-color: rgba(37, 40, 49, 0.09);
-  --home-accent: #5140ad;
   --home-cool: #7265bb;
-  --field-canvas: #f7f5ef;
   --field-paper: #fffdf8;
   --field-paper-warm: #efede7;
   --field-paper-deep: #e7e4dc;
-  --field-ink: #252831;
-  --field-muted: #66666f;
-  --field-faint: #66666f;
-  --field-coral: #5140ad;
   --field-coral-deep: #40318d;
   --field-sky: #aaa1dc;
   --field-blue-deep: #494080;
@@ -717,25 +707,13 @@ html:not(.dark) body:has(.lunidex-home) .site-footer {
 }
 
 html.dark .lunidex-home {
-  --home-bg: #151820;
-  --home-ink: #f1f0ed;
-  --home-muted: #b1b2bb;
-  --home-faint: #b1b2bb;
   --home-border: rgba(230, 226, 255, 0.13);
   --home-line: rgba(230, 226, 255, 0.13);
   --home-panel: #20242e;
   --home-panel-raised: #1b1f28;
   --home-shadow-color: rgba(0, 0, 0, 0.2);
-  --home-accent: #c9b8ff;
   --home-cool: #a89cdb;
-  --field-canvas: #151820;
-  --field-paper: #20242e;
-  --field-paper-warm: #292d38;
   --field-paper-deep: #1b1f28;
-  --field-ink: #f1f0ed;
-  --field-muted: #b1b2bb;
-  --field-faint: #b1b2bb;
-  --field-coral: #c9b8ff;
   --field-coral-deep: #ded7ff;
   --field-sky: #b4a9e3;
   --field-blue-deep: #48435d;

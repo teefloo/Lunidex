@@ -144,67 +144,6 @@ body:not(:has(.pokedex-redesign)) .site-footer {
   transition-duration: 180ms;
 }
 
-/* Home keeps its field-lab composition while sharing the global theme pair. */
-html:not(.dark) .lunidex-home {
-  --home-bg: #f2f6ff;
-  --home-ink: #14265d;
-  --home-muted: #53658e;
-  --home-faint: #6b7a9f;
-  --home-border: rgba(35, 62, 128, 0.18);
-  --home-panel: rgba(255, 255, 255, 0.82);
-  --home-accent: #5243b5;
-  --home-cool: #1853ad;
-  --field-canvas: #f2f6ff;
-  --field-paper: #ffffff;
-  --field-paper-warm: #e9efff;
-  --field-paper-deep: #dce7ff;
-  --field-ink: #14265d;
-  --field-muted: #53658e;
-  --field-faint: #6b7a9f;
-  --field-coral: #5243b5;
-  --field-coral-deep: #3e3192;
-  --field-sky: #8db4ff;
-  --field-blue-deep: #1853ad;
-  --field-line: rgba(35, 62, 128, 0.18);
-  --field-line-soft: rgba(35, 62, 128, 0.1);
-  --field-shadow: rgba(35, 62, 128, 0.16);
-  background-color: var(--home-bg);
-  background-image:
-    radial-gradient(circle at 75% 7%, rgba(82, 67, 181, 0.14), transparent 24rem),
-    linear-gradient(180deg, #f7f9ff 0%, var(--field-canvas) 42%, #eaf0ff 100%);
-  color: var(--field-ink);
-}
-
-html.dark .lunidex-home {
-  --home-bg: #07144f;
-  --home-ink: #fff8fc;
-  --home-muted: #a9b9e8;
-  --home-faint: #8fa3d6;
-  --home-border: rgba(201, 184, 255, 0.24);
-  --home-panel: rgba(18, 59, 134, 0.78);
-  --home-accent: #c9b8ff;
-  --home-cool: #8db4ff;
-  --field-canvas: #07144f;
-  --field-paper: #123b86;
-  --field-paper-warm: #17356f;
-  --field-paper-deep: #0b1d5b;
-  --field-ink: #fff8fc;
-  --field-muted: #a9b9e8;
-  --field-faint: #8fa3d6;
-  --field-coral: #c9b8ff;
-  --field-coral-deep: #8db4ff;
-  --field-sky: #8db4ff;
-  --field-blue-deep: #1853ad;
-  --field-line: rgba(201, 184, 255, 0.24);
-  --field-line-soft: rgba(201, 184, 255, 0.12);
-  --field-shadow: rgba(0, 0, 0, 0.34);
-  background-color: var(--home-bg);
-  background-image:
-    radial-gradient(circle at 75% 7%, rgba(201, 184, 255, 0.14), transparent 24rem),
-    linear-gradient(180deg, #07144f 0%, var(--field-canvas) 42%, #050d38 100%);
-  color: var(--field-ink);
-}
-
 html:not(.dark) body:has(.lunidex-home) .site-footer {
   border-color: rgba(35, 62, 128, 0.16) !important;
   background: #eaf0ff !important;
@@ -516,7 +455,7 @@ html.dark .lunidex-home::before {
   padding: 0.7rem 1.15rem;
   border: 1px solid var(--home-accent);
   background: var(--home-accent);
-  box-shadow: 5px 5px 0 color-mix(in oklab, var(--home-accent) 30%, transparent);
+  box-shadow: 0 6px 20px color-mix(in oklab, var(--home-accent) 24%, transparent);
   color: var(--primary-foreground);
 }
 
@@ -983,7 +922,7 @@ html.dark .lunidex-home::before {
   border: 1px solid var(--home-accent);
   border-radius: 0.72rem;
   background: var(--home-accent);
-  box-shadow: 4px 4px 0 color-mix(in oklab, var(--home-accent) 30%, transparent);
+  box-shadow: 0 4px 16px color-mix(in oklab, var(--home-accent) 22%, transparent);
   color: var(--primary-foreground);
 }
 

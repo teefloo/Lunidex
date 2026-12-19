@@ -102,6 +102,11 @@ export function isSealedMarketClientRoute(pathname: string): boolean {
   return /^\/(?:en|fr|es|de|it|ja|ko|zh)\/tcg\/sealed\/market$/.test(normalizedPath);
 }
 
+export function isPokemonDetailClientRoute(pathname: string): boolean {
+  const normalizedPath = pathname.replace(/\/+$/, '');
+  return /^\/(?:en|fr|es|de|it|ja|ko|zh)\/pokemon\/[^/]+$/.test(normalizedPath);
+}
+
 /**
  * Unrelated Pokédex, game-tool, editorial, and server-rendered namespaces that
  * are never referenced by client components mounted under `/tcg/**`.
@@ -234,6 +239,73 @@ export const SEALED_MARKET_CLIENT_TRANSLATION_PATHS = [
   'tcg.sealed',
   'tcg.editorial_sealed',
 ] as const;
+
+/**
+ * `/pokemon/[name]` renders a single Pokémon detail page. Keep only the
+ * shared shell, navigation, and Pokémon detail interactive strings in the
+ * initial RSC payload; the complete locale bundle loads on idle via
+ * `loadLanguage` so client navigation to `/dashboard` or `/tcg` stays intact.
+ */
+export const POKEMON_DETAIL_CLIENT_TRANSLATION_PATHS = [
+  'common',
+  'nav',
+  'header',
+  'settings',
+  'languages',
+  'pwa',
+  'auth',
+  'command_palette',
+  'search',
+  'docs.nav_label',
+  'api_docs.nav_label',
+  'legal.banner',
+  'legal.common.back_to_top',
+  'dashboard.title',
+  'friends.title',
+  'investments.title',
+  'booster_guides.links.pull',
+  'booster_guides.links.value',
+  'nuzlocke.title',
+  'collection_guide.nav_label',
+  'team_guide.nav_label',
+  'quiz_guide.nav_label',
+  'nuzlocke_guide.nav_label',
+  'comparison.nav_label',
+  'about.heading',
+  'contact.title',
+  'tcg.nav_catalog',
+  'tcg.nav_collection',
+  'tcg.nav_wishlist',
+  'tcg.nav_sealed_market',
+  'tcg.nav_deck_builder',
+  'tcg.page_heading',
+  'tcg.open_card_detail',
+  'tcg.sealed.title',
+  'tcg.demo.start_title',
+  'tcg.demo.try_checklist',
+  'detail',
+  'card',
+  'stats',
+  'types',
+  'colors',
+  'habitats',
+  'egg_groups',
+  'growth_rates',
+  'generations',
+  'builds',
+  'competitive',
+  'moves',
+  'breeding',
+  'share_menu',
+  'list.pokemon',
+  'favorites.toggle',
+  'recently_viewed',
+] as const;
+
+export function getPokemonDetailClientTranslations(lang: SupportedLanguage): ResourceLanguage {
+  const source = serverResources[lang].translation as unknown as Record<string, unknown>;
+  return selectTranslationPaths(source, POKEMON_DETAIL_CLIENT_TRANSLATION_PATHS);
+}
 
 /**
  * `/tcg/sealed/market` renders its product grid, filters, and methodology on
