@@ -50,3 +50,21 @@ Keep to 3–5 concrete, low-cost items max. No automatic changes are made to pro
 | P1 | | | | Proposed |
 | P2 | | | | Proposed |
 | P3 | | | | Proposed |
+
+## Automated Monthly Workflow
+
+The advisory workflow [`.github/workflows/monthly-analytics-review.yml`](../../.github/workflows/monthly-analytics-review.yml) runs `scripts/analytics/generate-monthly-report.mjs` with read-only permissions (`contents: read`) and uploads `monthly-review.md` as a 90-day artifact (and publishes it to the GitHub Actions job summary). It never commits, deploys, or modifies production.
+
+- **Schedule**: Automatically on the **1st of every month at 08:00 UTC** (`0 8 1 * *`).
+- **Manual run**: Trigger **Monthly Analytics Review** via `workflow_dispatch` with an optional `month` input (`YYYY-MM`; defaults to the current UTC month).
+- **Feeding real exports from Composio**:
+  - **In CI (optional secrets)**: Store sanitized JSON exports in repository secrets `POSTHOG_EXPORT_JSON` and/or `GSC_EXPORT_JSON`. When absent, the workflow still runs and records missing-input caveats in Section 3.
+  - **Locally**: Export PostHog and GSC data via Composio to local JSON files (do not commit raw exports) and run:
+
+    ```bash
+    node scripts/analytics/generate-monthly-report.mjs \
+      --posthog /path/to/posthog-export.json \
+      --gsc /path/to/gsc-export.json \
+      --month YYYY-MM \
+      --output monthly-review.md
+    ```
