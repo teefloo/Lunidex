@@ -12,7 +12,15 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/database/postgres', () => ({ getPostgresClient: mocks.getPostgresClient }));
 vi.mock('@/lib/auth/server', () => ({ getAuthUserFromRequest: mocks.getAuthUserFromRequest, ensureAppUser: mocks.ensureAppUser }));
 vi.mock('@/lib/database/errors', () => ({ isInactiveAccountError: () => false }));
-vi.mock('@/lib/rate-limit', () => ({ ipKey: () => 'test', rateLimit: () => true }));
+vi.mock('@/lib/rate-limit', () => ({ ipKey: () => 'test' }));
+vi.mock('@/lib/rate-limit-store', () => ({
+  consumeRouteRateLimit: async () => ({
+    allowed: true,
+    remaining: 9,
+    resetAt: Date.now() + 60_000,
+    backend: 'postgres',
+  }),
+}));
 vi.mock('@/lib/sentry-observability', () => ({ reportSentryException: mocks.reportSentryException }));
 vi.mock('@/lib/api/observed-route', () => ({ withObservedRouteHandler: (_route: string, _feature: string, handler: unknown) => handler }));
 

@@ -4,7 +4,7 @@ import { ensureAppUser, getAuthUserFromRequest } from '@/lib/auth/server';
 import { isInactiveAccountError } from '@/lib/database/errors';
 import { getPostgresClient } from '@/lib/database/postgres';
 import { isAllowedPushEndpoint } from '@/lib/push-endpoint';
-import { rateLimit } from '@/lib/rate-limit';
+import { consumeRouteRateLimit } from '@/lib/rate-limit-store';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 
 const PRIVATE_NO_STORE_HEADERS = { 'Cache-Control': 'private, no-store' };
@@ -54,7 +54,7 @@ async function postPushSubscription(request: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   // Registration rewrites subscription rows; throttle churn per account.
-  if (!rateLimit(`push-subscription:${user.id}`, 10)) {
+  if (!(await consumeRouteRateLimit(`push-subscription:${user.id}`, 10)).allowed) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: PRIVATE_NO_STORE_HEADERS });
   }
 
