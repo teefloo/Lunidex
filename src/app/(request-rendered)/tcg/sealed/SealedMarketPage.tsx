@@ -176,7 +176,7 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
                   {data?.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                 </select>
               </label>
-              <PublicExpansionFilter key={filters.expansion ?? 'all'} options={expansionOptions} selectedId={filters.expansion} label={copy('expansion_id')} emptyLabel={copy('all_expansions')} hintId="sealed-market-expansion-hint" />
+              <PublicExpansionFilter key={filters.expansion ?? 'all'} selectedId={filters.expansion} selectedLabel={expansionLabel} label={copy('expansion_id')} emptyLabel={copy('all_expansions')} hintId="sealed-market-expansion-hint" />
               <label className="space-y-1 text-xs font-bold text-foreground/65">
                 <span>{copy('minimum_price')}</span>
                 <input name="minPrice" type="number" inputMode="decimal" min="0" step="0.01" aria-describedby="sealed-market-price-hint" defaultValue={filters.minPriceCents === undefined ? '' : (filters.minPriceCents / 100).toFixed(2)} className="glass-control h-11 w-full px-3 text-sm" />
@@ -197,6 +197,9 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
                 <button type="submit" className="inline-flex min-h-11 items-center justify-center rounded-sm border border-primary/50 px-4 text-sm font-bold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{copy('apply_filters')}</button>
               </div>
             </div>
+            <datalist id="sealed-market-expansion-options">
+              {expansionOptions.map((option) => <option key={option.id} value={option.label} data-expansion-id={option.id} />)}
+            </datalist>
           </details>
         </div>
       </form>
