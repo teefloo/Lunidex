@@ -170,7 +170,9 @@ describe('TCG demo and account boundaries', () => {
   it('shares temporary ownership with the detail dialog and can mark a card missing there', async () => {
     await render(); await click(cardButton('Alakazam'));
     await click(container.querySelector('article button:last-of-type'));
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    });
     await click(document.querySelector('[role="dialog"] [aria-label="Demo: mark Alakazam #1 as missing"]'));
     expect(progress()).toBe('Owned 0 / 2 · Progress 0%');
     expect(usePrimeDexStore.getState().tcgCollectionCards).toEqual([]);

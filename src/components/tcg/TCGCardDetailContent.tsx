@@ -59,7 +59,6 @@ import { getFocusTrapTarget } from '@/lib/focus-management';
 import { isTCGIllustratorCredit } from '@/lib/tcg-illustrators';
 import { TCGIllustratorLink } from './TCGIllustratorLink';
 import { showTCGCollectionMilestoneToast, type TCGCollectionMilestone } from './TCGCollectionMilestoneToast';
-import { TCGCardSealedProductsSection } from './TCGCardSealedProductsSection';
 import {
   getTCGCardDetailCollectionPresentation,
   getTCGCardOwnershipTogglePresentation,
@@ -73,6 +72,11 @@ const PriceChart = dynamic(
 
 const TCGInvestmentForm = dynamic(
   () => import('./TCGInvestmentForm').then((module) => module.TCGInvestmentForm),
+  { ssr: false },
+);
+
+const TCGCardSealedProductsSection = dynamic(
+  () => import('./TCGCardSealedProductsSection').then((module) => module.TCGCardSealedProductsSection),
   { ssr: false },
 );
 
