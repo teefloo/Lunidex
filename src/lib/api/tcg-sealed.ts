@@ -1,6 +1,7 @@
 import { fetchAppApi } from '@/lib/app-api';
 import type { GuideIndexPoint, ProductMover, SeriesMover, GuideUnavailable } from '@/lib/tcg-sealed-guide';
 import type {
+  SealedCardAppearance,
   SealedCashflowRow,
   SealedLedgerResult,
   SealedPortfolioPoint,
@@ -8,6 +9,7 @@ import type {
   SealedPortfolioTotals,
   SealedPriceSnapshot,
   SealedProduct,
+  SealedProductMetadata,
   SealedSourceStatus,
   SealedTransaction,
   SealedTransactionDraft,
@@ -64,6 +66,7 @@ export interface SealedCatalogueResponse {
 export interface SealedProductDetailResponse extends SealedPortfolioSummary {
   product: SealedProduct;
   products: SealedProduct[];
+  metadata?: SealedProductMetadata | null;
   transactions: SealedTransaction[];
   prices: SealedPriceSnapshot[];
   valuation: SealedPortfolioSummary['positions'][number]['valuation'];
@@ -167,6 +170,17 @@ export function fetchPublicSealedGuide(signal?: AbortSignal): Promise<PublicSeal
 
 export function fetchSealedProduct(id: number, signal?: AbortSignal): Promise<SealedProductDetailResponse> {
   return requestJson(`/api/tcg/sealed/products/${id}`, { cache: 'no-store', signal });
+}
+
+export function fetchSealedProductsForCard(
+  cardId: string,
+  params: { setCode?: string; cardNumber?: string; signal?: AbortSignal } = {},
+): Promise<{ products: SealedCardAppearance[] }> {
+  const search = new URLSearchParams();
+  if (params.setCode) search.set('setCode', params.setCode);
+  if (params.cardNumber) search.set('cardNumber', params.cardNumber);
+  const query = search.size ? `?${search.toString()}` : '';
+  return requestPublicJson(`/api/tcg/cards/${encodeURIComponent(cardId)}/sealed-products${query}`, params.signal);
 }
 
 export function fetchSealedTransactions(includeVoided = true, signal?: AbortSignal): Promise<{ revision: number; transactions: SealedTransaction[] }> {

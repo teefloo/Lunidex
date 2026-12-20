@@ -59,6 +59,7 @@ import { getFocusTrapTarget } from '@/lib/focus-management';
 import { isTCGIllustratorCredit } from '@/lib/tcg-illustrators';
 import { TCGIllustratorLink } from './TCGIllustratorLink';
 import { showTCGCollectionMilestoneToast, type TCGCollectionMilestone } from './TCGCollectionMilestoneToast';
+import { TCGCardSealedProductsSection } from './TCGCardSealedProductsSection';
 import {
   getTCGCardDetailCollectionPresentation,
   getTCGCardOwnershipTogglePresentation,
@@ -643,6 +644,13 @@ export function TCGCardDetailContent({
                     )}
                   </div>
                 </section>
+
+                <TCGCardSealedProductsSection
+                  cardId={card.id}
+                  setCode={card.set?.id}
+                  cardNumber={card.localId}
+                  enabled={Boolean(card && isOpen && mounted)}
+                />
 
                 {/* ── Pokémon ──────────────────────────────────────── */}
                 {category === 'Pokemon' && (

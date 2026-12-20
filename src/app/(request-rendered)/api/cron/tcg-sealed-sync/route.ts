@@ -3,6 +3,7 @@ import { verifyCronBearerToken } from '@/lib/api/cron-auth';
 import { withObservedRouteHandler } from '@/lib/api/observed-route';
 import { getPostgresClient } from '@/lib/database/postgres';
 import { reportSentryException } from '@/lib/sentry-observability';
+import { runIsolatedPokepediaSync } from '@/lib/tcg-sealed-pokepedia-server';
 import { synchronizeSealedCardmarket } from '@/lib/tcg-sealed-server';
 
 export const runtime = 'nodejs';
@@ -17,7 +18,17 @@ async function runSync(request: NextRequest): Promise<NextResponse> {
   const sql = getPostgresClient();
   if (!sql) return NextResponse.json({ error: 'Application database unavailable.' }, { status: 503, headers: NO_STORE_HEADERS });
   try {
-    return NextResponse.json({ ok: true, sync: await synchronizeSealedCardmarket(sql) }, { headers: NO_STORE_HEADERS });
+    const sync = await synchronizeSealedCardmarket(sql);
+    const pokepedia = await runIsolatedPokepediaSync(sql);
+    if (pokepedia.status === 'failed') {
+      reportSentryException(new Error(pokepedia.error), {
+        feature: 'tcg-sealed',
+        route: '/api/cron/tcg-sealed-sync',
+        method: 'GET',
+        operation: 'sealed-pokepedia-sync',
+      });
+    }
+    return NextResponse.json({ ok: true, sync, pokepedia }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     reportSentryException(error, {
       feature: 'tcg-sealed',

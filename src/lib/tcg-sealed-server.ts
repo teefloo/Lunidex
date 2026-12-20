@@ -40,6 +40,7 @@ import {
   parseSealedPortfolioDailyPoint,
   type SealedPortfolioDailyRow,
 } from '@/lib/tcg-sealed-history';
+import { getSealedProductMetadata } from '@/lib/tcg-sealed-pokepedia-server';
 
 const SEALED_CATEGORY_SQL = [...SEALED_PRODUCT_CATEGORY_IDS];
 const MAX_CATALOGUE_PAGE_SIZE = 48;
@@ -912,9 +913,14 @@ export async function getPublicSealedProduct(sql: PostgresSql, id: number) {
   const row = rows[0];
   if (!row) throw new SealedNotFoundError('Public sealed product not found.');
   const since = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+  const [prices, metadata] = await Promise.all([
+    getSealedPrices(sql, [id], since),
+    getSealedProductMetadata(sql, id),
+  ]);
   return {
     product: mapProduct(row),
-    prices: await getSealedPrices(sql, [id], since),
+    prices,
+    metadata,
     // Source files currently provide neither a verified launch date nor MSRP.
     releaseDate: null as string | null,
     msrpCents: null as number | null,
@@ -1206,9 +1212,10 @@ export async function getSealedProductDetail(sql: PostgresSql, userId: string, i
       ...outgoingGives(transaction).map((give) => give.cardmarketProductId),
     ]),
   ])];
-  const [allProducts, prices] = await Promise.all([
+  const [allProducts, prices, metadata] = await Promise.all([
     getSealedProducts(sql, userId, productIds),
     getSealedPrices(sql, [id]),
+    getSealedProductMetadata(sql, id),
   ]);
   const product = allProducts.find((candidate) => candidate.cardmarketProductId === id);
   if (!product) throw new SealedNotFoundError('Sealed product not found.');
@@ -1240,6 +1247,7 @@ export async function getSealedProductDetail(sql: PostgresSql, userId: string, i
   return {
     product,
     products,
+    metadata,
     ...summary,
     transactions,
     prices: productPrices.slice(-366),
