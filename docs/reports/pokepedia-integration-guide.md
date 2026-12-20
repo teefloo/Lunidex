@@ -100,3 +100,16 @@ Captures d'écran archivées hors dépôt (scratch) :
 - `sealed-834830-desktop.png`
 - `sealed-834830-mobile.png`
 - `card-mep010-desktop.png`
+
+## PR #169 Review Checklist
+
+| Axe | Statut | Vérification |
+| --- | --- | --- |
+| Requêtes externes & SSRF | OK | Origine HTTPS fixe (`https://www.pokepedia.fr/api.php`), jamais pilotée par une entrée utilisateur ; timeout `AbortController` (20 s), backoff exponentiel (`Retry-After` plafonné à 30 s, 3 tentatives max), `User-Agent` honnête (`LunidexBot/1.0`). |
+| Intégrité PostgreSQL | OK | FK `on delete cascade`, contraintes `check` complètes (`source`, `source_url`, `ean`, `release_date_precision`, `match_status='certain'`, `match_confidence` 0–1, `content_hash` 64 chars, tableaux JSONB), SQL 100 % paramétré (`$1..$4` / `jsonb_to_recordset`), aucune mutation des tables existantes, repli propre sur `42P01`, migration `0017` idempotente. |
+| Isolation des erreurs | OK | `runIsolatedPokepediaSync` intercepte toute erreur Poképédia ; `/api/cron/tcg-sealed-sync` conserve HTTP 200 pour la sync Cardmarket et journalise l'échec dans Sentry (`operation: 'sealed-pokepedia-sync'`). |
+| Déduplication | OK | Contrainte `unique (cardmarket_product_id, source, market, variant_key)` + passe de détection de collision rétrogradant les égalités en `ambiguous` (jamais importées). |
+| Invalidation de cache | OK | `sealed_public_market` invalide à la fois `facetsCache`, `catalogueCache`, `productCache` et `cardSealedCache`, uniquement lorsque `rowsWritten > 0 || rowsRemoved > 0`. |
+| Licence & attribution | OK | Attribution `CC BY-NC-SA 3.0` + lien source Poképédia visibles dans `SealedMetadataSection` et `TCGCardSealedProductsSection`. Licence MIT du code inchangée. Aucune image Poképédia importée. |
+| Performance | OK | Aucun N+1 (upserts/suppressions par lots JSONB de 100 lignes) ; requêtes liste/facettes inchangées ; index GIN `jsonb_path_ops` sur `promo_cards`. |
+| Prévention flake CI | OK | `TCGCardDetailContent` passe `enabled={Boolean(card && isOpen && mounted && !demoOwnership)}` à `TCGCardSealedProductsSection` pour éviter les appels scellés inutiles dans l'overlay de démo anonyme. |

@@ -284,4 +284,45 @@ describe('matchPokepediaToCardmarket', () => {
     expect(summary.ambiguousCount).toBe(0);
     expect(summary.unmatchedCount).toBe(0);
   });
+
+  it('matches plural blisters, Back to School eraser blisters, and EU Version tins while rejecting US Version', () => {
+    const pokeProducts = [
+      makePokeProduct({
+        pokepediaPageId: 1001,
+        pokepediaTitle: 'Tripack EV07 Latias',
+        nameEn: 'Stellar Crown Three Pack Blisters Latias',
+        productType: 'pack',
+      }),
+      makePokeProduct({
+        pokepediaPageId: 1002,
+        pokepediaTitle: 'Duopack avec gomme Pokémon 2024 - Ectoplasma',
+        nameEn: '2024 Back to School Eraser Blisters Gengar',
+        productType: 'pack',
+      }),
+      makePokeProduct({
+        pokepediaPageId: 1003,
+        pokepediaTitle: 'Boîte Destinée Paradoxe Feu-Perçant-ex',
+        nameEn: 'Paradox Destinies Tin Gouging Fire-ex',
+        productType: 'pokébox',
+      }),
+      makePokeProduct({
+        pokepediaPageId: 1004,
+        pokepediaTitle: 'Boîte Choc Paradoxe Serpente-Eau-ex',
+        nameEn: 'Paradox Clash Tin Walking Wake-ex',
+        productType: 'pokébox',
+      }),
+    ];
+    const cmProducts = [
+      { cardmarketProductId: 776334, name: 'Stellar Crown: Latias 3-Pack Blister', categoryId: 1083, categoryName: 'Pokémon Blisters', expansionId: 5800 },
+      { cardmarketProductId: 766689, name: 'Back to School 2024 Gengar Eraser 2-Pack Blister', categoryId: 1083, categoryName: 'Pokémon Blisters', expansionId: 5700 },
+      { cardmarketProductId: 775967, name: 'Paradox Destinies Tins: Gouging Fire ex Tin (EU Version)', categoryId: 1014, categoryName: 'Pokémon Tins', expansionId: 5801 },
+      { cardmarketProductId: 761004, name: 'Paradox Clash Tins: Walking Wake ex Tin (US Version)', categoryId: 1014, categoryName: 'Pokémon Tins', expansionId: 5802 },
+    ];
+
+    const summary = matchPokepediaToCardmarket(pokeProducts, cmProducts);
+    expect(summary.certainCount).toBe(3);
+    expect(summary.certain.map((m) => m.cardmarketProduct?.cardmarketProductId)).toEqual([776334, 766689, 775967]);
+    expect(summary.unmatchedCount).toBe(1);
+    expect(summary.unmatched[0]?.product.pokepediaPageId).toBe(1004);
+  });
 });

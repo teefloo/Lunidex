@@ -1,25 +1,25 @@
 # Poképédia Sealed Enrichment — Dry-Run Report
 
-- **Generated at**: `2026-12-20T22:55:35.279Z`
+- **Generated at**: `2026-12-20T23:25:43.418Z`
 - **Poképédia API**: `https://www.pokepedia.fr/api.php` (`Modèle:Infobox Produit JCC`)
 - **License**: `CC BY-NC-SA 3.0`
 - **Cardmarket catalogue**: `https://downloads.s3.cardmarket.com/productCatalog/productList/products_nonsingles_6.json` (source date: `2026-12-20T09:48:14+0100`)
 
-## Summary Metrics (Before vs After)
+## Summary Metrics (Before → Pass 1 → Final)
 
-| Metric | Before | After | Delta |
-| --- | ---: | ---: | ---: |
-| Physical products extracted | 803 | 849 | +46 |
-| **Certain matches** | **203** (25.3%) | **415** (48.9%) | **+212** |
-| **Ambiguous matches** | 12 | 12 (1.4%) | +0 |
-| **Unmatched** | 588 | 422 (49.7%) | -166 |
-| **Reference products matched** | 5/8 | **8/8** | +3 |
-| Poképédia pages fetched | — | 803 | — |
-| Redirects followed | — | 0 | — |
-| Multi-infobox pages | — | 0 | — |
-| Cardmarket sealed products | — | 4565 | — |
-| Extraction errors | — | 0 | — |
-| Avoided false positives / collisions | — | 15 | — |
+| Metric | Before | Pass 1 | Final | Total Delta |
+| --- | ---: | ---: | ---: | ---: |
+| Physical products extracted | 803 | 849 | 849 | +46 |
+| **Certain matches** | **203** (25.3%) | **415** (48.9%) | **455** (53.6%) | **+252** |
+| **Ambiguous matches** | 12 | 12 | 12 (1.4%) | +0 |
+| **Unmatched** | 588 | 422 | 382 (45.0%) | -206 |
+| **Reference products matched** | 5/8 | **8/8** | **8/8** | +3 |
+| Poképédia pages fetched | — | 803 | 803 | — |
+| Redirects followed | — | 0 | 0 | — |
+| Multi-infobox pages | — | 0 | 0 | — |
+| Cardmarket sealed products | — | 4565 | 4565 | — |
+| Extraction errors | — | 0 | 0 | — |
+| Avoided false positives / collisions | — | 15 | 15 | — |
 
 ## Field Coverage (All Extracted Poképédia Products)
 
@@ -37,29 +37,44 @@
 | Stamped card detected | 13 | 1.5% |
 | French exclusive cue | 20 | 2.4% |
 
-## Coverage by Canonical Category
+## Coverage by Canonical Category (Raw % vs Matchable %)
 
-| Category | Total | Certain | Ambiguous | Unmatched | Match Rate |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `etb` | 54 | 45 | 0 | 9 | 83.3% |
-| `upc` | 7 | 7 | 0 | 0 | 100.0% |
-| `tin` | 112 | 76 | 0 | 36 | 67.9% |
-| `mini-tin` | 57 | 10 | 0 | 47 | 17.5% |
-| `box` | 411 | 232 | 12 | 167 | 56.4% |
-| `blister` | 26 | 11 | 0 | 15 | 42.3% |
-| `tripack` | 116 | 16 | 0 | 100 | 13.8% |
-| `duopack` | 36 | 2 | 0 | 34 | 5.6% |
-| `deck` | 6 | 3 | 0 | 3 | 50.0% |
-| `trainer-kit` | 11 | 7 | 0 | 4 | 63.6% |
-| `other` | 13 | 6 | 0 | 7 | 46.2% |
+> **Estimated absent/FR-only**: unmatched products flagged as `isFrenchExclusive` or missing `nomen` (no English title on Poképédia). **Matchable**: `total - estimated absent/FR-only`.
+
+| Category | Total | Certain | Ambiguous | Unmatched | Est. Absent / No-EN | Matchable | Raw % | Matchable % |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `etb` | 54 | 45 | 0 | 9 | 0 | 54 | 83.3% | 83.3% |
+| `upc` | 7 | 7 | 0 | 0 | 0 | 7 | 100.0% | 100.0% |
+| `tin` | 112 | 82 | 0 | 30 | 0 | 112 | 73.2% | 73.2% |
+| `mini-tin` | 57 | 10 | 0 | 47 | 0 | 57 | 17.5% | 17.5% |
+| `box` | 411 | 237 | 12 | 162 | 58 | 353 | 57.7% | 67.1% |
+| `blister` | 26 | 11 | 0 | 15 | 11 | 15 | 42.3% | 73.3% |
+| `tripack` | 116 | 39 | 0 | 77 | 2 | 114 | 33.6% | 34.2% |
+| `duopack` | 36 | 8 | 0 | 28 | 10 | 26 | 22.2% | 30.8% |
+| `deck` | 6 | 3 | 0 | 3 | 1 | 5 | 50.0% | 60.0% |
+| `trainer-kit` | 11 | 7 | 0 | 4 | 0 | 11 | 63.6% | 63.6% |
+| `other` | 13 | 6 | 0 | 7 | 0 | 13 | 46.2% | 46.2% |
+
+## Coverage by Era (Raw % vs Matchable %)
+
+| Era | Total | Certain | Ambiguous | Unmatched | Est. Absent / No-EN | Matchable | Raw % | Matchable % |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `DP/HGSS` | 26 | 12 | 0 | 14 | 3 | 23 | 46.2% | 52.2% |
+| `BW/NB` | 45 | 19 | 0 | 26 | 19 | 26 | 42.2% | 73.1% |
+| `XY` | 118 | 40 | 2 | 76 | 13 | 105 | 33.9% | 38.1% |
+| `SM/SL` | 158 | 72 | 4 | 82 | 24 | 134 | 45.6% | 53.7% |
+| `SWSH/EB` | 190 | 107 | 2 | 81 | 7 | 183 | 56.3% | 58.5% |
+| `SV/EV` | 191 | 126 | 0 | 65 | 4 | 187 | 66.0% | 67.4% |
+| `ME/30th` | 87 | 66 | 0 | 21 | 8 | 79 | 75.9% | 83.5% |
+| `other` | 34 | 13 | 4 | 17 | 4 | 30 | 38.2% | 43.3% |
 
 ## Match Method Breakdown (Certain Only)
 
 | Method | Count |
 | --- | ---: |
-| `exact-en-canonical` | 49 |
+| `exact-en-canonical` | 55 |
 | `exact-en-name` | 216 |
-| `exact-en-tokens` | 135 |
+| `exact-en-tokens` | 169 |
 | `exact-fr-name` | 1 |
 | `manual` | 14 |
 
@@ -95,10 +110,16 @@
 
 | Cause | Count | % of Unmatched |
 | --- | ---: | ---: |
-| Missing `nomen` (no English name on Poképédia) | 78 | 18.5% |
-| Marked French-exclusive | 4 | 0.9% |
-| Blister / Tripack / Duopack naming divergence or absent on Cardmarket | 123 | 29.1% |
-| Other (grouped/different English title or absent on Cardmarket) | 217 | 51.4% |
+| Missing `nomen` (no English name on Poképédia) | 78 | 20.4% |
+| Marked French-exclusive | 4 | 1.0% |
+| Blister / Tripack / Duopack naming divergence or absent on Cardmarket | 94 | 24.6% |
+| Other (grouped/different English title or absent on Cardmarket) | 206 | 53.9% |
+
+### Why Remaining Unmatched Items Are Excluded (Reliability Over Coverage)
+
+- **FR-exclusive store boxes & no-EN products**: Many older boxes (`Coffret Démétéros` Carrefour/Auchan/Casino/Intermarché/E.Leclerc/JouéClub/La Grande Récré, `Coffret 6 Boosters 2018–2021`, `Coffret spécial Noël 2014`) have no English name on Poképédia and no equivalent SKU on Cardmarket. Interlanguage link (`langlinks`) checks across all no-EN pages confirmed only 13 links: 12 point to generic `#section` Bulbapedia merchandise pages (not exact product titles) and 1 (`Pokémon Trading Card Game Classic`) already matches by title.
+- **Grouped multi-art pages without individual Cardmarket SKUs**: Several ETBs (`Ultra Prism`, `Sword & Shield`, `Battle Styles`, `Evolving Skies`, `Paradox Rift`, `Temporal Forces`, `Chilling Reign`) and Mini Tins share one Poképédia infobox across multiple distinct Cardmarket SKUs. They are never auto-mapped to a single SKU to prevent false metadata attachment.
+- **Legacy naming divergences**: Older tins/tripacks (`Legends of Hoenn`, `Hoenn Power`, `Kalos Power`, `Shiny Kalos`, `Powers Beyond`) include `-EX` in Poképédia titles while Cardmarket omits `EX`. We deliberately do not strip `-EX` globally to avoid colliding distinct products.
 
 ## Audit Sample of Automatic Matches (30+ Across Categories)
 
@@ -129,8 +150,11 @@
 | `tripack` | `exact-en-tokens` | Tripack SL02 Boumata | Guardians Rising Three Pack Blister Turtonator | 586007 | Guardians Rising: Turtonator 3-Pack Blister |
 | `tripack` | `exact-en-tokens` | Tripack SL02 Lucanon | Guardians Rising Three Pack Blister Vikavolt | 586008 | Guardians Rising: Vikavolt 3-Pack Blister |
 | `tripack` | `exact-en-tokens` | Duopack SL03 Cosmog | Burning Shadows Three Pack Blister Cosmog | 585991 | Burning Shadows: Cosmog 3-Pack Blister |
+| `duopack` | `exact-en-tokens` | Duopack avec gomme Pokémon 2024 - Ampibidou | 2024 Back to School Eraser Blisters Bellibolt | 766690 | Back to School 2024 Bellibolt Eraser 2-Pack Blister |
+| `duopack` | `exact-en-tokens` | Duopack avec gomme Pokémon 2024 - Ectoplasma | 2024 Back to School Eraser Blisters Gengar | 766689 | Back to School 2024 Gengar Eraser 2-Pack Blister |
+| `duopack` | `exact-en-tokens` | Duopack avec gomme Pokémon 2023 - Gourmelet | 2023 Back to School Eraser Blisters Lechonk | 709523 | Back to School 2023 Lechonk Eraser 2-Pack Blister |
+| `duopack` | `exact-en-tokens` | Duopack avec gomme Pokémon 2023 - Olivini | 2023 Back to School Eraser Blisters Smoliv | 709524 | Back to School 2023 Smoliv Eraser 2-Pack Blister |
 | `duopack` | `exact-en-tokens` | Duopack Latios, Zekrom et Palkia | Enhanced Two Pack Blister: Latios, Zekrom & Palkia | 789509 | Enhanced 2-Pack Blister: Zekrom, Latios & Palkia |
-| `duopack` | `exact-en-canonical` | Duopack Superdofin, Glaivodo et Gigansel | Enhanced Two Pack Blister: Palafin, Baxcalibur & Garganacl | 765799 | Enhanced 2-Pack Blister: Palafin, Baxcalibur & Garganacl |
 | `blister` | `exact-en-name` | Collection Pokémon fabuleux Mew | Mythical Pokémon Collection—Mew | 288300 | Mythical Pokémon Collection: Mew |
 | `blister` | `exact-en-name` | Collection Pokémon fabuleux Celebi | Mythical Pokémon Collection—Celebi | 288913 | Mythical Pokémon Collection: Celebi |
 | `blister` | `exact-en-name` | Collection Pokémon fabuleux Jirachi | Mythical Pokémon Collection—Jirachi | 289039 | Mythical Pokémon Collection: Jirachi |

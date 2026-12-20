@@ -649,7 +649,7 @@ export function TCGCardDetailContent({
                   cardId={card.id}
                   setCode={card.set?.id}
                   cardNumber={card.localId}
-                  enabled={Boolean(card && isOpen && mounted)}
+                  enabled={Boolean(card && isOpen && mounted && !demoOwnership)}
                 />
 
                 {/* ── Pokémon ──────────────────────────────────────── */}
