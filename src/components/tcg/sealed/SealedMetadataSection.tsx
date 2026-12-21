@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ExternalLink, Layers, Sparkles } from 'lucide-react';
+import { ChevronRight, ExternalLink, Layers, Sparkles } from 'lucide-react';
 import type { SealedProductMetadata, SealedReleasePrecision } from '@primedex/core/types/sealed';
 import type { SealedTranslateFn } from '@/lib/tcg-sealed-presentation';
 
@@ -8,6 +8,8 @@ export interface SealedMetadataSectionProps {
   cardmarketName: string;
   language: string;
   t: SealedTranslateFn;
+  /** When true, omits fields already promoted to the parent product hero (nameFr, releaseDateFr). */
+  hideHeroFields?: boolean;
 }
 
 function isValidUtcDate(year: number, month: number, day: number): boolean {
@@ -90,19 +92,23 @@ export function SealedMetadataSection({
   cardmarketName,
   language,
   t,
+  hideHeroFields = false,
 }: SealedMetadataSectionProps) {
   if (!metadata) return null;
 
   const trimmedNameFr = metadata.nameFr?.trim() ?? '';
   const showNameFr =
+    !hideHeroFields &&
     trimmedNameFr.length > 0 &&
     trimmedNameFr.toLowerCase() !== cardmarketName.trim().toLowerCase();
 
-  const releaseDateLabel = formatPokepediaReleaseDate(
-    metadata.releaseDateFr,
-    metadata.releaseDatePrecision,
-    language,
-  );
+  const releaseDateLabel = hideHeroFields
+    ? null
+    : formatPokepediaReleaseDate(
+        metadata.releaseDateFr,
+        metadata.releaseDatePrecision,
+        language,
+      );
 
   const boosterCount =
     typeof metadata.boosterCount === 'number' && Number.isFinite(metadata.boosterCount)
@@ -122,26 +128,26 @@ export function SealedMetadataSection({
   return (
     <section
       aria-labelledby="sealed-metadata-heading"
-      className="mt-8 rounded-sm border border-border/60 bg-card/40 p-5 sm:p-8"
+      className="mt-6 rounded-3xl bg-card/65 p-5 ring-1 ring-border/40 sm:mt-8 sm:p-8"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="sealed-metadata-heading" className="text-xl font-black tracking-tight">
+        <h2 id="sealed-metadata-heading" className="text-xl font-semibold tracking-tight text-foreground">
           {t('tcg.sealed.metadata.title')}
         </h2>
         {hasBadges ? (
           <div className="flex flex-wrap gap-2">
             {metadata.isFrenchExclusive ? (
-              <span className="inline-flex items-center rounded-sm border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
+              <span className="inline-flex items-center rounded-full bg-primary/12 px-3 py-1 text-xs font-medium text-primary">
                 {t('tcg.sealed.metadata.french_exclusive')}
               </span>
             ) : null}
             {metadata.hasJumboCard ? (
-              <span className="inline-flex items-center rounded-sm border border-border/60 bg-background/40 px-2.5 py-1 text-xs font-bold text-foreground/80">
+              <span className="inline-flex items-center rounded-full bg-muted/70 px-3 py-1 text-xs font-medium text-foreground/75">
                 {t('tcg.sealed.metadata.has_jumbo')}
               </span>
             ) : null}
             {metadata.hasStampedCard ? (
-              <span className="inline-flex items-center rounded-sm border border-border/60 bg-background/40 px-2.5 py-1 text-xs font-bold text-foreground/80">
+              <span className="inline-flex items-center rounded-full bg-muted/70 px-3 py-1 text-xs font-medium text-foreground/75">
                 {t('tcg.sealed.metadata.has_stamped')}
               </span>
             ) : null}
@@ -150,56 +156,56 @@ export function SealedMetadataSection({
       </div>
 
       {hasDetails ? (
-        <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="mt-5 grid gap-x-8 gap-y-4 border-t border-border/35 pt-5 sm:grid-cols-2 lg:grid-cols-4">
           {showNameFr ? (
-            <div className="rounded-sm border border-border/60 bg-background/25 p-3">
-              <dt className="text-xs font-bold uppercase tracking-wider text-foreground/55">
+            <div>
+              <dt className="text-xs font-medium text-foreground/50">
                 {t('tcg.sealed.metadata.name_fr')}
               </dt>
-              <dd className="mt-1 break-words text-sm font-bold text-foreground">{trimmedNameFr}</dd>
+              <dd className="mt-1 break-words text-sm font-semibold text-foreground">{trimmedNameFr}</dd>
             </div>
           ) : null}
           {releaseDateLabel ? (
-            <div className="rounded-sm border border-border/60 bg-background/25 p-3">
-              <dt className="text-xs font-bold uppercase tracking-wider text-foreground/55">
+            <div>
+              <dt className="text-xs font-medium text-foreground/50">
                 {t('tcg.sealed.metadata.release_date_fr')}
               </dt>
-              <dd className="mt-1 text-sm font-bold text-foreground">{releaseDateLabel}</dd>
+              <dd className="mt-1 text-sm font-semibold text-foreground">{releaseDateLabel}</dd>
             </div>
           ) : null}
           {boosterCount !== null ? (
-            <div className="rounded-sm border border-border/60 bg-background/25 p-3">
-              <dt className="text-xs font-bold uppercase tracking-wider text-foreground/55">
+            <div>
+              <dt className="text-xs font-medium text-foreground/50">
                 {t('tcg.sealed.metadata.booster_count')}
               </dt>
-              <dd className="mt-1 text-sm font-bold tabular-nums text-foreground">{boosterCount}</dd>
+              <dd className="mt-1 text-sm font-semibold tabular-nums text-foreground">{boosterCount}</dd>
             </div>
           ) : null}
           {ean ? (
-            <div className="rounded-sm border border-border/60 bg-background/25 p-3">
-              <dt className="text-xs font-bold uppercase tracking-wider text-foreground/55">
+            <div>
+              <dt className="text-xs font-medium text-foreground/50">
                 {t('tcg.sealed.metadata.ean')}
               </dt>
-              <dd className="mt-1 font-mono text-sm font-bold tabular-nums text-foreground">{ean}</dd>
+              <dd className="mt-1 font-mono text-sm font-semibold tabular-nums text-foreground">{ean}</dd>
             </div>
           ) : null}
         </dl>
       ) : null}
 
       {boosters.length > 0 ? (
-        <div className="mt-6">
-          <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-foreground/65">
-            <Layers size={14} className="text-primary" aria-hidden="true" />
+        <div className="mt-6 border-t border-border/35 pt-6">
+          <h3 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
+            <Layers size={15} className="text-primary" aria-hidden="true" />
             {t('tcg.sealed.metadata.boosters')}
           </h3>
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
             {boosters.map((booster, index) => (
               <li
                 key={`${booster.setCode ?? booster.setNameFr}-${index}`}
-                className="flex items-center justify-between gap-3 rounded-sm border border-border/60 bg-background/25 px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-3 rounded-xl bg-background/50 px-4 py-3 text-sm"
               >
                 <span className="min-w-0 truncate font-medium text-foreground/85">{booster.setNameFr}</span>
-                <span className="shrink-0 font-bold tabular-nums text-primary">{booster.count} ×</span>
+                <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-primary">{booster.count} ×</span>
               </li>
             ))}
           </ul>
@@ -207,59 +213,66 @@ export function SealedMetadataSection({
       ) : null}
 
       {promoCards.length > 0 ? (
-        <div className="mt-6">
-          <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-foreground/65">
-            <Sparkles size={14} className="text-primary" aria-hidden="true" />
+        <div className="mt-6 border-t border-border/35 pt-6">
+          <h3 className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
+            <Sparkles size={15} className="text-primary" aria-hidden="true" />
             {t('tcg.sealed.metadata.promo_cards')}
           </h3>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
             {promoCards.map((promo, index) => {
               const refLabel = [promo.setCode, promo.cardNumber].filter(Boolean).join(' ');
-              const cardContent = (
+              const badges = promo.isJumbo || promo.isStamped ? (
+                <span className="flex shrink-0 flex-wrap gap-1.5">
+                  {promo.isJumbo ? (
+                    <span className="inline-flex items-center rounded-full bg-muted/70 px-2 py-0.5 text-[11px] font-medium text-foreground/75">
+                      {t('tcg.sealed.metadata.jumbo')}
+                    </span>
+                  ) : null}
+                  {promo.isStamped ? (
+                    <span
+                      title={promo.stampText || undefined}
+                      className="inline-flex items-center rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-medium text-primary"
+                    >
+                      {promo.stampText
+                        ? `${t('tcg.sealed.metadata.stamped')} · ${promo.stampText}`
+                        : t('tcg.sealed.metadata.stamped')}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null;
+
+              const details = (
                 <span className="min-w-0 flex-1">
-                  <span className="font-bold text-foreground">{promo.name}</span>
+                  <span className="font-semibold text-foreground">{promo.name}</span>
                   {refLabel ? (
-                    <span className="ml-2 font-mono text-xs text-foreground/55">{refLabel}</span>
+                    <span className="ml-2 font-mono text-xs text-foreground/50">{refLabel}</span>
                   ) : null}
                 </span>
               );
 
-              return (
-                <li
-                  key={`${promo.tcgdexCardId ?? promo.name}-${index}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border/60 bg-background/25 px-3 py-2 text-sm"
-                >
-                  {promo.tcgdexCardId ? (
+              if (promo.tcgdexCardId) {
+                return (
+                  <li key={`${promo.tcgdexCardId}-${index}`} className="min-w-0">
                     <Link
                       href={`/${language}/tcg/cards/${encodeURIComponent(promo.tcgdexCardId)}`}
-                      className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2 text-primary underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                      className="group flex min-h-12 items-center justify-between gap-3 rounded-xl bg-background/60 px-4 py-3 text-sm ring-1 ring-border/40 transition-all hover:bg-background hover:shadow-sm hover:ring-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     >
-                      {cardContent}
+                      <Sparkles size={14} className="shrink-0 text-primary/80" aria-hidden="true" />
+                      {details}
+                      {badges}
+                      <ChevronRight size={16} className="shrink-0 text-foreground/40 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden="true" />
                     </Link>
-                  ) : (
-                    <div className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2">
-                      {cardContent}
-                    </div>
-                  )}
-                  {promo.isJumbo || promo.isStamped ? (
-                    <span className="flex shrink-0 flex-wrap gap-1.5">
-                      {promo.isJumbo ? (
-                        <span className="inline-flex items-center rounded-sm border border-border/60 bg-card/60 px-2 py-0.5 text-[11px] font-bold text-foreground/75">
-                          {t('tcg.sealed.metadata.jumbo')}
-                        </span>
-                      ) : null}
-                      {promo.isStamped ? (
-                        <span
-                          title={promo.stampText || undefined}
-                          className="inline-flex items-center rounded-sm border border-primary/35 bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary"
-                        >
-                          {promo.stampText
-                            ? `${t('tcg.sealed.metadata.stamped')} · ${promo.stampText}`
-                            : t('tcg.sealed.metadata.stamped')}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null}
+                  </li>
+                );
+              }
+
+              return (
+                <li
+                  key={`${promo.name}-${index}`}
+                  className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-background/35 px-4 py-3 text-sm"
+                >
+                  {details}
+                  {badges}
                 </li>
               );
             })}
@@ -267,15 +280,15 @@ export function SealedMetadataSection({
         </div>
       ) : null}
 
-      <div className="mt-6 border-t border-border/50 pt-4">
+      <div className="mt-6 border-t border-border/35 pt-4">
         <a
           href={metadata.sourceUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-foreground/65 underline-offset-4 transition-colors hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-foreground/55 underline-offset-4 transition-colors hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
         >
           <span>{t('tcg.sealed.metadata.source_attribution')}</span>
-          <ExternalLink size={13} aria-hidden="true" />
+          <ExternalLink size={12} aria-hidden="true" />
         </a>
       </div>
     </section>
