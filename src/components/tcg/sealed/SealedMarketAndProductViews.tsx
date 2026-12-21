@@ -40,6 +40,7 @@ import {
   type VoidFeedbackProps,
 } from './SealedSharedPrimitives';
 import type { SealedProduct, SealedTransaction } from '@primedex/core';
+import { SealedMetadataSection } from './SealedMetadataSection';
 
 function ProductPriceHistoryChart({
   prices,
@@ -368,6 +369,12 @@ export function ProductView({
           </CardContent>
         </Card>
       </div>
+      <SealedMetadataSection
+        metadata={data.metadata}
+        cardmarketName={data.product.name}
+        language={language}
+        t={t}
+      />
       <AliasEditor key={data.product.cardmarketProductId} product={data.product} t={t} />
       <Card>
         <CardHeader><CardTitle>{t('tcg.sealed.price_history')}</CardTitle></CardHeader>

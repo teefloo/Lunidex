@@ -75,6 +75,11 @@ const TCGInvestmentForm = dynamic(
   { ssr: false },
 );
 
+const TCGCardSealedProductsSection = dynamic(
+  () => import('./TCGCardSealedProductsSection').then((module) => module.TCGCardSealedProductsSection),
+  { ssr: false },
+);
+
 export interface TCGCardDetailContentProps {
   presentation: 'modal' | 'page';
   card: TCGCard | null;
@@ -643,6 +648,13 @@ export function TCGCardDetailContent({
                     )}
                   </div>
                 </section>
+
+                <TCGCardSealedProductsSection
+                  cardId={card.id}
+                  setCode={card.set?.id}
+                  cardNumber={card.localId}
+                  enabled={Boolean(card && isOpen && mounted && !demoOwnership)}
+                />
 
                 {/* ── Pokémon ──────────────────────────────────────── */}
                 {category === 'Pokemon' && (

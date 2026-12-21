@@ -115,7 +115,8 @@ describe('public sealed read cache', () => {
 
     expect(first.product.name).toBe('Public sealed product 900002');
     expect(second).toBe(first);
-    expect(statementCountAfterMiss).toBe(2);
+    // Product row, price history, and Poképédia metadata (queried in parallel).
+    expect(statementCountAfterMiss).toBe(3);
     expect(statements).toHaveLength(statementCountAfterMiss);
     expect(cacheEvents).toEqual([
       { family: 'sealed_product_cache', outcome: 'miss', method: 'GET' },

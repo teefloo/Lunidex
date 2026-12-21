@@ -10,6 +10,7 @@ import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { MarketFrame, MarketProductImage, marketMoney, marketPercent } from '../SealedMarketPage';
+import { SealedMetadataSection } from '@/components/tcg/sealed/SealedMetadataSection';
 
 interface ProductPageProps { params: Promise<{ id: string }> }
 
@@ -80,6 +81,13 @@ export default async function PublicSealedProductPage({ params }: ProductPagePro
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1"><a href={product.cardmarketUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-border px-4 text-sm font-bold hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring">Cardmarket <ExternalLink size={16} aria-hidden="true" /></a><Link href={`/${lang}/tcg/sealed/buy-safely`} className="inline-flex min-h-11 items-center text-sm font-bold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t('tcg.editorial_sealed.safety.link')}</Link><p className="basis-full text-xs text-foreground/50">{t('tcg.editorial_sealed.labels.external_note')}</p></div>
       </div>
     </article>
+
+    <SealedMetadataSection
+      metadata={detail.metadata}
+      cardmarketName={product.name}
+      language={lang}
+      t={t}
+    />
 
     <section className="mt-8 rounded-sm border border-border/60 bg-card/40 p-5 sm:p-8"><h2 className="text-xl font-black">{copy('price_observations')}</h2>{chartPoints.length ? <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={copy('price_observations')} className="mt-5 h-56 w-full overflow-visible rounded-sm bg-background/30 p-2">{chartPoints.map((point) => <circle key={point.sourceAt} cx={point.x} cy={point.y} r="1.4" fill="currentColor" className="text-primary" />)}</svg> : <p className="mt-5 text-sm text-foreground/55">{t('tcg.sealed.no_history')}</p>}
       <div className="mt-5 grid gap-2 sm:grid-cols-3">{prices.slice(-9).reverse().map((entry) => <div key={entry.sourceAt} className="flex items-center justify-between gap-3 border-b border-border/50 py-2 text-sm"><span className="text-foreground/55">{dateTimeLabel(entry.sourceAt)}</span><strong className="tabular-nums">{marketMoney(entry.metrics.trendCents, lang)}</strong></div>)}</div></section>

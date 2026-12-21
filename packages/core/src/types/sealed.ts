@@ -239,3 +239,71 @@ export interface SealedSourceStatus {
   lastRunStatus: 'success' | 'failed' | 'running' | null;
   lastRunError: string | null;
 }
+
+export type SealedReleasePrecision = 'day' | 'month' | 'quarter' | 'year' | 'unknown';
+export type SealedMetadataMatchStatus = 'certain' | 'ambiguous' | 'unmatched';
+
+export interface SealedBoosterEntry {
+  setCode?: string;
+  setNameFr: string;
+  setNameEn?: string;
+  count: number;
+  raw?: string;
+}
+
+export interface SealedPromoCardEntry {
+  name: string;
+  setCode?: string;
+  cardNumber?: string;
+  tcgdexCardId?: string | null;
+  isJumbo?: boolean;
+  isStamped?: boolean;
+  stampText?: string;
+  variantNote?: string;
+  raw?: string;
+}
+
+export interface SealedProductMetadata {
+  cardmarketProductId: number;
+  source: 'pokepedia';
+  market: string;
+  variantKey: string;
+  pokepediaPageId: number;
+  pokepediaRevisionId: number;
+  pokepediaTitle: string;
+  sourceUrl: string;
+  license: 'CC BY-NC-SA 3.0';
+  nameFr: string | null;
+  nameEn: string | null;
+  productType: string | null;
+  ean: string | null;
+  releaseDateFr: string | null;
+  releaseDatePrecision: SealedReleasePrecision;
+  expansions: string[];
+  boosterCount: number | null;
+  boosters: SealedBoosterEntry[];
+  promoCards: SealedPromoCardEntry[];
+  isFrenchExclusive: boolean;
+  hasJumboCard: boolean;
+  hasStampedCard: boolean;
+  notes: string[];
+  matchStatus: 'certain';
+  matchMethod: string;
+  matchConfidence: number;
+  matchedAt: string;
+  updatedAt: string;
+}
+
+export interface SealedCardAppearance {
+  cardmarketProductId: number;
+  name: string;
+  nameFr: string | null;
+  categoryName: string;
+  expansionId: number;
+  releaseDateFr: string | null;
+  releaseDatePrecision: SealedReleasePrecision;
+  isJumbo: boolean;
+  isStamped: boolean;
+  stampText?: string;
+  sourceUrl: string;
+}

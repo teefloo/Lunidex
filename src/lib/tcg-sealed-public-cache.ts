@@ -8,6 +8,8 @@ import {
   searchPublicSealedCatalogue,
   type PublicSealedCatalogueFacets,
 } from '@/lib/tcg-sealed-server';
+import { getSealedProductsByTcgdexCard } from '@/lib/tcg-sealed-pokepedia-server';
+import type { SealedCardAppearance } from '@primedex/core/types/sealed';
 
 type PublicMarketCacheFilters = Pick<PublicMarketFilters,
   'category' | 'expansion' | 'sort' | 'minPriceCents' | 'maxPriceCents' | 'pricedOnly'>;
@@ -31,10 +33,17 @@ const productCache = createPublicReadCache<Awaited<ReturnType<typeof getPublicSe
   onEvent: (outcome) => emitPublicCacheEvent({ family: 'sealed_product_cache', outcome, method: 'GET' }),
 });
 
+const cardSealedCache = createPublicReadCache<SealedCardAppearance[]>({
+  ttlMs: 10 * 60 * 1000,
+  maxEntries: 512,
+  onEvent: (outcome) => emitPublicCacheEvent({ family: 'sealed_product_cache', outcome, method: 'GET' }),
+});
+
 export function invalidatePublicSealedMarketCaches(): void {
   facetsCache.clear();
   catalogueCache.clear();
   productCache.clear();
+  cardSealedCache.clear();
 }
 
 export function getPublicSealedFacetsCached(sql: PostgresSql): Promise<PublicSealedCatalogueFacets> {
@@ -89,4 +98,25 @@ export function searchPublicSealedCatalogueCached(
 export function getPublicSealedProductCached(sql: PostgresSql, id: number) {
   const key = publicSealedProductCacheKey(id);
   return productCache.getOrLoad(key, () => getPublicSealedProduct(sql, id));
+}
+
+export function cardSealedProductsCacheKey(query: {
+  tcgdexCardId: string;
+  setCode?: string;
+  cardNumber?: string;
+}): string {
+  return JSON.stringify([
+    'tcg-card-sealed-products:v1',
+    query.tcgdexCardId.trim(),
+    query.setCode?.trim().toLowerCase() ?? null,
+    query.cardNumber?.trim().toLowerCase() ?? null,
+  ]);
+}
+
+export function getSealedProductsByTcgdexCardCached(
+  sql: PostgresSql,
+  query: { tcgdexCardId: string; setCode?: string; cardNumber?: string },
+): Promise<SealedCardAppearance[]> {
+  const key = cardSealedProductsCacheKey(query);
+  return cardSealedCache.getOrLoad(key, () => getSealedProductsByTcgdexCard(sql, query));
 }
