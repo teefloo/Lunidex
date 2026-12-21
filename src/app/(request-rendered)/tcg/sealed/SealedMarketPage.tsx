@@ -166,7 +166,7 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
         <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
           <label className="flex shrink-0 items-center gap-2 sm:w-56">
             <span className="sr-only">{copy('sort_label')}</span>
-            <select name="sort" defaultValue={filters.sort ?? 'release-newest'} aria-label={copy('sort_label')} className="h-10 w-full rounded-xl border border-border/45 bg-background/50 px-3 text-sm font-medium text-foreground transition-colors focus:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/40">
+            <select name="sort" defaultValue={filters.sort ?? 'release-newest'} aria-label={copy('sort_label')} className="h-11 w-full rounded-xl border border-border/45 bg-background/50 px-3 text-sm font-medium text-foreground transition-colors focus:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/40">
               <option value="name-asc">{copy('sort_name_asc')}</option>
               <option value="name-desc">{copy('sort_name_desc')}</option>
               <option value="price-asc">{copy('sort_price_asc')}</option>
@@ -176,14 +176,14 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
             </select>
           </label>
           <details open={hasActiveFilters} className="group min-w-0 rounded-xl border border-border/45 bg-background/40 open:w-full sm:w-fit sm:open:basis-full">
-            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3.5 text-sm font-medium text-foreground/80 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex sm:group-open:flex sm:group-open:w-full [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3.5 text-sm font-medium text-foreground/80 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex sm:group-open:flex sm:group-open:w-full [&::-webkit-details-marker]:hidden">
               <span className="inline-flex items-center gap-2"><SlidersHorizontal aria-hidden="true" size={15} />{copy('filters')}</span>
               {activeFilterCount > 0 ? <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-primary">{activeFilterCount}</span> : null}
             </summary>
             <div className="grid gap-3 border-t border-border/40 p-3.5 sm:grid-cols-2 xl:grid-cols-4">
               <label className="space-y-1.5 text-xs font-medium text-foreground/65">
                 <span>{t('tcg.sealed.category')}</span>
-                <select name="category" defaultValue={filters.category ?? ''} className="h-10 w-full rounded-xl border border-border/45 bg-background/70 px-3 text-sm text-foreground focus:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/40">
+                <select name="category" defaultValue={filters.category ?? ''} className="h-11 w-full rounded-xl border border-border/45 bg-background/70 px-3 text-sm text-foreground focus:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/40">
                   <option value="">{copy('all_categories')}</option>
                   {data?.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                 </select>
@@ -191,22 +191,22 @@ export function SealedMarketPage({ data, filters, lang, t }: { data: PublicMarke
               <PublicExpansionFilter key={filters.expansion ?? 'all'} selectedId={filters.expansion} selectedLabel={expansionLabel} label={copy('expansion_id')} emptyLabel={copy('all_expansions')} hintId="sealed-market-expansion-hint" />
               <label className="space-y-1.5 text-xs font-medium text-foreground/65">
                 <span>{copy('minimum_price')}</span>
-                <input name="minPrice" type="number" inputMode="decimal" min="0" step="0.01" aria-describedby="sealed-market-price-hint" defaultValue={filters.minPriceCents === undefined ? '' : (filters.minPriceCents / 100).toFixed(2)} className="h-10 w-full rounded-xl border border-border/45 bg-background/70 px-3 text-sm text-foreground focus:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/40" />
+                <input name="minPrice" type="number" inputMode="decimal" min="0" step="0.01" aria-describedby="sealed-market-price-hint" defaultValue={filters.minPriceCents === undefined ? '' : (filters.minPriceCents / 100).toFixed(2)} className="h-11 w-full rounded-xl border border-border/45 bg-background/70 px-3 text-sm text-foreground focus:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/40" />
               </label>
               <label className="space-y-1.5 text-xs font-medium text-foreground/65">
                 <span>{copy('maximum_price')}</span>
-                <input name="maxPrice" type="number" inputMode="decimal" min="0" step="0.01" aria-describedby="sealed-market-price-hint" defaultValue={filters.maxPriceCents === undefined ? '' : (filters.maxPriceCents / 100).toFixed(2)} className="h-10 w-full rounded-xl border border-border/45 bg-background/70 px-3 text-sm text-foreground focus:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/40" />
+                <input name="maxPrice" type="number" inputMode="decimal" min="0" step="0.01" aria-describedby="sealed-market-price-hint" defaultValue={filters.maxPriceCents === undefined ? '' : (filters.maxPriceCents / 100).toFixed(2)} className="h-11 w-full rounded-xl border border-border/45 bg-background/70 px-3 text-sm text-foreground focus:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring/40" />
               </label>
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1 sm:col-span-2 xl:col-span-4">
                 <div>
-                  <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium text-foreground/85">
+                  <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-foreground/85">
                     <input name="priced" type="checkbox" value="1" aria-describedby="sealed-market-price-hint" defaultChecked={filters.pricedOnly} className="h-4 w-4 rounded accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
                     <span>{copy('priced_only')}</span>
                   </label>
                   <p id="sealed-market-expansion-hint" className="text-xs leading-5 text-foreground/50">{copy('expansion_hint')}</p>
                   <p id="sealed-market-price-hint" className="text-xs leading-5 text-foreground/50">{copy('price_filter_hint')}</p>
                 </div>
-                <button type="submit" className="inline-flex min-h-10 items-center justify-center rounded-xl bg-primary/12 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{copy('apply_filters')}</button>
+                <button type="submit" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary/12 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{copy('apply_filters')}</button>
               </div>
             </div>
             <datalist id="sealed-market-expansion-options">
