@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Lunidex autonomous off-VPS encrypted backup sync daily at 04:15 UTC
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 UTC
+Persistent=true
+RandomizedDelaySec=2m
+Unit=lunidex-offsite-backup.service
+
+[Install]
+WantedBy=timers.target

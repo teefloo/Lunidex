@@ -19,9 +19,15 @@ if ! production_cron_is_authorized /opt/lunidex-production "$job"; then
   exit 0
 fi
 
+app_container="$(/usr/bin/docker ps --format '{{.Names}}' | /usr/bin/grep -E '^(app-)?lunidex-production-app$' | /usr/bin/head -n 1 || true)"
+if [[ -z "$app_container" ]]; then
+  echo "Lunidex production app container is not running." >&2
+  exit 1
+fi
+
 if /usr/bin/flock --nonblock --conflict-exit-code 75 \
   /run/lunidex-cron/shared.lock \
-  /usr/bin/docker compose -f compose.production.yaml exec -T app \
+  /usr/bin/docker exec -i "$app_container" \
   node --input-type=module -e '
     const routes = {
       "metrics-retention": "/api/cron/metrics-retention",

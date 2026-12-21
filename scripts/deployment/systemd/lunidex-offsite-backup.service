@@ -1,0 +1,23 @@
+[Unit]
+Description=Lunidex autonomous off-VPS encrypted backup sync to Google Drive
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+RuntimeDirectory=lunidex-offsite-backup
+RuntimeDirectoryMode=0700
+EnvironmentFile=-/etc/lunidex-backup/discord.env
+ExecStart=/usr/local/bin/lunidex-offsite-backup
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/lunidex-production/backups /etc/lunidex-backup
+ReadWritePaths=/run/lunidex-offsite-backup
+
+[Install]
+WantedBy=multi-user.target
