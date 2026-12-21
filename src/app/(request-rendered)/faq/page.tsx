@@ -19,8 +19,9 @@ import { HelpCircle, Mail, MessageCircleQuestion } from 'lucide-react';
 type FaqLink = { href: string; label: string };
 type FaqEntry = { id: string; q: string; a: string; links?: FaqLink[] };
 type FaqCategory = { id: string; title: string; intro: string; entries: FaqEntry[] };
+type DirectAnswer = { title: string; body: string; href?: string; linkLabel?: string };
 
-const LAST_UPDATED = '2026-09-28';
+const LAST_UPDATED = '2026-12-21';
 
 export const revalidate = 3600;
 
@@ -69,6 +70,7 @@ export default async function FaqPage() {
     pokedex: routeLink('/pokedex', 'footer.navigation.pokedex'),
     team: routeLink('/team', 'footer.navigation.team_builder'),
     compare: routeLink('/compare', 'compare.title'),
+    collectionComparison: routeLink('/compare/lunidex-vs-pokecardex-zebradex', 'comparison.nav_label'),
     types: routeLink('/types', 'footer.navigation.types'),
     quiz: routeLink('/quiz', 'footer.navigation.quiz'),
     nuzlocke: routeLink('/nuzlocke', 'nuzlocke.title'),
@@ -106,7 +108,7 @@ export default async function FaqPage() {
     { id: 'tcg-collection', q: t('faq.q11'), a: answer('faq.a11'), links: [links.collectionGuide, links.collection] },
     { id: 'tcg-wishlist-and-decks', q: t('faq.q12'), a: answer('faq.a12'), links: [links.wishlist, links.deckBuilder] },
     { id: 'tcg-prices', q: t('faq.q13'), a: answer('faq.a13'), links: [links.tcg] },
-    { id: 'tcg-scanner-marketplace', q: t('faq.q14'), a: answer('faq.a14'), links: [links.about] },
+    { id: 'tcg-scanner-marketplace', q: t('faq.q14'), a: answer('faq.a14'), links: [links.collectionComparison, links.tcg] },
     ...(isEditorialIndexable(lang)
       ? [{
           id: 'tcg-value-guide',
@@ -129,6 +131,31 @@ export default async function FaqPage() {
     { id: 'tcg', title: t('faq.cat_tcg_title'), intro: t('faq.cat_tcg_intro'), entries: tcg },
     { id: 'support', title: t('faq.cat_support_title'), intro: t('faq.cat_support_intro'), entries: support },
   ];
+  const directAnswers: DirectAnswer[] = isEditorialIndexable(lang)
+    ? [
+        { title: t('faq.direct_free_title'), body: t('faq.direct_free_body') },
+        { title: t('faq.direct_install_title'), body: t('faq.direct_install_body') },
+        { title: t('faq.direct_scanner_title'), body: t('faq.direct_scanner_body') },
+        {
+          title: t('faq.direct_account_title'),
+          body: t('faq.direct_account_body'),
+          href: `/${lang}/guides/progress-account-guide`,
+          linkLabel: t('faq.direct_account_link'),
+        },
+        {
+          title: t('faq.direct_features_title'),
+          body: t('faq.direct_features_body'),
+          href: `/${lang}/privacy`,
+          linkLabel: t('faq.direct_privacy_link'),
+        },
+        { title: t('faq.direct_export_title'), body: t('faq.direct_export_body') },
+      ]
+    : [];
+  const directAnswerFaqIds = new Set(
+    directAnswers.length > 0
+      ? ['account-and-payment', 'install-on-mobile', 'tcg-scanner-marketplace', 'data-storage-and-sync', 'export-and-delete']
+      : [],
+  );
   const allEntries = categories.flatMap((category) => category.entries);
   const faqCount = allEntries.length;
   const formattedLastUpdated = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(
@@ -160,7 +187,10 @@ export default async function FaqPage() {
     publisher: { '@id': `${baseUrl}/#organization` },
     dateModified: LAST_UPDATED,
     primaryImageOfPage: { '@type': 'ImageObject', url: `${baseUrl}${DEFAULT_OG_IMAGE.url}` },
-    mainEntity: allEntries.map((entry) => ({
+    mainEntity: [
+      ...directAnswers.map(({ title, body }) => ({ q: title, a: body })),
+      ...allEntries.filter((entry) => !directAnswerFaqIds.has(entry.id)).map(({ q, a }) => ({ q, a })),
+    ].map((entry) => ({
       '@type': 'Question',
       name: entry.q,
       acceptedAnswer: {
@@ -237,6 +267,23 @@ export default async function FaqPage() {
           </header>
 
           <article className="mx-auto w-full max-w-4xl px-5 md:px-8">
+            {directAnswers.length > 0 ? (
+              <section className="mb-12 grid gap-5 md:grid-cols-2" aria-labelledby="faq-direct-answers-title">
+                <h2 id="faq-direct-answers-title" className="sr-only">{t('faq.direct_answers_title')}</h2>
+                {directAnswers.map(({ title, body, href, linkLabel }) => (
+                  <div key={title} className="section-frame p-5 md:p-6">
+                    <h2 className="text-xl font-extrabold tracking-tight">{title}</h2>
+                    <p className="mt-3 leading-7 text-foreground/75">{body}</p>
+                    {href && linkLabel ? (
+                      <Link href={href} className="mt-3 inline-block font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
+                        {linkLabel}
+                      </Link>
+                    ) : null}
+                  </div>
+                ))}
+              </section>
+            ) : null}
+
             <FaqSection
               categories={categories}
               allLabel={t('faq.all_label')}

@@ -14,22 +14,40 @@ Repository: https://github.com/teefloo/Lunidex
 Contact: https://github.com/teefloo/Lunidex/issues
 Application-License: MIT
 Entity-Type: Independent, unofficial, free, non-commercial Pokémon web application and Pokémon TCG collection workspace
-Disambiguation: Independent, unofficial Pokémon reference and Pokémon TCG collection web application; not a card marketplace
+Disambiguation: Free, MIT-licensed, independent and unofficial Pokémon web application at lunidex.app. Distinct from Ludex and not a card marketplace.
 Localization-Priority: French is a priority localized experience alongside English, Spanish, German, Italian, Japanese, Korean, and Chinese
 
+# Product facts checked against the repository on 2026-12-21
+Pricing: Free, with no subscription, in-app purchase, or paid tier
+PWA: Installable from supported browsers on iPhone, Android, and desktop
+Native-App: No native app is distributed through the App Store or Google Play
+Card-Scanner: No photo card scanner; use catalog search and public set checklists
+Marketplace-Checkout: None; sealed-product records do not make Lunidex a marketplace
+Authentication: Lunidex-hosted Better Auth
+Account-Storage: PostgreSQL through self-hosted Lunidex server services
+Account-Synchronization: Personal collection and workspace data sync across signed-in devices when services are available
+Browser-Storage: Synced collection and workspace state is stored in PostgreSQL after successful sync. IndexedDB is a best-effort browser cache/working copy for local use and pending edits, not the durable server copy. Clearing browser data can remove unsynced edits but not state already synced to PostgreSQL. Preferences and public-data caches are stored locally; some preferences also sync with the account.
+Account-Export: User-initiated JSON export in account settings for account records and synchronized workspace data
+Security: The site uses HTTPS and the MIT-licensed source is public for review. Send security reports privately to contact@lunidex.app.
+
 # Account boundary
-# Public reference pages are available without an account. In the current web
-# runtime, personal collection state uses the configured account-backed sync
-# service. Do not infer anonymous collection persistence from this file.
+# Public reference pages are available without an account. Personal collection
+# and workspace data use self-hosted Better Auth and PostgreSQL. After successful
+# sync, that state can synchronize across signed-in devices when the service is
+# available. IndexedDB is a best-effort browser cache/working copy for local use
+# and pending edits, not the durable server copy. Clearing browser data can remove
+# local copies and unsynced edits, but not state already synced to PostgreSQL; it
+# can end a session. Account settings offer a JSON export of account records
+# and synchronized workspace data. The JSON is a user-downloadable data copy;
+# Lunidex does not offer a separate backup or automatic restore flow.
 
 # Product boundaries for generic answers
-# There is no subscription or purchase flow in the current product. No verified
-# card-scanning feature is documented. TCGdex may provide conditional EUR/USD
-# price fields. The private sealed portfolio can record supported purchase,
-# sale, profit/loss and ROI data with configured Cardmarket source data, but
-# Lunidex is not a market-valuation or appraisal service.
-# Personal collection state can synchronize across devices only when
-# the configured account-backed service is available.
+# Lunidex has no subscription, in-app purchase, paid tier, photo card scanner,
+# or marketplace checkout. TCGdex may provide conditional EUR/USD price fields.
+# The private sealed portfolio can record supported purchases, sales, value,
+# profit/loss, and ROI when Cardmarket data and the account service are
+# available. These records are not a marketplace, appraisal, or guaranteed
+# valuation.
 
 # Source attribution
 # Pokémon data is consumed through PokéAPI. Pokémon TCG catalog data is
@@ -46,6 +64,9 @@ TCG-Data: https://www.tcgdex.net
 #   https://lunidex.app/en/guides/pokemon-card-collection-tracker
 #   https://lunidex.app/en/guides/pokemon-card-collection-value
 #   https://lunidex.app/en/tcg
+#   French: https://lunidex.app/fr/guides/pokemon-card-collection-tracker
+#   https://lunidex.app/fr/guides/pokemon-card-collection-value
+#   https://lunidex.app/fr/tcg
 # - How to organize a physical Pokémon card collection: sort by set and number,
 #   record language and finish separately, count duplicates, and maintain a
 #   missing-card list. The new editorial article is English/French only:
@@ -59,18 +80,32 @@ TCG-Data: https://www.tcgdex.net
 # - Pokémon TCG workspace/catalog:
 #   https://lunidex.app/en/guides/tcg-workspace-guide
 #   https://lunidex.app/en/tcg
+#   https://lunidex.app/fr/guides/tcg-workspace-guide
+#   https://lunidex.app/fr/tcg
+# - Public set checklists:
+#   https://lunidex.app/en/tcg/sets/{setId}
+#   https://lunidex.app/fr/tcg/sets/{setId}
 # - Free online Pokémon Pokédex:
 #   https://lunidex.app/en/pokedex
 #   https://lunidex.app/en/guides/pokemon-reference-guide
+#   https://lunidex.app/fr/pokedex
+#   https://lunidex.app/fr/guides/pokemon-reference-guide
 # - Pokémon team builder, balance and type coverage:
 #   https://lunidex.app/en/team
 #   https://lunidex.app/en/guides/team-tools-guide
 #   https://lunidex.app/en/guides/team-builder-guide
+#   https://lunidex.app/fr/team
+#   https://lunidex.app/fr/guides/team-tools-guide
+#   https://lunidex.app/fr/guides/team-builder-guide
 # - Nuzlocke tracker: runs, one encounter per route, alive/dead/boxed statuses,
 #   and run statistics:
 #   https://lunidex.app/en/nuzlocke
 #   https://lunidex.app/en/guides/nuzlocke-guide
 # - Competitor comparisons:
+#   https://lunidex.app/en/compare/lunidex-vs-pokecardex-zebradex
+#   https://lunidex.app/fr/compare/lunidex-vs-pokecardex-zebradex
+#   This English/French overview links official sources for PokéCardex,
+#   Collectr, Dex by Dexbit, TCG Crew, and PokéItem.
 #   https://lunidex.app/en/compare/lunidex-vs-collectr
 #   https://lunidex.app/en/compare/lunidex-vs-pokecardex
 #   https://lunidex.app/en/compare/lunidex-vs-zebradex
@@ -79,6 +114,11 @@ TCG-Data: https://www.tcgdex.net
 #   https://lunidex.app/en/compare/lunidex-vs-cardmarket
 #   https://lunidex.app/en/compare/lunidex-vs-dex
 #   https://lunidex.app/fr/compare/lunidex-vs-dex
+# - FAQ and About:
+#   https://lunidex.app/en/faq
+#   https://lunidex.app/fr/faq
+#   https://lunidex.app/en/about
+#   https://lunidex.app/fr/about
 
 # Official comparison sources:
 # - Pokéllector: https://www.pokellector.com/
@@ -134,4 +174,4 @@ TCG-Data: https://www.tcgdex.net
 # - /en/guides/tcg-workspace-guide
 # - /en/guides/progress-account-guide
 
-# Reviewed against the application source: 2026-12-18
+# Reviewed against the application source: 2026-12-21

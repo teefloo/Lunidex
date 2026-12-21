@@ -40,8 +40,54 @@ const check = (condition, message) => {
   if (!condition) failures.push(message);
 };
 
-const families = ['static', 'guides', 'pokemon', 'tcg-sets', 'tcg-cards', 'moves', 'abilities', 'items'];
+const families = ['static', 'guides', 'pokemon', 'tcg-sets', 'tcg-cards', 'sealed-products', 'moves', 'abilities', 'items'];
 for (const family of families) check(sitemapSource.includes(`'${family}'`), `Missing sitemap family: ${family}`);
+
+const publicSealedEditorialPaths = new Set([
+  '/tcg/sealed/market',
+  '/tcg/sealed/releases',
+  '/tcg/sealed/buy-safely',
+]);
+const isPublicSealedProductPath = (path) => {
+  const match = path.match(/^\/tcg\/sealed\/market\/([1-9]\d{0,9})$/);
+  if (!match) return false;
+  const id = Number(match[1]);
+  return Number.isSafeInteger(id) && id <= 2_147_483_647;
+};
+const isDisallowedSealedSitemapPath = (path) => path === '/tcg/sealed'
+  || (path.startsWith('/tcg/sealed/') && !publicSealedEditorialPaths.has(path) && !isPublicSealedProductPath(path));
+const decodePathname = (pathname) => {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+};
+for (const [path, expectedDisallowed] of [
+  ['/tcg/sealed/market', false],
+  ['/tcg/sealed/market/895099', false],
+  ['/tcg/sealed/releases', false],
+  ['/tcg/sealed/buy-safely', false],
+  ['/tcg/sealed', true],
+  ['/tcg/sealed/collection', true],
+  ['/tcg/sealed/journal', true],
+  ['/tcg/sealed/sales', true],
+  ['/tcg/sealed/cashflow', true],
+  ['/tcg/sealed/analytics', true],
+  ['/tcg/sealed/catalogue', true],
+  ['/tcg/sealed/sources', true],
+  ['/tcg/sealed/products/895099', true],
+  ['/tcg/sealed/market/products/895099', true],
+  ['/tcg/sealed/market/895099/sources', true],
+  ['/tcg/sealed/market/0', true],
+  ['/tcg/sealed/market/01', true],
+  ['/tcg/sealed/market/2147483648', true],
+]) {
+  check(isDisallowedSealedSitemapPath(path) === expectedDisallowed, `Incorrect sealed sitemap path classification: ${path}`);
+}
+const encodedPrivatePath = decodePathname('/tcg/sealed%2Fcollection');
+check(encodedPrivatePath !== null && isDisallowedSealedSitemapPath(encodedPrivatePath), 'Encoded sealed portfolio path must be disallowed');
+check(decodePathname('/tcg/sealed%2Fcollection%ZZ') === null, 'Malformed encoded sitemap paths must be rejected');
 
 check(sitemapSource.includes('assertSitemapIntegrity'), 'Sitemap integrity guard is not wired');
 check(routeSource.includes('status: 503'), 'Specialized sitemap route does not fail explicitly');
@@ -79,8 +125,8 @@ check(editorialSource.includes("slug: 'dex'") && editorialSource.includes('https
 check(editorialSource.includes("slug: 'pokemon-card-collection-value'") && editorialSource.includes('/guides/pokemon-card-collection-value'), 'Editorial registry omits the collection value guide');
 check(seoSource.includes('CREATOR_PERSON_ID') && layoutSource.includes('buildCreatorJsonLd'), 'Root entity graph is missing the verified creator node');
 check(!compareLayoutSource.includes('buildBreadcrumbJsonLd'), 'Comparison layout must not emit a duplicate breadcrumb');
-check(editorialGuideRouteSource.includes('shouldIndex ? { languages: buildEditorialLanguages(guide.path) }'), 'Fallback guide locales must not emit hreflang links');
-check(editorialCompareRouteSource.includes('shouldIndex ? { languages: buildEditorialLanguages(article.path) }'), 'Fallback comparison locales must not emit hreflang links');
+check(editorialGuideRouteSource.includes('languages: buildEditorialLanguages(guide.path, shouldIndex)'), 'Fallback guide locales must not emit hreflang links');
+check(editorialCompareRouteSource.includes('languages: buildEditorialLanguages(article.path, shouldIndex)'), 'Fallback comparison locales must not emit hreflang links');
 
 for (const [assetName, assetSource] of Object.entries(aiAssets)) {
   const reviewDate = assetSource.match(/reviewed against (?:the )?(?:application )?source(?: on|:)\s*(\d{4}-\d{2}-\d{2})/i)?.[1];
@@ -198,7 +244,10 @@ check(indexXml.includes('<sitemapindex'), 'Sitemap index is not a sitemapindex d
 
 const childUrls = [...indexXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
 const locales = ['en', 'fr', 'es', 'de', 'it', 'ja', 'ko', 'zh'];
-const expectedSitemapFiles = families.length * locales.length + locales.length * 3;
+const tcgCardChunkCount = Number(sitemapSource.match(/TCG_CARD_SITEMAP_CHUNKS\s*=\s*(\d+)/)?.[1]);
+const additionalTcgCardChunks = tcgCardChunkCount - 1;
+check(Number.isSafeInteger(additionalTcgCardChunks) && additionalTcgCardChunks >= 0, 'Invalid TCG card sitemap chunk count');
+const expectedSitemapFiles = (families.length + additionalTcgCardChunks) * locales.length;
 check(childUrls.length === expectedSitemapFiles, `Expected ${expectedSitemapFiles} localized sitemap files, found ${childUrls.length}`);
 
 const allUrls = new Set();
@@ -224,13 +273,15 @@ for (const childUrl of childUrls) {
     if (!value) continue;
     const url = new URL(value);
     check(url.origin === canonicalOrigin, `Foreign URL in ${childUrl}: ${value}`);
-    const localeMatch = url.pathname.match(/^\/(en|fr|es|de|it|ja|ko|zh)(?=\/|$)/);
+    const decodedPathname = decodePathname(url.pathname);
+    check(decodedPathname !== null, `Malformed URL path encoding in ${childUrl}: ${value}`);
+    const normalizedPathname = decodedPathname ?? url.pathname;
+    const localeMatch = normalizedPathname.match(/^\/(en|fr|es|de|it|ja|ko|zh)(?=\/|$)/);
     check(Boolean(localeMatch), `Invalid locale in ${childUrl}: ${value}`);
     check(!/[?#[\]]/.test(value), `Query, fragment, or bracket in sitemap URL: ${value}`);
-    const pathWithoutLocale = url.pathname.replace(/^\/(?:en|fr|es|de|it|ja|ko|zh)(?=\/|$)/, '') || '/';
-    const privateSealedPath = pathWithoutLocale === '/tcg/sealed'
-      || (pathWithoutLocale.startsWith('/tcg/sealed/') && pathWithoutLocale !== '/tcg/sealed/market');
-    check(!privateSealedPath && !forbiddenPaths.some((path) => pathWithoutLocale === path || pathWithoutLocale.startsWith(`${path}/`)), `Private URL in ${childUrl}: ${value}`);
+    const pathWithoutLocale = normalizedPathname.replace(/^\/(?:en|fr|es|de|it|ja|ko|zh)(?=\/|$)/, '') || '/';
+    const disallowedSealedPath = isDisallowedSealedSitemapPath(pathWithoutLocale);
+    check(!disallowedSealedPath && !forbiddenPaths.some((path) => pathWithoutLocale === path || pathWithoutLocale.startsWith(`${path}/`)), `Private or noncanonical URL in sitemap: ${value}`);
     check(!invalidMarkers.some((marker) => url.pathname.includes(marker)), `Invalid legacy URL in ${childUrl}: ${value}`);
     check(!allUrls.has(value), `Duplicate URL across sitemaps: ${value}`);
     allUrls.add(value);

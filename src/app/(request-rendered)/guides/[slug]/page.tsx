@@ -49,7 +49,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description,
     alternates: {
       canonical: canonicalPath,
-      ...(shouldIndex ? { languages: buildEditorialLanguages(guide.path) } : {}),
+      languages: buildEditorialLanguages(guide.path, shouldIndex),
     },
     robots: {
       index: shouldIndex,

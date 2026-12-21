@@ -123,6 +123,7 @@ export async function HomeArchiveExperience({
                 { href: '/guides/organize-pokemon-card-collection', label: t('lunidex_home.guide_organize_label') },
                 { href: '/guides/pokemon-card-collection-value', label: t('lunidex_home.guide_value_label') },
                 { href: '/guides/team-builder-guide', label: t('team_guide.nav_label') },
+                { href: '/compare/lunidex-vs-pokecardex-zebradex', label: t('comparison.nav_label') },
               ].map(({ href, label }) => (
                 <li key={href}>
                   <Link href={localeHref(href, language)} className="home-secondary-cta w-full justify-between text-left normal-case tracking-normal">

@@ -37,6 +37,8 @@ describe('localized sitemaps', () => {
     expect(frenchGuides.some((entry) => entry.url.endsWith('/fr/guides/organize-pokemon-card-collection'))).toBe(true);
     expect(germanGuides.some((entry) => entry.url.endsWith('/de/guides/pokemon-card-collection-tracker'))).toBe(true);
     expect(germanGuides.some((entry) => entry.url.endsWith('/de/guides/organize-pokemon-card-collection'))).toBe(false);
+    expect(germanGuides.find((entry) => entry.url.endsWith('/de/guides/pokemon-card-collection-tracker'))?.lastModified)
+      .toBe('2026-12-21');
   });
 
   it('keeps every static locale entry aligned with its indexable alternates', () => {
@@ -55,6 +57,25 @@ describe('localized sitemaps', () => {
       fr: 'https://lunidex.app/fr/30e-anniversaire',
       'x-default': 'https://lunidex.app/en/30e-anniversaire',
     });
+  });
+
+  it('reports translated FAQ and About updates across locales, with product edits in English and French', () => {
+    for (const language of ['en', 'fr'] as const) {
+      const entries = buildStaticSitemapEntries(language);
+      for (const route of ['team', 'pokedex', 'tcg', 'faq', 'about']) {
+        expect(entries.find((entry) => entry.url.endsWith(`/${language}/${route}`))?.lastModified)
+          .toBe('2026-12-21');
+      }
+    }
+
+    const japanese = buildStaticSitemapEntries('ja');
+    for (const route of ['team', 'pokedex', 'tcg']) {
+      expect(japanese.find((entry) => entry.url.endsWith(`/ja/${route}`))?.lastModified).toBeUndefined();
+    }
+    for (const route of ['faq', 'about']) {
+      expect(japanese.find((entry) => entry.url.endsWith(`/ja/${route}`))?.lastModified).toBe('2026-12-21');
+    }
+    expect(japanese.find((entry) => entry.url.endsWith('/ja/blog'))?.lastModified).toBe('2026-12-21');
   });
 
   it('includes every indexable TCG card locale and four stable sitemap fragments', () => {

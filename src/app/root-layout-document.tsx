@@ -27,6 +27,7 @@ import { languageToOpenGraphLocale, supportedLanguages } from '@/lib/languages';
 import { buildCreatorJsonLd, buildOrganizationJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
 import {
   SITE_URL,
+  GITHUB_REPO_URL,
   SITE_NAME,
   SITE_TAGLINE,
   SITE_DESCRIPTION,
@@ -214,8 +215,14 @@ export default function RootLayoutDocument({
       operatingSystem: 'All',
       browserRequirements: 'Requires modern browser with JavaScript enabled',
       isAccessibleForFree: true,
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
       description,
       disambiguatingDescription: SITE_DISAMBIGUATION_DESCRIPTION,
+      sameAs: [GITHUB_REPO_URL],
       image: `${baseUrl}${DEFAULT_OG_IMAGE.url}`,
       featureList: FEATURE_LIST.join(', '),
       keywords: SITE_KEYWORDS.join(', '),

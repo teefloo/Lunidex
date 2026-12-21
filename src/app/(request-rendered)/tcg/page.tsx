@@ -13,6 +13,7 @@ import { buildBreadcrumbJsonLd, buildInLanguage, buildSubpathLanguages, DEFAULT_
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { resolveRequestedTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
+import { isEditorialIndexable } from '@/lib/editorial';
 
 export const revalidate = 3600;
 
@@ -113,6 +114,12 @@ export default async function TCGPage({ searchParams }: TCGPageProps) {
               {t('tcg.nav_sealed_market', { defaultValue: 'Sealed market' })}
             </Link>
           </nav>
+          {isEditorialIndexable(lang) ? (
+            <section className="mx-auto max-w-7xl px-5 pb-5 md:px-8" aria-labelledby="tcg-editorial-title">
+              <h2 id="tcg-editorial-title" className="text-xl font-black tracking-tight sm:text-2xl">{t('tcg.catalog_editorial_heading')}</h2>
+              <p className="mt-2 max-w-4xl text-sm leading-7 text-foreground/70">{t('tcg.catalog_editorial_body')}</p>
+            </section>
+          ) : null}
           <TCGCompareTrigger />
         </main>
       </div>
