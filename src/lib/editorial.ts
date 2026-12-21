@@ -1,4 +1,4 @@
-import type { SupportedLanguage } from '@/lib/languages';
+import { supportedLanguages, type SupportedLanguage } from '@/lib/languages';
 
 /**
  * The first editorial wave is fully available in English and French. Other
@@ -74,25 +74,25 @@ export type FeatureGuideDefinition = {
  * apart when an article is updated.
  */
 export const EDITORIAL_ARTICLE_DATES = {
-  '/guides/pokemon-card-collection-tracker': { publishedAt: '2026-08-08', updatedAt: '2026-10-05' },
+  '/guides/pokemon-card-collection-tracker': { publishedAt: '2026-08-08', updatedAt: '2026-12-21' },
   '/guides/team-builder-guide': { publishedAt: '2026-08-09', updatedAt: '2026-09-28' },
   '/guides/quiz-guide': { publishedAt: '2026-08-10', updatedAt: '2026-08-24' },
   '/guides/nuzlocke-guide': { publishedAt: '2026-08-11', updatedAt: '2026-08-24' },
-  '/compare/lunidex-vs-pokecardex-zebradex': { publishedAt: '2026-08-12', updatedAt: '2026-08-19' },
+  '/compare/lunidex-vs-pokecardex-zebradex': { publishedAt: '2026-08-12', updatedAt: '2026-12-21' },
   '/compare/lunidex-vs-pokemon-database': { publishedAt: '2026-08-13', updatedAt: '2026-08-22' },
   '/compare/lunidex-vs-bulbapedia': { publishedAt: '2026-08-14', updatedAt: '2026-08-22' },
   '/compare/lunidex-vs-pokemon-showdown': { publishedAt: '2026-08-15', updatedAt: '2026-08-22' },
-  '/compare/lunidex-vs-pokecardex': { publishedAt: '2026-08-16', updatedAt: '2026-09-14' },
-  '/compare/lunidex-vs-zebradex': { publishedAt: '2026-08-17', updatedAt: '2026-09-14' },
-  '/compare/lunidex-vs-collectr': { publishedAt: '2026-08-18', updatedAt: '2026-09-14' },
+  '/compare/lunidex-vs-pokecardex': { publishedAt: '2026-08-16', updatedAt: '2026-12-21' },
+  '/compare/lunidex-vs-zebradex': { publishedAt: '2026-08-17', updatedAt: '2026-12-21' },
+  '/compare/lunidex-vs-collectr': { publishedAt: '2026-08-18', updatedAt: '2026-12-21' },
   '/compare/lunidex-vs-pokellector': { publishedAt: '2026-09-14', updatedAt: '2026-09-14' },
   '/compare/lunidex-vs-cardzia': { publishedAt: '2026-09-14', updatedAt: '2026-09-14' },
   '/compare/lunidex-vs-cardmarket': { publishedAt: '2026-09-21', updatedAt: '2026-09-21' },
-  '/compare/lunidex-vs-dex': { publishedAt: '2026-10-05', updatedAt: '2026-10-06' },
+  '/compare/lunidex-vs-dex': { publishedAt: '2026-10-05', updatedAt: '2026-12-21' },
   '/guides/pokemon-reference-guide': { publishedAt: '2026-08-19', updatedAt: '2026-09-21' },
   '/guides/team-tools-guide': { publishedAt: '2026-08-20', updatedAt: '2026-09-21' },
   '/guides/tcg-workspace-guide': { publishedAt: '2026-08-21', updatedAt: '2026-09-14' },
-  '/guides/progress-account-guide': { publishedAt: '2026-08-22', updatedAt: '2026-10-05' },
+  '/guides/progress-account-guide': { publishedAt: '2026-08-22', updatedAt: '2026-12-21' },
   '/guides/pokemon-card-collection-value': { publishedAt: '2026-09-21', updatedAt: '2026-10-05' },
   '/guides/organize-pokemon-card-collection': { publishedAt: '2026-09-28', updatedAt: '2026-09-28' },
 } as const satisfies Record<string, EditorialDateDefinition>;
@@ -121,18 +121,22 @@ export const COMPETITOR_ARTICLES: CompetitorArticleDefinition[] = [
     path: '/compare/lunidex-vs-pokecardex',
     sources: [
       { label: 'PokéCardex official application page', url: 'https://www.pokecardex.com/app' },
+      { label: 'PokéCardex App Store listing', url: 'https://apps.apple.com/fr/app/pok%C3%A9cardex/id6451395407' },
       { label: 'PokéCardex Google Play listing', url: 'https://play.google.com/store/apps/details?id=com.application.pokecardex' },
     ],
     productPath: '/tcg',
-    comparisonRows: COMPARISON_ROW_KEYS,
+    comparisonRows: COMPARISON_ROW_KEYS.filter((key) => !['pokedex', 'teamBuilder', 'openSource', 'limits'].includes(key)),
     relatedPaths: ['/guides/pokemon-card-collection-tracker', '/guides/tcg-workspace-guide'],
   },
   {
     slug: 'zebradex',
     path: '/compare/lunidex-vs-zebradex',
-    sources: [{ label: 'ZebraDex official site', url: 'https://zebradex.fr/index.php' }],
+    sources: [
+      { label: 'ZebraDex official site', url: 'https://zebradex.fr/index.php' },
+      { label: 'ZebraDex binders and cross-device access', url: 'https://zebradex.fr/binders' },
+    ],
     productPath: '/tcg',
-    comparisonRows: COMPARISON_ROW_KEYS,
+    comparisonRows: COMPARISON_ROW_KEYS.filter((key) => !['offline', 'pokedex', 'teamBuilder', 'openSource', 'limits'].includes(key)),
     relatedPaths: ['/guides/pokemon-card-collection-tracker', '/guides/tcg-workspace-guide'],
   },
   {
@@ -140,7 +144,7 @@ export const COMPETITOR_ARTICLES: CompetitorArticleDefinition[] = [
     path: '/compare/lunidex-vs-collectr',
     sources: [{ label: 'Collectr official site', url: 'https://www.getcollectr.com/' }],
     productPath: '/tcg',
-    comparisonRows: COMPARISON_ROW_KEYS,
+    comparisonRows: ['platform', 'scope', 'scanner', 'prices', 'cost'],
     relatedPaths: ['/guides/pokemon-card-collection-tracker', '/guides/tcg-workspace-guide'],
   },
   {
@@ -148,7 +152,7 @@ export const COMPETITOR_ARTICLES: CompetitorArticleDefinition[] = [
     path: '/compare/lunidex-vs-pokellector',
     sources: [{ label: 'Pokéllector official site', url: 'https://www.pokellector.com/' }],
     productPath: '/tcg',
-    comparisonRows: COMPARISON_ROW_KEYS,
+    comparisonRows: ['platform', 'scope', 'pokedex'],
     relatedPaths: ['/guides/pokemon-card-collection-tracker', '/guides/tcg-workspace-guide'],
   },
   {
@@ -159,7 +163,7 @@ export const COMPETITOR_ARTICLES: CompetitorArticleDefinition[] = [
       { label: 'Cardzia Google Play listing', url: 'https://play.google.com/store/apps/details?id=fr.cardzia.app' },
     ],
     productPath: '/tcg',
-    comparisonRows: COMPARISON_ROW_KEYS,
+    comparisonRows: ['platform', 'scope', 'scanner', 'prices', 'cost'],
     relatedPaths: ['/guides/pokemon-card-collection-tracker', '/guides/tcg-workspace-guide'],
   },
   {
@@ -171,7 +175,7 @@ export const COMPETITOR_ARTICLES: CompetitorArticleDefinition[] = [
       { label: 'Cardmarket price guide', url: 'https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json' },
     ],
     productPath: '/tcg',
-    comparisonRows: COMPARISON_ROW_KEYS,
+    comparisonRows: ['platform', 'scope', 'prices', 'cost'],
     relatedPaths: [
       '/guides/pokemon-card-collection-tracker',
       '/guides/pokemon-card-collection-value',
@@ -188,7 +192,7 @@ export const COMPETITOR_ARTICLES: CompetitorArticleDefinition[] = [
       { label: 'Dex Web and Android Early Access', url: 'https://dextcg.com/help/getting-started/dex-early-access-for-web-and-android' },
     ],
     productPath: '/tcg',
-    comparisonRows: COMPARISON_ROW_KEYS,
+    comparisonRows: ['platform', 'scope', 'scanner', 'prices', 'cost', 'wishlist', 'pokedex'],
     relatedPaths: ['/guides/pokemon-card-collection-tracker', '/guides/tcg-workspace-guide'],
   },
 ];
@@ -262,12 +266,14 @@ export function getEditorialCanonicalLanguage(language: SupportedLanguage): Edit
   return isEditorialIndexable(language) ? language : 'en';
 }
 
-export function buildEditorialLanguages(path: string): Record<string, string> {
+export function buildEditorialLanguages(path: string, indexable = true): Record<string, string | null> {
   const normalized = path.startsWith('/') ? path : `/${path}`;
   return {
-    en: `/en${normalized}`,
-    fr: `/fr${normalized}`,
-    'x-default': `/en${normalized}`,
+    ...Object.fromEntries(supportedLanguages.map((language) => [
+      language,
+      indexable && (language === 'en' || language === 'fr') ? `/${language}${normalized}` : null,
+    ])),
+    'x-default': indexable ? `/en${normalized}` : null,
   };
 }
 

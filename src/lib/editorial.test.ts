@@ -140,14 +140,24 @@ describe('editorial SEO registry', () => {
     expect(cardmarket).toMatchObject({
       path: '/compare/lunidex-vs-cardmarket',
       productPath: '/tcg',
-      comparisonRows: [...COMPARISON_ROW_KEYS],
+      comparisonRows: ['platform', 'scope', 'prices', 'cost'],
     });
     expect(cardmarket?.sources.length).toBeGreaterThan(0);
   });
 
-  it('requires the expanded comparison dimensions for every TCG comparison', () => {
-    for (const slug of ['pokecardex', 'zebradex', 'collectr', 'pokellector', 'cardzia', 'cardmarket']) {
-      expect(getCompetitorArticle(slug)?.comparisonRows).toEqual([...COMPARISON_ROW_KEYS]);
+  it('uses only source-supported comparison rows for each competitor', () => {
+    const supportedRows: Record<string, string[]> = {
+      pokecardex: ['platform', 'scope', 'scanner', 'prices', 'offline', 'accountSync', 'cost', 'wishlist'],
+      zebradex: ['platform', 'scope', 'scanner', 'prices', 'accountSync', 'cost', 'wishlist'],
+      collectr: ['platform', 'scope', 'scanner', 'prices', 'cost'],
+      pokellector: ['platform', 'scope', 'pokedex'],
+      cardzia: ['platform', 'scope', 'scanner', 'prices', 'cost'],
+      cardmarket: ['platform', 'scope', 'prices', 'cost'],
+      dex: ['platform', 'scope', 'scanner', 'prices', 'cost', 'wishlist', 'pokedex'],
+    };
+
+    for (const [slug, rows] of Object.entries(supportedRows)) {
+      expect(getCompetitorArticle(slug)?.comparisonRows).toEqual(rows);
     }
 
     expect(COMPARISON_ROW_KEYS).toEqual([
@@ -172,7 +182,7 @@ describe('editorial SEO registry', () => {
       expect(article).toBeDefined();
       expect(article?.sources.length).toBeGreaterThan(0);
       expect(article?.sources.every((source) => source.url.startsWith('https://'))).toBe(true);
-      expect(article?.comparisonRows).toEqual([...COMPARISON_ROW_KEYS]);
+      expect(article?.comparisonRows?.length).toBeLessThan(COMPARISON_ROW_KEYS.length);
     }
   });
 
@@ -182,7 +192,7 @@ describe('editorial SEO registry', () => {
     expect(article).toMatchObject({
       path: '/compare/lunidex-vs-dex',
       productPath: '/tcg',
-      comparisonRows: [...COMPARISON_ROW_KEYS],
+      comparisonRows: ['platform', 'scope', 'scanner', 'prices', 'cost', 'wishlist', 'pokedex'],
       relatedPaths: ['/guides/pokemon-card-collection-tracker', '/guides/tcg-workspace-guide'],
     });
     expect(EDITORIAL_ROUTES).toContain('/compare/lunidex-vs-dex');
@@ -195,20 +205,28 @@ describe('editorial SEO registry', () => {
     expect(article?.sources.every(({ url }) => url.startsWith('https://'))).toBe(true);
     expect(getEditorialDates('/compare/lunidex-vs-dex')).toEqual({
       publishedAt: '2026-10-05',
-      updatedAt: '2026-10-06',
+      updatedAt: '2026-12-21',
     });
 
     for (const copy of [en.translation.editorial.competitors.dex, fr.translation.editorial.competitors.dex]) {
-      expect(copy.intro).toMatch(/October 6|6 octobre 2026/);
+      expect(copy.intro).toMatch(/December 21|21 décembre 2026/);
       expect(copy.matrix.platform.competitor).toMatch(/Early Access|accès anticipé/i);
       expect(copy.matrix.platform.competitor).toMatch(/not yet available|pas encore disponibles/i);
-      expect(copy.matrix.limits.competitor).toMatch(/scanner|scanner/i);
+      expect(copy.matrix.limits.competitor).toMatch(/scan(?:ner)?/i);
     }
   });
 
   it('keeps editorial paths unique and dated', () => {
     const paths = COMPETITOR_ARTICLES.map((article) => article.path);
     expect(new Set(paths).size).toBe(paths.length);
+    for (const path of [
+      '/compare/lunidex-vs-pokecardex',
+      '/compare/lunidex-vs-zebradex',
+      '/compare/lunidex-vs-collectr',
+      '/compare/lunidex-vs-dex',
+    ]) {
+      expect(getEditorialDates(path).updatedAt).toBe('2026-12-21');
+    }
     expect(getEditorialDates('/compare/lunidex-vs-pokellector')).toEqual({
       publishedAt: '2026-09-14',
       updatedAt: '2026-09-14',
@@ -223,7 +241,7 @@ describe('editorial SEO registry', () => {
     });
     expect(getEditorialDates('/guides/progress-account-guide')).toEqual({
       publishedAt: '2026-08-22',
-      updatedAt: '2026-10-05',
+      updatedAt: '2026-12-21',
     });
     expect(getEditorialDates('/compare/lunidex-vs-cardmarket')).toEqual({
       publishedAt: '2026-09-21',
@@ -236,7 +254,24 @@ describe('editorial SEO registry', () => {
     expect(buildEditorialLanguages(path)).toEqual({
       en: '/en/compare/lunidex-vs-cardzia',
       fr: '/fr/compare/lunidex-vs-cardzia',
+      es: null,
+      de: null,
+      it: null,
+      ja: null,
+      ko: null,
+      zh: null,
       'x-default': '/en/compare/lunidex-vs-cardzia',
+    });
+    expect(buildEditorialLanguages(path, false)).toEqual({
+      en: null,
+      fr: null,
+      es: null,
+      de: null,
+      it: null,
+      ja: null,
+      ko: null,
+      zh: null,
+      'x-default': null,
     });
     expect(isEditorialIndexable('en')).toBe(true);
     expect(isEditorialIndexable('fr')).toBe(true);
@@ -269,7 +304,7 @@ describe('editorial SEO registry', () => {
       }
     }
 
-    expect(getEditorialDates('/guides/pokemon-card-collection-tracker').updatedAt).toBe('2026-10-05');
+    expect(getEditorialDates('/guides/pokemon-card-collection-tracker').updatedAt).toBe('2026-12-21');
   });
 
   it('states in all eight locales that personal collection use needs an account and available sync', () => {

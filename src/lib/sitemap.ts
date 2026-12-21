@@ -82,13 +82,14 @@ type StaticEntry = {
   changeFrequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
   priority: number;
   lastModified?: string;
+  lastModifiedLanguages?: readonly SupportedLanguage[];
   indexableLanguages?: readonly SupportedLanguage[];
 };
 
 export const LAUNCH_SITEMAP_ROUTES: StaticEntry[] = [
   { path: '', changeFrequency: 'weekly', priority: 1.0 },
-  { path: 'pokedex', changeFrequency: 'weekly', priority: 0.9 },
-  { path: 'team', changeFrequency: 'weekly', priority: 0.7 },
+  { path: 'pokedex', changeFrequency: 'weekly', priority: 0.9, lastModified: '2026-12-21', lastModifiedLanguages: ['en', 'fr'] },
+  { path: 'team', changeFrequency: 'weekly', priority: 0.7, lastModified: '2026-12-21', lastModifiedLanguages: ['en', 'fr'] },
   { path: 'compare', changeFrequency: 'monthly', priority: 0.5 },
   { path: 'quiz', changeFrequency: 'monthly', priority: 0.6 },
   { path: 'types', changeFrequency: 'monthly', priority: 0.7 },
@@ -99,7 +100,7 @@ export const LAUNCH_SITEMAP_ROUTES: StaticEntry[] = [
   { path: 'ev-iv', changeFrequency: 'monthly', priority: 0.4 },
   { path: 'battle', changeFrequency: 'monthly', priority: 0.5 },
   { path: 'nuzlocke', changeFrequency: 'monthly', priority: 0.5 },
-  { path: 'tcg', changeFrequency: 'weekly', priority: 0.6 },
+  { path: 'tcg', changeFrequency: 'weekly', priority: 0.6, lastModified: '2026-12-21', lastModifiedLanguages: ['en', 'fr'] },
   { path: 'tcg/pull-rates', changeFrequency: 'monthly', priority: 0.5 },
   { path: 'tcg/booster-value', changeFrequency: 'monthly', priority: 0.5 },
   { path: 'tcg/sealed/market', changeFrequency: 'weekly', priority: 0.6 },
@@ -145,9 +146,9 @@ export const LAUNCH_SITEMAP_ROUTES: StaticEntry[] = [
     priority: 0.72,
     lastModified: getEditorialDates('/guides/nuzlocke-guide').updatedAt,
   },
-  { path: 'blog', changeFrequency: 'monthly', priority: 0.65, lastModified: '2026-09-28' },
-  { path: 'faq', changeFrequency: 'monthly', priority: 0.7, lastModified: '2026-09-28' },
-  { path: 'about', changeFrequency: 'monthly', priority: 0.5, lastModified: '2026-09-28' },
+  { path: 'blog', changeFrequency: 'monthly', priority: 0.65, lastModified: '2026-12-21' },
+  { path: 'faq', changeFrequency: 'monthly', priority: 0.7, lastModified: '2026-12-21' },
+  { path: 'about', changeFrequency: 'monthly', priority: 0.5, lastModified: '2026-12-21' },
   { path: 'contact', changeFrequency: 'monthly', priority: 0.5 },
 ];
 
@@ -193,9 +194,11 @@ export function deduplicateSitemapEntries(entries: SitemapEntry[]): SitemapEntry
   return Array.from(new Map(entries.map((entry) => [entry.url, entry])).values());
 }
 
-function toAbsoluteAlternates(alternates: Record<string, string>): Record<string, string> {
+function toAbsoluteAlternates(alternates: Record<string, string | null>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(alternates).map(([language, path]) => [language, absolutePath(path)]),
+    Object.entries(alternates)
+      .filter((entry): entry is [string, string] => entry[1] !== null)
+      .map(([language, path]) => [language, absolutePath(path)]),
   );
 }
 
@@ -210,7 +213,10 @@ export function buildStaticSitemapEntries(language: SupportedLanguage = 'en'): S
       .filter((route) => !route.indexableLanguages || route.indexableLanguages.includes(language))
       .map((route) => ({
         url: `${SITE_URL}/${language}${route.path ? `/${route.path}` : ''}`,
-        lastModified: route.lastModified,
+        lastModified: route.lastModified
+          && (!route.lastModifiedLanguages || route.lastModifiedLanguages.includes(language))
+          ? route.lastModified
+          : undefined,
         alternates: buildLanguages(route.path, route.indexableLanguages ?? supportedLanguages),
       })),
   );

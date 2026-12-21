@@ -79,8 +79,8 @@ check(editorialSource.includes("slug: 'dex'") && editorialSource.includes('https
 check(editorialSource.includes("slug: 'pokemon-card-collection-value'") && editorialSource.includes('/guides/pokemon-card-collection-value'), 'Editorial registry omits the collection value guide');
 check(seoSource.includes('CREATOR_PERSON_ID') && layoutSource.includes('buildCreatorJsonLd'), 'Root entity graph is missing the verified creator node');
 check(!compareLayoutSource.includes('buildBreadcrumbJsonLd'), 'Comparison layout must not emit a duplicate breadcrumb');
-check(editorialGuideRouteSource.includes('shouldIndex ? { languages: buildEditorialLanguages(guide.path) }'), 'Fallback guide locales must not emit hreflang links');
-check(editorialCompareRouteSource.includes('shouldIndex ? { languages: buildEditorialLanguages(article.path) }'), 'Fallback comparison locales must not emit hreflang links');
+check(editorialGuideRouteSource.includes('languages: buildEditorialLanguages(guide.path, shouldIndex)'), 'Fallback guide locales must not emit hreflang links');
+check(editorialCompareRouteSource.includes('languages: buildEditorialLanguages(article.path, shouldIndex)'), 'Fallback comparison locales must not emit hreflang links');
 
 for (const [assetName, assetSource] of Object.entries(aiAssets)) {
   const reviewDate = assetSource.match(/reviewed against (?:the )?(?:application )?source(?: on|:)\s*(\d{4}-\d{2}-\d{2})/i)?.[1];

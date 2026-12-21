@@ -10,7 +10,7 @@ export const SITE_TAGLINE = 'Pokémon TCG collection tracker and Pokémon worksp
 export const SITE_DESCRIPTION =
   'Free-to-use Pokémon TCG collection tracker for sets, owned and missing cards, and progress. Explore the Pokédex and build teams with Lunidex.';
 export const SITE_DISAMBIGUATION_DESCRIPTION =
-  'Lunidex is an independent, unofficial Pokémon web application for tracking Pokémon TCG sets and collection progress, with Pokédex and team tools. It is not a card marketplace.';
+  'Lunidex is a free, open-source, independent and unofficial Pokémon web application for tracking Pokémon TCG sets and collection progress, with Pokédex and team tools. Lunidex is not a card marketplace and is distinct from the separate product named Ludex.';
 export const SITE_KEYWORDS = [
   'pokemon card collection tracker',
   'pokemon tcg collection',

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import Header from '@/components/layout/Header';
+import { TcgToolsOverview } from '@/components/editorial/TcgToolsOverview';
 import { getEditorialDates } from '@/lib/editorial';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import {
@@ -17,6 +18,7 @@ import { GITHUB_REPO_URL, SITE_URL } from '@/lib/site';
 const PAGE_PATH = '/compare/lunidex-vs-pokecardex-zebradex';
 const { publishedAt: PUBLISHED_AT, updatedAt: LAST_UPDATED } = getEditorialDates(PAGE_PATH);
 const POKECARDEX_SOURCE = 'https://www.pokecardex.com/app';
+const POKECARDEX_APP_SOURCE = 'https://apps.apple.com/fr/app/pok%C3%A9cardex/id6451395407';
 const ZEBRADEX_SOURCE = 'https://zebradex.fr/index.php';
 
 type ComparisonRow = {
@@ -130,6 +132,15 @@ export default async function LunidexComparisonPage() {
     citation: [
       { '@type': 'WebPage', name: t('comparison.pokecardex_source_label'), url: POKECARDEX_SOURCE },
       { '@type': 'WebPage', name: t('comparison.zebradex_source_label'), url: ZEBRADEX_SOURCE },
+      ...(language === 'en' || language === 'fr'
+        ? [
+            { '@type': 'WebPage', name: t('comparison.tcg_tools_pokecardex_source'), url: POKECARDEX_APP_SOURCE },
+            { '@type': 'WebPage', name: t('comparison.tcg_tools_collectr_source'), url: 'https://getcollectr.com/' },
+            { '@type': 'WebPage', name: t('comparison.tcg_tools_dex_source'), url: 'https://dextcg.com/help/collection/scanning-your-cards' },
+            { '@type': 'WebPage', name: t('comparison.tcg_tools_tcgcrew_source'), url: 'https://tcgcrew.com/application-collection-pokemon' },
+            { '@type': 'WebPage', name: t('comparison.tcg_tools_pokeitem_source'), url: 'https://www.pokeitem.fr/application-collection-pokemon' },
+          ]
+        : []),
     ],
   };
   const faqJsonLd = {
@@ -236,6 +247,40 @@ export default async function LunidexComparisonPage() {
                 {t('comparison.sources_note')}
               </p>
             </section>
+
+            {language === 'en' || language === 'fr' ? (
+              <TcgToolsOverview
+                copy={{
+                  heading: t('comparison.tcg_tools_heading'),
+                  intro: t('comparison.tcg_tools_intro'),
+                  tool: t('comparison.tcg_tools_tool'),
+                  features: t('comparison.tcg_tools_features'),
+                  source: t('comparison.tcg_tools_source'),
+                  tools: {
+                    pokecardex: {
+                      summary: t('comparison.tcg_tools_pokecardex_summary'),
+                      source: t('comparison.tcg_tools_pokecardex_source'),
+                    },
+                    collectr: {
+                      summary: t('comparison.tcg_tools_collectr_summary'),
+                      source: t('comparison.tcg_tools_collectr_source'),
+                    },
+                    dex: {
+                      summary: t('comparison.tcg_tools_dex_summary'),
+                      source: t('comparison.tcg_tools_dex_source'),
+                    },
+                    tcgCrew: {
+                      summary: t('comparison.tcg_tools_tcgcrew_summary'),
+                      source: t('comparison.tcg_tools_tcgcrew_source'),
+                    },
+                    pokeItem: {
+                      summary: t('comparison.tcg_tools_pokeitem_summary'),
+                      source: t('comparison.tcg_tools_pokeitem_source'),
+                    },
+                  },
+                }}
+              />
+            ) : null}
 
             <section className="mt-12 grid gap-8 lg:grid-cols-2" aria-labelledby="comparison-facts-title">
               <div className="section-frame p-6 md:p-8">

@@ -135,6 +135,12 @@ export default async function PokedexPage({
               {t('nav.team')}
             </Link>
           </nav>
+          {lang === 'en' || lang === 'fr' ? (
+            <section className="mx-auto mt-6 w-full max-w-7xl px-5 md:px-8" aria-labelledby="pokedex-editorial-title">
+              <h2 id="pokedex-editorial-title" className="text-xl font-black tracking-tight sm:text-2xl">{t('pokedex.editorial_heading')}</h2>
+              <p className="mt-2 max-w-4xl text-sm leading-7 text-foreground/70">{t('pokedex.editorial_body')}</p>
+            </section>
+          ) : null}
           <PokemonList initialDisplayCount={initialDisplayCount} />
           <PokemonOfTheDay lang={lang} />
           <ClientRecentlyViewed />

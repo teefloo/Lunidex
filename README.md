@@ -52,7 +52,7 @@ Public reference pages work without an account. The personal workspace—favorit
 | **Pokédex and reference** | Browse and filter Pokémon records exposed by the configured data source; inspect stats, types, abilities, moves, evolutions, forms, encounters, sprites, and localized species data. Search moves, abilities, and items. |
 | **Team and battle lab** | Build teams of up to six, analyze type and move coverage, review synergy and roles, compare up to three Pokémon, use the 18-type chart, plan EVs and IVs, calculate breeding outcomes, and run a Gen 9 battle simulator. |
 | **Progress and play** | Track favorites, caught Pokémon, Living Dex progress, activity, badges, and quiz statistics. Play three quiz challenges across three game modes, including daily runs, and track a Nuzlocke run. |
-| **Sharing and social tools** | Import and export Showdown teams, share read-only team links, create public profiles, manage friends, view quiz leaderboards, and use account-backed battle rooms. |
+| **Sharing and social tools** | Import Pokémon recognized from Showdown text, export team images, share read-only team links, create public profiles, manage friends, view quiz leaderboards, and use account-backed battle rooms. |
 | **Pokémon TCG workspace** | Browse cards and sets, filter the catalog, compare cards, track owned and wanted cards, review set progress, save searches and notes, build decks, and display upstream price fields when TCGdex provides them. |
 | **PWA and persistence** | Install the web app as a PWA. The service worker caches the app shell and selected upstream resources for resilient repeat visits, while account data remains behind the server API. |
 

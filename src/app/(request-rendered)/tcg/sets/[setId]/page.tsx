@@ -18,6 +18,7 @@ import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { normalizeTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 import { getTCGRarityLabel } from '@/lib/tcg-labels';
+import { isEditorialIndexable } from '@/lib/editorial';
 
 export const revalidate = 3600;
 
@@ -257,6 +258,17 @@ export default async function TCGSetPage({ params, searchParams }: PageProps) {
               </div>
             ) : null}
           </section>
+
+          {isEditorialIndexable(language) ? (
+            <section className="mx-auto mt-8 max-w-4xl" aria-labelledby="tcg-set-editorial-title">
+              <h2 id="tcg-set-editorial-title" className="text-xl font-black tracking-tight sm:text-2xl">
+                {t('tcg.set_editorial_heading', { name: set.name })}
+              </h2>
+              <p className="mt-2 text-sm leading-7 text-foreground/70">
+                {t('tcg.set_editorial_body', { name: set.name })}
+              </p>
+            </section>
+          ) : null}
 
           <section className="mt-10" aria-labelledby="tcg-set-checklist-title">
             <div className="flex flex-wrap items-end justify-between gap-3">

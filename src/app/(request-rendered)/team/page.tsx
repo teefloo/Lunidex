@@ -377,6 +377,13 @@ export default function TeamPage() {
           </Link>
         </nav>
 
+        {resolvedLang === 'en' || resolvedLang === 'fr' ? (
+          <section className="mx-auto mb-6 max-w-7xl px-5 md:px-8" aria-labelledby="team-editorial-title">
+            <h2 id="team-editorial-title" className="text-xl font-black tracking-tight sm:text-2xl">{t('team.editorial_heading')}</h2>
+            <p className="mt-2 max-w-4xl text-sm leading-7 text-foreground/70">{t('team.editorial_body')}</p>
+          </section>
+        ) : null}
+
         <div className="space-y-8">
           {isSharedTeam && (
             <div role="status" className="rounded-sm border border-primary/25 bg-primary/5 px-4 py-3 text-sm font-medium text-foreground">

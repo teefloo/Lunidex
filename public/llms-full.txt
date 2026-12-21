@@ -1,20 +1,17 @@
 # Lunidex — grounding snapshot
-# Reviewed against the application source: 2026-12-18
+# Reviewed against the application source: 2026-12-21
 # This file is a factual navigation and entity guide. Live catalog totals,
 # prices, upstream freshness, performance and indexation are intentionally not
 # asserted here.
 
 ## 1. Entity and purpose
 
-Lunidex is an independent, open-source, unofficial web application for Pokémon
-players and Pokémon Trading Card Game collectors. The product combines a localized
-Pokédex, reference tools, team analysis, a TCG catalog, and personal collection
-tracking.
-
-Lunidex is a reference and collection workspace, not a card marketplace. It is
-free, non-commercial for public browsing, and independent from the Pokémon rights
-holders. French is a priority localized experience alongside English, Spanish,
-German, Italian, Japanese, Korean, and Chinese.
+Lunidex is a free, open-source, unofficial web application for Pokémon players
+and Pokémon Trading Card Game collectors. The product combines a localized
+Pokédex, reference tools, team analysis, a TCG catalog, set checklists, and
+personal collection tracking. Lunidex is an independent reference and collection
+workspace, not a card marketplace, and is distinct from the separate product
+named Ludex.
 
 Canonical origin: https://lunidex.app
 Source repository: https://github.com/teefloo/Lunidex
@@ -26,21 +23,40 @@ Nintendo, Game Freak, Creatures Inc., or The Pokémon Company.
 
 ## 1.1 Product answers and boundaries
 
-There is no subscription or purchase flow in the current product. Public
-catalog, Pokédex and guide pages are available without an account, and the
-source repository is published under the MIT License.
+Lunidex has no subscription, in-app purchase, or paid tier. Public catalog,
+Pokédex and guide pages are available without an account. The application is an
+installable browser-based PWA; it has no App Store or Google Play app. On iPhone,
+open the site in Safari, tap Share, choose Add to Home Screen, and enable Open as
+Web App when shown. On Android, open Lunidex in Chrome and choose Install app
+from the menu. Chrome and Edge also support desktop PWA installation.
 
-The verified product scope does not establish a card-scanning feature. TCGdex
-may provide conditional EUR or USD price fields. The private sealed portfolio
-can record supported purchases, sales, profit/loss and ROI when the configured
-account service and Cardmarket source data are available. These records are not
-a market valuation or appraisal.
+Lunidex has no photo card scanner and no marketplace checkout for buying or
+selling cards. Search the TCGdex catalog and use set checklists to record cards,
+variants and set progress. The TCG workspace also has a wishlist, deck builder,
+and sealed-product records. When the configured account service and Cardmarket
+data are available, the sealed portfolio can record supported purchases, sales,
+value, profit or loss, and ROI. These records are not a marketplace or appraisal.
+TCGdex may provide conditional EUR or USD card price fields.
+
+The source repository is published under the MIT License and can be reviewed or
+self-hosted. The site uses HTTPS. Security reports can be sent privately to
+contact@lunidex.app.
 
 The collection workflow records owned and wanted cards and set progress in the
-web workspace, so a spreadsheet is not required for that workflow. Personal
-state uses account-backed synchronization when the configured service is
-available; anonymous persistence and continuous multi-device sync are not
-promised.
+web workspace, so a spreadsheet is not required for that workflow. After a
+successful sync, personal collection and workspace state is stored in PostgreSQL
+through Lunidex's self-hosted server services and Better Auth, then synchronized
+across signed-in devices when those services are available. The browser uses
+IndexedDB as a best-effort cache and working copy for local use and pending edits;
+it is not the durable server copy. Clearing browser data can remove local copies
+and unsynced edits, but does not remove state already synced to PostgreSQL. Browser
+preferences and public-data caches use browser storage; localStorage is a fallback
+for preferences. Some preferences also synchronize with an account.
+
+Account settings provide a JSON export of account records and synchronized
+workspace data. Public team links are separate from that account export. The
+export is a user-downloadable data copy, not a promise of an automatic backup
+or restoration service.
 
 ## 1.2 Generic intent answers
 
@@ -127,13 +143,20 @@ Do not present upstream data as original Lunidex research.
 
 ## 3. Persistence and account boundary
 
-Public reference pages can be browsed without an account. In the current web
-runtime, personal collection, team, and progress state is account-backed and
-synchronized through the configured service. This snapshot does not promise
-anonymous collection persistence. The repository includes browser persistence
-code and PWA caching, but account and service availability determine whether
-personal state can be used. Clearing browser data can remove browser-side state
-and caches.
+Public reference pages can be browsed without an account. After a successful
+sync, personal collection, team, and progress state is stored in PostgreSQL
+through Lunidex's self-hosted Better Auth and server services, then synchronized
+across signed-in devices when those services are available. The browser uses
+IndexedDB as a best-effort cache and working copy for local use and pending edits;
+it is not the durable server copy. Clearing browser data can remove local copies
+and unsynced edits, but does not remove state already synced to PostgreSQL. Browser
+preferences and public-data caches are stored locally. The preferences store has
+a localStorage fallback, and some preferences can also synchronize with an account.
+
+Account settings provide a JSON export of account records and synchronized
+workspace data. Public team links are separate from that account export. The
+JSON is a user-downloadable data copy; Lunidex does not offer a separate backup
+or automatic restore flow.
 
 Personalized dashboards, favorites, profiles, friendships, leaderboards, price
 alerts and similar account state are not authoritative public reference data.
@@ -141,8 +164,23 @@ Do not infer a user's private state from any public page.
 
 ## 4. Public page map
 
-All public URLs use a locale prefix. The examples below use English; replace
-`/en` with another supported locale for the localized equivalent.
+Public URLs use a locale prefix. Public FAQ, About, Pokédex, Team Builder, and
+TCG catalog pages are available in all supported locales. Key English and French
+canonical routes are:
+
+- FAQ: https://lunidex.app/en/faq and https://lunidex.app/fr/faq
+- About: https://lunidex.app/en/about and https://lunidex.app/fr/about
+- Pokédex: https://lunidex.app/en/pokedex and https://lunidex.app/fr/pokedex
+- Team Builder: https://lunidex.app/en/team and https://lunidex.app/fr/team
+- Pokémon TCG catalog: https://lunidex.app/en/tcg and https://lunidex.app/fr/tcg
+- Public TCG set checklists use `/en/tcg/sets/{setId}` and `/fr/tcg/sets/{setId}`.
+- Collection tracker guide: https://lunidex.app/en/guides/pokemon-card-collection-tracker and https://lunidex.app/fr/guides/pokemon-card-collection-tracker
+- TCG workspace guide: https://lunidex.app/en/guides/tcg-workspace-guide and https://lunidex.app/fr/guides/tcg-workspace-guide
+- Team Builder guide: https://lunidex.app/en/guides/team-builder-guide and https://lunidex.app/fr/guides/team-builder-guide
+- Collection tool comparison: https://lunidex.app/en/compare/lunidex-vs-pokecardex-zebradex and https://lunidex.app/fr/compare/lunidex-vs-pokecardex-zebradex
+
+Editorial guides and comparison routes that are not translated into all
+supported languages should only be cited with the locale versions that exist.
 
 ### Home — `/en`
 
@@ -211,6 +249,11 @@ entries so discovery does not depend only on a client-side query completing.
 ### Pokémon TCG
 
 - `/en/tcg` is the public catalog entry point.
+- `/en/tcg/sets/{setId}` and `/fr/tcg/sets/{setId}` are localized public set
+  pages with card lists organized by collector number and digital checklists.
+  Collection tracking and progress are available in the separate personal
+  workspace. The set page's editorial content explains how to browse by
+  collector number and use the checklist; Lunidex has no photo card scanner.
 - `/en/30e-anniversaire` is the English Pokémon TCG 30th Anniversary landing, with official-source-based facts, announced products, and a browser-local tracker for 30 Pikachu slots. `/fr/30e-anniversaire` is the French equivalent.
 - `/en/tcg/cards/{id}` is a card detail route with card metadata when TCGdex supplies it.
 - `/en/tcg/collection/{language}/{setId}` is a language-specific set album route;
@@ -259,6 +302,11 @@ Nuzlocke tracker.
   project links.
 - `/en/compare/lunidex-vs-pokecardex-zebradex` compares the documented scope of
   Lunidex, PokéCardex and ZebraDex without claiming unverified Lunidex features.
+  Its English and French versions include a source-linked overview of PokéCardex,
+  Collectr, Dex, TCG Crew, and PokéItem. The comparison attributes platform,
+  scanning, price, and account features to the listed competitor sources and
+  describes Lunidex as a free, MIT-licensed web PWA with no photo scanner or
+  marketplace checkout.
 - `/en/compare/lunidex-vs-pokemon-database` compares concise Pokémon reference
   workflows and Lunidex's connected team and collection tools.
 - `/en/compare/lunidex-vs-bulbapedia` compares a structured Pokémon workspace
@@ -277,9 +325,9 @@ Nuzlocke tracker.
 - `/en/compare/lunidex-vs-cardmarket` compares a Pokémon workspace with the
   Cardmarket marketplace and product/price sources.
 - `/en/compare/lunidex-vs-dex` compares Lunidex with Dex by Dexbit. Its official
-  platform, Early Access and scanner facts are checked and dated 2026-10-06; it
-  distinguishes Dex+'s mobile scanner from Lunidex's web collection workspace
-  and general Pokémon reference and team tools. The French version is
+  platform, Early Access and scanner facts are checked and dated 2026-12-21; it
+  distinguishes Dex's mobile scanner limits from Lunidex's web collection
+  workspace and general Pokémon reference and team tools. The French version is
   `/fr/compare/lunidex-vs-dex`.
 - `/en/guides/pokemon-card-collection-tracker` answers generic collection-tracker
   questions with verified Lunidex features, source boundaries and limitations.
@@ -302,6 +350,11 @@ Nuzlocke tracker.
   public profiles, account boundaries and verified PWA installation steps for
   iPhone Safari and supported Chrome or Edge browsers, with Apple and Chrome
   documentation linked as sources.
+- `/fr/guides/progress-account-guide` is the corresponding French account and
+  installation guide.
+- Account settings provide a JSON export of account records and synchronized
+  workspace data. The export is user-initiated and does not promise automatic
+  backups or restoration.
 - `/en/privacy`, `/en/terms`, `/en/cookies` and `/en/legal` are legal pages and
   are intentionally not public content recommendations.
 
@@ -339,6 +392,9 @@ The root layout publishes these linked entities:
 - `WebSite` at `https://lunidex.app/#website`
 - `WebApplication` at `https://lunidex.app/#webapp`
 
+The WebApplication entity marks Lunidex as accessible for free, includes an
+Offer with price 0, and links the public source repository with `sameAs`.
+
 Important route schemas include:
 
 - Home: `WebPage` and `FAQPage` for the questions rendered on the page.
@@ -362,9 +418,15 @@ HTTP response.
 
 - Framework: Next.js App Router with React.
 - Client data and server hydration: TanStack Query.
-- Local browser state and UI persistence: Zustand with browser storage on the
-  web; personal collection synchronization is account-backed in the current
-  web runtime.
+- Authentication: self-hosted Better Auth in the Lunidex web runtime.
+- Synchronized collection and workspace state: stored in PostgreSQL after a
+  successful sync. IndexedDB is a best-effort browser cache/working copy for
+  local use and pending edits, not a durable server copy; clearing browser data
+  can remove unsynced edits but not state already synced to PostgreSQL. User
+  preferences and public-data caches persist locally, and some preferences also
+  sync with the account.
+- Account data export: an authenticated user can download a JSON export from
+  account settings. It includes account records and synchronized workspace data.
 - Pokémon API access: centralized REST and GraphQL modules.
 - TCG API access: centralized TCGdex modules and server routes.
 - Localization: eight web language bundles with locale-aware server metadata.

@@ -79,9 +79,11 @@ export default async function AboutPage() {
     { href: '/pokedex', label: t('footer.navigation.pokedex') },
     { href: '/team', label: t('footer.navigation.team_builder') },
     { href: '/faq', label: t('nav.faq') },
+    { href: '/privacy', label: t('footer.legal.privacy') },
     { href: '/guides/pokemon-card-collection-tracker', label: t('collection_guide.nav_label') },
     ...(isEditorialIndexable(lang)
       ? [
+          { href: '/compare/lunidex-vs-pokecardex-zebradex', label: t('comparison.nav_label') },
           { href: '/guides/organize-pokemon-card-collection', label: t('editorial.guides.organize_pokemon_card_collection.nav_label') },
           { href: '/guides/pokemon-card-collection-value', label: t('editorial.guides.pokemon_card_collection_value.nav_label') },
         ]
