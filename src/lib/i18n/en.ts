@@ -2500,7 +2500,7 @@ export default {
         sealed: {
           journal_sort_newest: 'Newest first',
           metadata: {
-            title: 'Product details (French edition)',
+            title: 'French edition',
             name_fr: 'French name',
             release_date_fr: 'French release date',
             booster_count: 'Boosters included',
@@ -2513,8 +2513,8 @@ export default {
             jumbo: 'Jumbo',
             stamped: 'Stamped',
             source_attribution: 'Source: Poképédia (CC BY-NC-SA 3.0)',
-            found_in_sealed: 'Found in sealed products',
-            found_in_sealed_hint: 'French-edition sealed products referencing this promo card according to Poképédia.',
+            found_in_sealed: 'Available in',
+            found_in_sealed_hint: 'Sealed products featuring this promo card.',
           },
           journal_sort_oldest: 'Oldest first',
           public_market: {

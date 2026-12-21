@@ -79,6 +79,8 @@ interface CardAppearanceRow {
   release_date_fr: string | null;
   release_date_precision: string;
   source_url: string;
+  image_available?: boolean | null;
+  latest_trend_cents?: number | string | null;
   matched_promo: unknown;
 }
 
@@ -338,10 +340,20 @@ export async function getSealedProductsByTcgdexCard(
         m.release_date_fr,
         m.release_date_precision,
         m.source_url,
+        p.image_available,
+        latest_price.trend_cents as latest_trend_cents,
         elem as matched_promo
       from public.tcg_sealed_product_metadata m
       inner join public.tcg_sealed_products p
         on p.cardmarket_product_id = m.cardmarket_product_id
+      left join lateral (
+        select s.trend_cents
+        from public.tcg_sealed_price_snapshots s
+        where s.cardmarket_product_id = p.cardmarket_product_id
+          and s.trend_cents > 0
+        order by s.day desc, s.source_at desc
+        limit 1
+      ) as latest_price on true
       cross join lateral jsonb_array_elements(m.promo_cards) as elem
       where p.active = true
         and m.match_status = 'certain'
@@ -394,6 +406,8 @@ export async function getSealedProductsByTcgdexCard(
         isStamped,
         ...(stampText ? { stampText } : {}),
         sourceUrl: row.source_url,
+        imageAvailable: Boolean(row.image_available),
+        latestTrendCents: toSafeInt(row.latest_trend_cents),
       });
     }
 

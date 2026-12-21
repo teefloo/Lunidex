@@ -306,4 +306,6 @@ export interface SealedCardAppearance {
   isStamped: boolean;
   stampText?: string;
   sourceUrl: string;
+  imageAvailable?: boolean;
+  latestTrendCents?: number | null;
 }

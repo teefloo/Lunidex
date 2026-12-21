@@ -185,8 +185,10 @@ describe('tcg-sealed-pokepedia-server', () => {
   });
 
   it('matches promo appearances strictly and preserves jumbo/stamped metadata', async () => {
+    let capturedSql = '';
     let capturedParams: readonly unknown[] = [];
-    const sql = createFakeSql(async (_text, values) => {
+    const sql = createFakeSql(async (text, values) => {
+      capturedSql = text;
       capturedParams = values;
       return [
         {
@@ -198,6 +200,8 @@ describe('tcg-sealed-pokepedia-server', () => {
           release_date_fr: '2026-11-06',
           release_date_precision: 'day',
           source_url: 'https://www.pokepedia.fr/Collection_Ultra-Premium_30e_Anniversaire_Journ%C3%A9e',
+          image_available: true,
+          latest_trend_cents: '18999',
           matched_promo: {
             name: 'Mentali-ex',
             setCode: 'ME',
@@ -205,6 +209,25 @@ describe('tcg-sealed-pokepedia-server', () => {
             isJumbo: true,
             isStamped: true,
             stampText: '30e Anniversaire',
+          },
+        },
+        {
+          cardmarket_product_id: 895578,
+          name: 'Sample Mini Tin',
+          name_fr: null,
+          category_name: 'Tins',
+          expansion_id: 9999,
+          release_date_fr: '2026-11-01',
+          release_date_precision: 'day',
+          source_url: 'https://www.pokepedia.fr/Sample_Mini_Tin',
+          image_available: null,
+          latest_trend_cents: null,
+          matched_promo: {
+            name: 'Mentali-ex',
+            setCode: 'ME',
+            cardNumber: '108',
+            isJumbo: false,
+            isStamped: false,
           },
         },
       ];
@@ -216,8 +239,11 @@ describe('tcg-sealed-pokepedia-server', () => {
       cardNumber: '0108',
     });
 
+    expect(capturedSql).toContain('left join lateral');
+    expect(capturedSql).toContain('p.image_available');
+    expect(capturedSql).toContain('latest_price.trend_cents as latest_trend_cents');
     expect(capturedParams).toEqual(['me-108', true, 'me', '108']);
-    expect(products).toHaveLength(1);
+    expect(products).toHaveLength(2);
     expect(products[0]).toEqual({
       cardmarketProductId: 895577,
       name: '30th Anniversary Day Ultra-Premium Collection',
@@ -230,7 +256,11 @@ describe('tcg-sealed-pokepedia-server', () => {
       isStamped: true,
       stampText: '30e Anniversaire',
       sourceUrl: 'https://www.pokepedia.fr/Collection_Ultra-Premium_30e_Anniversaire_Journ%C3%A9e',
+      imageAvailable: true,
+      latestTrendCents: 18999,
     });
+    expect(products[1]?.imageAvailable).toBe(false);
+    expect(products[1]?.latestTrendCents).toBeNull();
   });
 
   it('returns empty array on 42P01 in getSealedProductsByTcgdexCard', async () => {
