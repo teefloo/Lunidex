@@ -30,7 +30,7 @@ shasum -a 256 -c scripts/deployment/tcg-cron-bootstrap.sha256
 shasum -a 256 scripts/deployment/tcg-cron-bootstrap.sha256
 ```
 
-Le SHA256 attendu du manifeste pour ce commit est `8dfe008ffa763cc88b09d505cc6fe1b105206f1f577897e36be9b5e6e5cf5cdd`. Transférer depuis ce checkout les six fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
+Le SHA256 attendu du manifeste pour ce commit est `915bb0de3299193c5652ba6ecc114502436da978293e88f86f093f899c3a2368`. Transférer depuis ce checkout les six fichiers listés dans le manifeste, ainsi que le manifeste, vers un dossier temporaire du VPS avec ton propre accès SSH/SCP et une clé d'hôte vérifiée, ou par le canal d'administration OVH :
 
 ```bash
 ssh lunidex-deploy@51.255.40.19 'install -d -m 0700 /tmp/lunidex-tcg-cron-setup'
@@ -75,7 +75,7 @@ sudo install -o root -g root -m 0600 \
   /tmp/lunidex-tcg-cron-setup/tcg-cron-bootstrap.sha256 \
   /root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256
 printf '%s  %s\n' \
-  '8dfe008ffa763cc88b09d505cc6fe1b105206f1f577897e36be9b5e6e5cf5cdd' \
+  '915bb0de3299193c5652ba6ecc114502436da978293e88f86f093f899c3a2368' \
   '/root/lunidex-tcg-cron-setup/scripts/deployment/tcg-cron-bootstrap.sha256' \
   | sudo sha256sum --check
 sudo sh -c 'cd /root/lunidex-tcg-cron-setup && sha256sum --check scripts/deployment/tcg-cron-bootstrap.sha256'
