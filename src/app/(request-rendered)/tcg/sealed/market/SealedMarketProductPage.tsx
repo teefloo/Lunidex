@@ -204,7 +204,9 @@ export default async function PublicSealedProductPage({ params }: ProductPagePro
         <h2 className="text-xl font-semibold tracking-tight">{copy('price_observations')}</h2>
         {minChartCents !== null && maxChartCents !== null ? (
           <p className="text-xs font-medium tabular-nums text-foreground/55">
-            {marketMoney(minChartCents, lang)} — {marketMoney(maxChartCents, lang)}
+            {minChartCents === maxChartCents
+              ? marketMoney(minChartCents, lang)
+              : `${marketMoney(minChartCents, lang)} — ${marketMoney(maxChartCents, lang)}`}
           </p>
         ) : null}
       </div>
@@ -225,20 +227,40 @@ export default async function PublicSealedProductPage({ params }: ProductPagePro
                   <polyline points={polylinePoints} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="text-primary" />
                 ) : null}
               </svg>
+              {chartPoints.length > 1 && chartPoints.length <= 12
+                ? chartPoints.slice(0, -1).map((point) => (
+                    <span
+                      key={point.sourceAt}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/80 ring-1 ring-background"
+                      style={{ left: `${point.x}%`, top: `${point.y}%` }}
+                    />
+                  ))
+                : null}
               {lastPoint ? (
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary shadow-sm ring-2 ring-background"
-                  style={{ left: `${lastPoint.x}%`, top: `${lastPoint.y}%` }}
+                  style={
+                    chartPoints.length === 1
+                      ? { left: '50%', top: '50%' }
+                      : { left: `${lastPoint.x}%`, top: `${lastPoint.y}%` }
+                  }
                 />
               ) : null}
             </div>
           </div>
           {firstPoint && lastPoint ? (
-            <div className="mt-2 flex items-center justify-between text-xs text-foreground/45">
-              <span>{shortDateLabel(firstPoint.sourceAt)}</span>
-              <span>{shortDateLabel(lastPoint.sourceAt)}</span>
-            </div>
+            chartPoints.length === 1 ? (
+              <div className="mt-2 flex items-center justify-center text-xs text-foreground/45">
+                <span>{shortDateLabel(firstPoint.sourceAt)}</span>
+              </div>
+            ) : (
+              <div className="mt-2 flex items-center justify-between text-xs text-foreground/45">
+                <span>{shortDateLabel(firstPoint.sourceAt)}</span>
+                <span>{shortDateLabel(lastPoint.sourceAt)}</span>
+              </div>
+            )
           ) : null}
         </div>
       ) : (
