@@ -8,7 +8,11 @@ import { useTranslation } from '@/lib/i18n';
 import { isSupportedLanguage, type SupportedLanguage } from '@/lib/languages';
 import { Button } from '@/components/ui/button';
 import { getProductConsent, setProductConsent, type ProductConsent } from '@/lib/product-measurement';
-import { PRODUCT_CONSENT_POLICY_VERSION, PRODUCT_CONSENT_VERSION } from '@/lib/posthog-consent';
+import {
+  PRODUCT_CONSENT_POLICY_VERSION,
+  PRODUCT_CONSENT_VERSION,
+  type ProductMeasurementConsent,
+} from '@/lib/posthog-consent';
 
 const STORAGE_KEY = 'primedex-cookie-consent';
 
@@ -52,12 +56,12 @@ function subscribe(listener: () => void) {
   return () => window.removeEventListener('primedex-consent-changed', listener);
 }
 
-function getSnapshot(): boolean {
-  return readStoredConsent() === null;
-}
-
 function getServerSnapshot(): boolean {
   return false;
+}
+
+function getSnapshot(): boolean {
+  return readStoredConsent() === null;
 }
 
 function getCurrentLanguage(language: string): SupportedLanguage {
@@ -65,7 +69,11 @@ function getCurrentLanguage(language: string): SupportedLanguage {
   return isSupportedLanguage(candidate) ? candidate : 'en';
 }
 
-export default function CookieBanner() {
+export default function CookieBanner({
+  initialProductMeasurementConsent,
+}: {
+  initialProductMeasurementConsent?: ProductMeasurementConsent;
+}) {
   const { t, i18n } = useTranslation();
   const language = getCurrentLanguage(i18n.resolvedLanguage ?? i18n.language ?? 'en');
   const [customizing, setCustomizing] = useState(false);
@@ -74,7 +82,22 @@ export default function CookieBanner() {
   const openerRef = useRef<HTMLElement | null>(null);
   const firstPreferenceRef = useRef<HTMLInputElement | null>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
-  const initialVisible = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const fallbackVisible = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const [serverManagedVisible, setServerManagedVisible] = useState(
+    initialProductMeasurementConsent === 'unset',
+  );
+
+  useEffect(() => {
+    if (initialProductMeasurementConsent === undefined) return;
+
+    const updateVisibility = () => setServerManagedVisible(readStoredConsent() === null);
+    window.addEventListener('primedex-consent-changed', updateVisibility);
+    return () => window.removeEventListener('primedex-consent-changed', updateVisibility);
+  }, [initialProductMeasurementConsent]);
+
+  const initialVisible = initialProductMeasurementConsent === undefined
+    ? fallbackVisible
+    : serverManagedVisible;
   const visible = initialVisible;
 
   useEffect(() => {
@@ -139,7 +162,7 @@ export default function CookieBanner() {
       aria-label="Cookie consent"
       aria-labelledby="cookie-consent-title"
       aria-describedby="cookie-consent-description cookie-consent-disclaimer"
-      className="cookie-consent-banner pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] z-50 sm:left-[max(1.5rem,env(safe-area-inset-left))] sm:right-[max(1.5rem,env(safe-area-inset-right))]"
+      className={`cookie-consent-banner${initialProductMeasurementConsent === undefined ? '' : ' cookie-consent-banner--ssr'} pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] z-50 sm:left-[max(1.5rem,env(safe-area-inset-left))] sm:right-[max(1.5rem,env(safe-area-inset-right))]`}
       ref={bannerRef}
     >
       <div className="glass-panel pointer-events-auto mx-auto max-h-[min(15rem,calc(100dvh-var(--app-bottom-nav-height,0px)-var(--app-site-header-height,4rem)-1rem))] w-full max-w-xl overflow-y-auto p-2.5 sm:max-h-none sm:overflow-visible sm:p-5">

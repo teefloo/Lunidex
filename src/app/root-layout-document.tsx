@@ -59,6 +59,7 @@ export interface RootLayoutDocumentProps {
   staticLocaleRoutes?: boolean;
   modal?: ReactNode;
   initialTheme?: ThemePreference;
+  cookieBanner?: ReactNode;
 }
 
 export function buildRootMetadata(lang: SupportedLanguage): Metadata {
@@ -165,6 +166,7 @@ export default function RootLayoutDocument({
   staticLocaleRoutes = false,
   modal = null,
   initialTheme,
+  cookieBanner,
 }: RootLayoutDocumentProps) {
   const t = getServerTForLanguage(lang);
   const isHomeRoute = /^\/(?:en|fr|es|de|it|ja|ko|zh)\/?$/.test(requestPathname);
@@ -280,7 +282,7 @@ export default function RootLayoutDocument({
               {children}
             </div>
             <SiteFooter compact={isHomeRoute} language={lang} />
-            <ClientCookieBanner />
+            {cookieBanner ?? <ClientCookieBanner />}
           </AppContent>
           {modal}
         </Providers>

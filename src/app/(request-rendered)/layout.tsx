@@ -4,6 +4,8 @@ import { cookies, headers } from 'next/headers';
 import '../globals.css';
 import { getServerLanguage } from '@/lib/server-i18n';
 import { isThemePreference, THEME_COOKIE_NAME } from '@/lib/theme';
+import { PRODUCT_MEASUREMENT_CONSENT_COOKIE, type ProductMeasurementConsent } from '@/lib/posthog-consent';
+import CookieBanner from '@/components/layout/CookieBanner';
 import RootLayoutDocument, { buildRootMetadata } from '../root-layout-document';
 
 export const viewport: Viewport = {
@@ -36,6 +38,12 @@ export default async function RequestRenderedRootLayout({
   ]);
   const themeCookie = cookieStore.get(THEME_COOKIE_NAME)?.value;
   const initialTheme = isThemePreference(themeCookie) ? themeCookie : undefined;
+  const consentCookie = cookieStore.get(PRODUCT_MEASUREMENT_CONSENT_COOKIE)?.value;
+  const initialProductMeasurementConsent: ProductMeasurementConsent = consentCookie === 'granted'
+    ? 'granted'
+    : consentCookie === 'denied'
+      ? 'denied'
+      : 'unset';
 
   return (
     <RootLayoutDocument
@@ -43,6 +51,7 @@ export default async function RequestRenderedRootLayout({
       requestPathname={requestHeaders.get('x-primedex-pathname') ?? ''}
       modal={modal}
       initialTheme={initialTheme}
+      cookieBanner={<CookieBanner initialProductMeasurementConsent={initialProductMeasurementConsent} />}
     >
       {children}
     </RootLayoutDocument>
