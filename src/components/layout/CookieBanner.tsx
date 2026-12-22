@@ -60,6 +60,18 @@ function getServerSnapshot(): boolean {
   return false;
 }
 
+function subscribeToHydration(): () => void {
+  return () => {};
+}
+
+function getHydrationSnapshot(): boolean {
+  return true;
+}
+
+function getServerHydrationSnapshot(): boolean {
+  return false;
+}
+
 function getSnapshot(): boolean {
   return readStoredConsent() === null;
 }
@@ -83,6 +95,11 @@ export default function CookieBanner({
   const firstPreferenceRef = useRef<HTMLInputElement | null>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
   const fallbackVisible = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const isHydrated = useSyncExternalStore(
+    subscribeToHydration,
+    getHydrationSnapshot,
+    getServerHydrationSnapshot,
+  );
   const [serverManagedVisible, setServerManagedVisible] = useState(
     initialProductMeasurementConsent === 'unset',
   );
@@ -205,24 +222,25 @@ export default function CookieBanner({
               <input type="checkbox" checked={productMeasurement} onChange={(event) => setProductMeasurement(event.target.checked)} />
               <span>{labels.product}</span>
             </label>
-            <Button type="button" size="touch" onClick={() => save(audiencePerformance, productMeasurement)}>{labels.save}</Button>
+            <Button type="button" size="touch" disabled={!isHydrated} onClick={() => save(audiencePerformance, productMeasurement)}>{labels.save}</Button>
           </fieldset>
         )}
         <div className="mt-2 grid grid-cols-3 gap-1.5 sm:mt-4 sm:flex sm:items-center sm:justify-end sm:gap-2.5">
-          <Button type="button" variant="default" size="touch" className="w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={handleReject}>
+          <Button type="button" variant="default" size="touch" disabled={!isHydrated} className="w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={handleReject}>
             {t('legal.banner.reject', { defaultValue: 'Reject all' })}
           </Button>
           <Button
             type="button"
             variant="outline"
             size="touch"
+            disabled={!isHydrated}
             aria-expanded={customizing}
             className="w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap"
             onClick={() => setCustomizing((current) => !current)}
           >
             {labels.customize}
           </Button>
-          <Button type="button" variant="default" size="touch" className="w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={handleAccept}>
+          <Button type="button" variant="default" size="touch" disabled={!isHydrated} className="w-full min-w-0 px-1.5 text-[0.6875rem] leading-tight whitespace-normal sm:w-auto sm:px-4 sm:text-sm sm:whitespace-nowrap" onClick={handleAccept}>
             {t('legal.banner.accept', { defaultValue: 'Accept all' })}
           </Button>
         </div>

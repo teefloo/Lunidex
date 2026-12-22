@@ -157,6 +157,25 @@ describe('CookieBanner', () => {
     expect(markup.includes('cookie-consent-banner--ssr')).toBe(false);
   });
 
+  it('keeps SSR consent actions disabled until client hydration', () => {
+    const props = { initialProductMeasurementConsent: 'unset' as const };
+    const markup = renderToString(createElement(CookieBanner, props));
+    const ssrContainer = document.createElement('div');
+    ssrContainer.innerHTML = markup;
+
+    const serverButtons = [...ssrContainer.querySelectorAll('button')];
+    expect(serverButtons).toHaveLength(3);
+    expect(serverButtons.every((button) => button.disabled)).toBe(true);
+
+    act(() => {
+      root.render(createElement(CookieBanner, props));
+    });
+
+    const clientButtons = [...container.querySelectorAll('button')];
+    expect(clientButtons).toHaveLength(3);
+    expect(clientButtons.every((button) => button.disabled)).toBe(false);
+  });
+
   it('uses the cookie-derived state when localStorage is unavailable', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('Blocked', 'SecurityError');
