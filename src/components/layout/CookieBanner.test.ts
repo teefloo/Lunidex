@@ -2,6 +2,7 @@
 
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { supportedLanguages, type SupportedLanguage } from '@/lib/languages';
 import en from '@/lib/i18n/en';
@@ -103,6 +104,7 @@ describe('CookieBanner', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
   });
 
   it.each(supportedLanguages)('renders unclipped text, visible policy link, and all 3 choices in %s', (language) => {
@@ -133,6 +135,101 @@ describe('CookieBanner', () => {
     expect(buttons).toHaveLength(3);
     expect(buttons[0]?.textContent?.trim()).toBe(localizedString(language, 'legal.banner.reject'));
     expect(buttons[2]?.textContent?.trim()).toBe(localizedString(language, 'legal.banner.accept'));
+  });
+
+  it.each([
+    ['unset', true],
+    ['granted', false],
+    ['denied', false],
+  ] as const)('uses the cookie-derived %s state in server-rendered output', (consent, isVisible) => {
+    const markup = renderToString(createElement(CookieBanner, {
+      initialProductMeasurementConsent: consent,
+    }));
+
+    expect(markup.includes('role="region"')).toBe(isVisible);
+    expect(markup.includes('cookie-consent-banner--ssr')).toBe(isVisible);
+  });
+
+  it('does not server-render the static fallback without a cookie-derived state', () => {
+    const markup = renderToString(createElement(CookieBanner));
+
+    expect(markup.includes('role="region"')).toBe(false);
+    expect(markup.includes('cookie-consent-banner--ssr')).toBe(false);
+  });
+
+  it('keeps SSR consent actions disabled until client hydration', () => {
+    const props = { initialProductMeasurementConsent: 'unset' as const };
+    const markup = renderToString(createElement(CookieBanner, props));
+    const ssrContainer = document.createElement('div');
+    ssrContainer.innerHTML = markup;
+
+    const serverButtons = [...ssrContainer.querySelectorAll('button')];
+    expect(serverButtons).toHaveLength(3);
+    expect(serverButtons.every((button) => button.disabled)).toBe(true);
+
+    act(() => {
+      root.render(createElement(CookieBanner, props));
+    });
+
+    const clientButtons = [...container.querySelectorAll('button')];
+    expect(clientButtons).toHaveLength(3);
+    expect(clientButtons.every((button) => button.disabled)).toBe(false);
+  });
+
+  it('uses the cookie-derived state when localStorage is unavailable', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+
+    act(() => {
+      root.render(createElement(CookieBanner, {
+        initialProductMeasurementConsent: 'denied',
+      }));
+    });
+
+    expect(container.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it('hydrates the server-visible banner from stored client consent on mount', () => {
+    mocks.storedConsent = {
+      version: 1,
+      policyVersion: 1,
+      chosenAt: '2026-12-22T00:00:00.000Z',
+      audiencePerformance: 'denied',
+      productMeasurement: 'denied',
+    };
+
+    act(() => {
+      root.render(createElement(CookieBanner, {
+        initialProductMeasurementConsent: 'unset',
+      }));
+    });
+
+    expect(container.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it('hides the banner when consent changes after mount', () => {
+    act(() => {
+      root.render(createElement(CookieBanner, {
+        initialProductMeasurementConsent: 'unset',
+      }));
+    });
+
+    expect(container.querySelector('[role="region"]')).not.toBeNull();
+
+    mocks.storedConsent = {
+      version: 1,
+      policyVersion: 1,
+      chosenAt: '2026-12-22T00:00:00.000Z',
+      audiencePerformance: 'denied',
+      productMeasurement: 'denied',
+    };
+
+    act(() => {
+      window.dispatchEvent(new Event('primedex-consent-changed'));
+    });
+
+    expect(container.querySelector('[role="region"]')).toBeNull();
   });
 
   it('allows customizing and saving consent choices', () => {

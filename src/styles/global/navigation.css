@@ -526,7 +526,11 @@
   }
 
   body:has(.primary-bottom-nav):has(.cookie-consent-banner) {
-    padding-bottom: calc(var(--app-bottom-nav-height) + var(--cookie-consent-banner-height, 0px) + 1rem);
+    padding-bottom: calc(
+      var(--app-bottom-nav-height) +
+      var(--cookie-consent-banner-reserved-height, var(--cookie-consent-banner-height, 0px)) +
+      1rem
+    );
   }
 
   .cookie-consent-banner {
@@ -788,7 +792,23 @@
 }
 
 @media (max-width: 40rem), (max-width: 63.999rem) and (max-height: 32rem) {
-  body:has(.cookie-consent-banner) .page-shell--header-offset {
+  body:has(.cookie-consent-banner--ssr) {
+    --cookie-consent-banner-reserved-height: min(
+      15rem,
+      calc(100dvh - var(--app-bottom-nav-height, 0px) - var(--app-site-header-height, 4rem) - 1rem)
+    );
+  }
+
+  body:has(.cookie-consent-banner--ssr) .page-shell--header-offset {
+    padding-block-start: calc(
+      var(--app-site-header-height, 4rem) +
+      env(safe-area-inset-top, 0px) +
+      var(--cookie-consent-banner-reserved-height) +
+      1.5rem
+    );
+  }
+
+  body:has(.cookie-consent-banner:not(.cookie-consent-banner--ssr)) .page-shell--header-offset {
     padding-block-start: calc(
       var(--app-site-header-height, 4rem) +
       env(safe-area-inset-top, 0px) +
@@ -799,6 +819,13 @@
 }
 
 @media (max-width: 63.999rem) and (max-height: 32rem) {
+  body:has(.cookie-consent-banner--ssr) {
+    --cookie-consent-banner-reserved-height: min(
+      8rem,
+      calc(100dvh - var(--app-bottom-nav-height, 0px) - var(--app-site-header-height, 4rem) - 1rem)
+    );
+  }
+
   .cookie-consent-banner {
     top: calc(var(--app-site-header-height, 4rem) + env(safe-area-inset-top, 0px) + 0.5rem);
     bottom: auto;
