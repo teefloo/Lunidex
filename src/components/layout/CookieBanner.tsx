@@ -56,10 +56,6 @@ function subscribe(listener: () => void) {
   return () => window.removeEventListener('primedex-consent-changed', listener);
 }
 
-function getServerSnapshot(): boolean {
-  return false;
-}
-
 function subscribeToHydration(): () => void {
   return () => {};
 }
@@ -72,8 +68,12 @@ function getServerHydrationSnapshot(): boolean {
   return false;
 }
 
-function getSnapshot(): boolean {
-  return readStoredConsent() === null;
+function getVisibilitySnapshot(
+  initialProductMeasurementConsent?: ProductMeasurementConsent,
+): boolean {
+  const storedConsent = readStoredConsent();
+  if (initialProductMeasurementConsent === undefined) return storedConsent === null;
+  return storedConsent === null && initialProductMeasurementConsent === 'unset';
 }
 
 function getCurrentLanguage(language: string): SupportedLanguage {
@@ -94,28 +94,16 @@ export default function CookieBanner({
   const openerRef = useRef<HTMLElement | null>(null);
   const firstPreferenceRef = useRef<HTMLInputElement | null>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
-  const fallbackVisible = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const isHydrated = useSyncExternalStore(
     subscribeToHydration,
     getHydrationSnapshot,
     getServerHydrationSnapshot,
   );
-  const [serverManagedVisible, setServerManagedVisible] = useState(
-    initialProductMeasurementConsent === 'unset',
+  const visible = useSyncExternalStore(
+    subscribe,
+    () => getVisibilitySnapshot(initialProductMeasurementConsent),
+    () => initialProductMeasurementConsent === 'unset',
   );
-
-  useEffect(() => {
-    if (initialProductMeasurementConsent === undefined) return;
-
-    const updateVisibility = () => setServerManagedVisible(readStoredConsent() === null);
-    window.addEventListener('primedex-consent-changed', updateVisibility);
-    return () => window.removeEventListener('primedex-consent-changed', updateVisibility);
-  }, [initialProductMeasurementConsent]);
-
-  const initialVisible = initialProductMeasurementConsent === undefined
-    ? fallbackVisible
-    : serverManagedVisible;
-  const visible = initialVisible;
 
   useEffect(() => {
     const banner = bannerRef.current;

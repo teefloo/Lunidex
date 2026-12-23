@@ -190,7 +190,7 @@ describe('CookieBanner', () => {
     expect(container.querySelector('[role="region"]')).toBeNull();
   });
 
-  it('keeps the cookie-derived SSR state until consent changes on the client', () => {
+  it('hydrates the server-visible banner from stored client consent on mount', () => {
     mocks.storedConsent = {
       version: 1,
       policyVersion: 1,
@@ -205,7 +205,25 @@ describe('CookieBanner', () => {
       }));
     });
 
+    expect(container.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it('hides the banner when consent changes after mount', () => {
+    act(() => {
+      root.render(createElement(CookieBanner, {
+        initialProductMeasurementConsent: 'unset',
+      }));
+    });
+
     expect(container.querySelector('[role="region"]')).not.toBeNull();
+
+    mocks.storedConsent = {
+      version: 1,
+      policyVersion: 1,
+      chosenAt: '2026-12-22T00:00:00.000Z',
+      audiencePerformance: 'denied',
+      productMeasurement: 'denied',
+    };
 
     act(() => {
       window.dispatchEvent(new Event('primedex-consent-changed'));
