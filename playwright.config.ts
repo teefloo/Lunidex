@@ -48,7 +48,7 @@ export default defineConfig({
     baseURL: selectedBaseUrl ?? `http://127.0.0.1:${localPort}`,
     browserName: 'chromium',
     headless: true,
-    trace: 'off',
+    trace: process.env.CI && !authenticatedE2E ? 'retain-on-failure' : 'off',
     screenshot: 'off',
     video: 'off',
   },
