@@ -88,11 +88,19 @@ vi.mock('@/lib/product-measurement', () => ({
 import CookieBanner from './CookieBanner';
 
 describe('CookieBanner', () => {
+  const originalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: () => null,
+        removeItem: () => undefined,
+      },
+    });
     mocks.language = 'fr';
     mocks.storedConsent = {
       version: 1,
@@ -110,6 +118,11 @@ describe('CookieBanner', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    if (originalLocalStorageDescriptor) {
+      Object.defineProperty(window, 'localStorage', originalLocalStorageDescriptor);
+    } else {
+      Reflect.deleteProperty(window, 'localStorage');
+    }
     vi.restoreAllMocks();
   });
 
@@ -196,7 +209,7 @@ describe('CookieBanner', () => {
     expect(container.querySelector('[role="region"]')).toBeNull();
   });
 
-  it('keeps the SSR banner through hydration and restores saved choices when the cookie is absent', () => {
+  it('keeps an empty SSR reservation when storage has a choice and restores it on request', () => {
     mocks.storedConsent = {
       version: 1,
       policyVersion: 1,
@@ -211,13 +224,17 @@ describe('CookieBanner', () => {
       }));
     });
 
+    const reservation = container.querySelector('.cookie-consent-banner--reserved');
+    expect(reservation).not.toBeNull();
+    expect(reservation?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('[role="region"]')).toBeNull();
+    expect(container.querySelectorAll('button')).toHaveLength(0);
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('primedex-open-consent-preferences'));
+    });
+
     expect(container.querySelector('[role="region"]')).not.toBeNull();
-
-    const customizeButton = [...container.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('Personnaliser'),
-    );
-    act(() => customizeButton?.click());
-
     const checkboxes = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual([true, false]);
   });
