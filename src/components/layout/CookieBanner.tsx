@@ -11,6 +11,7 @@ import { getProductConsent, setProductConsent, type ProductConsent } from '@/lib
 import {
   PRODUCT_CONSENT_POLICY_VERSION,
   PRODUCT_CONSENT_VERSION,
+  getProductMeasurementConsentFromCookie,
   type ProductMeasurementConsent,
 } from '@/lib/posthog-consent';
 
@@ -50,14 +51,40 @@ function writeStoredConsent(consent: ProductConsent): void {
   }
 }
 
-function subscribe(listener: () => void) {
+function subscribeToConsent(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener('primedex-consent-changed', listener);
   return () => window.removeEventListener('primedex-consent-changed', listener);
 }
 
-function subscribeToHydration(): () => void {
+function subscribeToNothing(): () => void {
   return () => {};
+}
+
+type BannerDisplayState = 'visible' | 'reserved' | 'hidden';
+
+function getCurrentDisplayState(
+  initialProductMeasurementConsent?: ProductMeasurementConsent,
+): BannerDisplayState {
+  if (typeof window === 'undefined') {
+    return initialProductMeasurementConsent === 'unset' ? 'visible' : 'hidden';
+  }
+
+  const cookieConsent = getProductMeasurementConsentFromCookie(document.cookie);
+  if (cookieConsent !== 'unset') return 'hidden';
+  if (initialProductMeasurementConsent !== undefined && initialProductMeasurementConsent !== 'unset') return 'hidden';
+
+  if (readStoredConsent()) {
+    return initialProductMeasurementConsent === 'unset' ? 'reserved' : 'hidden';
+  }
+
+  return 'visible';
+}
+
+function getServerDisplayState(
+  initialProductMeasurementConsent?: ProductMeasurementConsent,
+): BannerDisplayState {
+  return initialProductMeasurementConsent === 'unset' ? 'visible' : 'hidden';
 }
 
 function getHydrationSnapshot(): boolean {
@@ -66,14 +93,6 @@ function getHydrationSnapshot(): boolean {
 
 function getServerHydrationSnapshot(): boolean {
   return false;
-}
-
-function getVisibilitySnapshot(
-  initialProductMeasurementConsent?: ProductMeasurementConsent,
-): boolean {
-  const storedConsent = readStoredConsent();
-  if (initialProductMeasurementConsent === undefined) return storedConsent === null;
-  return storedConsent === null && initialProductMeasurementConsent === 'unset';
 }
 
 function getCurrentLanguage(language: string): SupportedLanguage {
@@ -91,19 +110,34 @@ export default function CookieBanner({
   const [customizing, setCustomizing] = useState(false);
   const [audiencePerformance, setAudiencePerformance] = useState(false);
   const [productMeasurement, setProductMeasurement] = useState(false);
+  const [forceVisible, setForceVisible] = useState(false);
+  const displayState = useSyncExternalStore(
+    subscribeToConsent,
+    () => getCurrentDisplayState(initialProductMeasurementConsent),
+    () => getServerDisplayState(initialProductMeasurementConsent),
+  );
+  const visible = displayState === 'visible' || forceVisible;
+  const reserveServerLayout = displayState === 'reserved' && !forceVisible;
   const openerRef = useRef<HTMLElement | null>(null);
   const firstPreferenceRef = useRef<HTMLInputElement | null>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
   const isHydrated = useSyncExternalStore(
-    subscribeToHydration,
+    subscribeToNothing,
     getHydrationSnapshot,
     getServerHydrationSnapshot,
   );
-  const visible = useSyncExternalStore(
-    subscribe,
-    () => getVisibilitySnapshot(initialProductMeasurementConsent),
-    () => initialProductMeasurementConsent === 'unset',
-  );
+
+  useEffect(() => {
+    const syncSavedPreferences = () => {
+      const storedConsent = readStoredConsent();
+      if (!storedConsent) return;
+      setAudiencePerformance(storedConsent.audiencePerformance === 'granted');
+      setProductMeasurement(storedConsent.productMeasurement === 'granted');
+    };
+    syncSavedPreferences();
+    window.addEventListener('primedex-consent-changed', syncSavedPreferences);
+    return () => window.removeEventListener('primedex-consent-changed', syncSavedPreferences);
+  }, []);
 
   useEffect(() => {
     const banner = bannerRef.current;
@@ -132,6 +166,7 @@ export default function CookieBanner({
   useEffect(() => {
     const openPreferences = (event: Event) => {
       openerRef.current = (event as CustomEvent<{ opener?: HTMLElement }>).detail?.opener ?? null;
+      setForceVisible(true);
       setCustomizing(true);
     };
     window.addEventListener('primedex-open-consent-preferences', openPreferences);
@@ -146,6 +181,7 @@ export default function CookieBanner({
 
   const save = (audience: boolean, product: boolean) => {
     writeStoredConsent({ version: PRODUCT_CONSENT_VERSION, policyVersion: PRODUCT_CONSENT_POLICY_VERSION, chosenAt: new Date().toISOString(), audiencePerformance: audience ? 'granted' : 'denied', productMeasurement: product ? 'granted' : 'denied' });
+    setForceVisible(false);
     restoreFocus();
   };
   const handleAccept = () => save(true, true);
@@ -154,7 +190,7 @@ export default function CookieBanner({
     save(false, false);
   };
 
-  if (!visible) {
+  if (!visible && !reserveServerLayout) {
     return null;
   }
 
@@ -163,14 +199,15 @@ export default function CookieBanner({
 
   return (
     <div
-      role="region"
-      aria-label="Cookie consent"
-      aria-labelledby="cookie-consent-title"
-      aria-describedby="cookie-consent-description cookie-consent-disclaimer"
-      className={`cookie-consent-banner${initialProductMeasurementConsent === undefined ? '' : ' cookie-consent-banner--ssr'} pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] z-50 sm:left-[max(1.5rem,env(safe-area-inset-left))] sm:right-[max(1.5rem,env(safe-area-inset-right))]`}
+      aria-label={visible ? 'Cookie consent' : undefined}
+      aria-labelledby={visible ? 'cookie-consent-title' : undefined}
+      aria-describedby={visible ? 'cookie-consent-description cookie-consent-disclaimer' : undefined}
+      aria-hidden={reserveServerLayout || undefined}
+      role={visible ? 'region' : undefined}
+      className={`cookie-consent-banner${initialProductMeasurementConsent === undefined ? '' : ' cookie-consent-banner--ssr'}${reserveServerLayout ? ' cookie-consent-banner--reserved' : ''} pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] z-50 sm:left-[max(1.5rem,env(safe-area-inset-left))] sm:right-[max(1.5rem,env(safe-area-inset-right))]`}
       ref={bannerRef}
     >
-      <div className="glass-panel pointer-events-auto mx-auto max-h-[min(15rem,calc(100dvh-var(--app-bottom-nav-height,0px)-var(--app-site-header-height,4rem)-1rem))] w-full max-w-xl overflow-y-auto p-2.5 sm:max-h-none sm:overflow-visible sm:p-5">
+      {visible && <div className="glass-panel pointer-events-auto mx-auto max-h-[min(15rem,calc(100dvh-var(--app-bottom-nav-height,0px)-var(--app-site-header-height,4rem)-1rem))] w-full max-w-xl overflow-y-auto p-2.5 sm:max-h-none sm:overflow-visible sm:p-5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
             <div className="flex min-w-0 items-center gap-2">
@@ -232,7 +269,7 @@ export default function CookieBanner({
             {t('legal.banner.accept', { defaultValue: 'Accept all' })}
           </Button>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
