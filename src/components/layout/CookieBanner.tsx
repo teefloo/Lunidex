@@ -11,6 +11,7 @@ import { getProductConsent, setProductConsent, type ProductConsent } from '@/lib
 import {
   PRODUCT_CONSENT_POLICY_VERSION,
   PRODUCT_CONSENT_VERSION,
+  getProductMeasurementConsentFromCookie,
   type ProductMeasurementConsent,
 } from '@/lib/posthog-consent';
 
@@ -50,14 +51,31 @@ function writeStoredConsent(consent: ProductConsent): void {
   }
 }
 
-function subscribe(listener: () => void) {
+function subscribeToConsent(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener('primedex-consent-changed', listener);
   return () => window.removeEventListener('primedex-consent-changed', listener);
 }
 
-function subscribeToHydration(): () => void {
+function subscribeToNothing(): () => void {
   return () => {};
+}
+
+function getCurrentVisibility(
+  initialProductMeasurementConsent?: ProductMeasurementConsent,
+): boolean {
+  if (typeof window === 'undefined') return initialProductMeasurementConsent === 'unset';
+
+  const cookieConsent = getProductMeasurementConsentFromCookie(document.cookie);
+  if (cookieConsent !== 'unset') return false;
+  if (initialProductMeasurementConsent !== undefined) return initialProductMeasurementConsent === 'unset';
+  return readStoredConsent() === null;
+}
+
+function getServerVisibility(
+  initialProductMeasurementConsent?: ProductMeasurementConsent,
+): boolean {
+  return initialProductMeasurementConsent === 'unset';
 }
 
 function getHydrationSnapshot(): boolean {
@@ -66,14 +84,6 @@ function getHydrationSnapshot(): boolean {
 
 function getServerHydrationSnapshot(): boolean {
   return false;
-}
-
-function getVisibilitySnapshot(
-  initialProductMeasurementConsent?: ProductMeasurementConsent,
-): boolean {
-  const storedConsent = readStoredConsent();
-  if (initialProductMeasurementConsent === undefined) return storedConsent === null;
-  return storedConsent === null && initialProductMeasurementConsent === 'unset';
 }
 
 function getCurrentLanguage(language: string): SupportedLanguage {
@@ -91,19 +101,31 @@ export default function CookieBanner({
   const [customizing, setCustomizing] = useState(false);
   const [audiencePerformance, setAudiencePerformance] = useState(false);
   const [productMeasurement, setProductMeasurement] = useState(false);
+  const visible = useSyncExternalStore(
+    subscribeToConsent,
+    () => getCurrentVisibility(initialProductMeasurementConsent),
+    () => getServerVisibility(initialProductMeasurementConsent),
+  );
   const openerRef = useRef<HTMLElement | null>(null);
   const firstPreferenceRef = useRef<HTMLInputElement | null>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
   const isHydrated = useSyncExternalStore(
-    subscribeToHydration,
+    subscribeToNothing,
     getHydrationSnapshot,
     getServerHydrationSnapshot,
   );
-  const visible = useSyncExternalStore(
-    subscribe,
-    () => getVisibilitySnapshot(initialProductMeasurementConsent),
-    () => initialProductMeasurementConsent === 'unset',
-  );
+
+  useEffect(() => {
+    const syncSavedPreferences = () => {
+      const storedConsent = readStoredConsent();
+      if (!storedConsent) return;
+      setAudiencePerformance(storedConsent.audiencePerformance === 'granted');
+      setProductMeasurement(storedConsent.productMeasurement === 'granted');
+    };
+    syncSavedPreferences();
+    window.addEventListener('primedex-consent-changed', syncSavedPreferences);
+    return () => window.removeEventListener('primedex-consent-changed', syncSavedPreferences);
+  }, []);
 
   useEffect(() => {
     const banner = bannerRef.current;

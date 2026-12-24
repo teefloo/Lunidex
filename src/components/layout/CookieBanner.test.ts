@@ -76,6 +76,11 @@ vi.mock('@/lib/product-measurement', () => ({
   getProductConsent: () => mocks.storedConsent,
   setProductConsent: (consent: typeof mocks.storedConsent) => {
     mocks.storedConsent = consent;
+    if (consent.productMeasurement === 'unset') {
+      document.cookie = 'primedex-product-measurement-consent=; Path=/; Max-Age=0';
+    } else {
+      document.cookie = `primedex-product-measurement-consent=${consent.productMeasurement}; Path=/`;
+    }
     window.dispatchEvent(new Event('primedex-consent-changed'));
   },
 }));
@@ -96,6 +101,7 @@ describe('CookieBanner', () => {
       audiencePerformance: 'unset',
       productMeasurement: 'unset',
     };
+    document.cookie = 'primedex-product-measurement-consent=; Path=/; Max-Age=0';
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -190,12 +196,12 @@ describe('CookieBanner', () => {
     expect(container.querySelector('[role="region"]')).toBeNull();
   });
 
-  it('hydrates the server-visible banner from stored client consent on mount', () => {
+  it('keeps the SSR banner through hydration and restores saved choices when the cookie is absent', () => {
     mocks.storedConsent = {
       version: 1,
       policyVersion: 1,
       chosenAt: '2026-12-22T00:00:00.000Z',
-      audiencePerformance: 'denied',
+      audiencePerformance: 'granted',
       productMeasurement: 'denied',
     };
 
@@ -204,6 +210,55 @@ describe('CookieBanner', () => {
         initialProductMeasurementConsent: 'unset',
       }));
     });
+
+    expect(container.querySelector('[role="region"]')).not.toBeNull();
+
+    const customizeButton = [...container.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Personnaliser'),
+    );
+    act(() => customizeButton?.click());
+
+    const checkboxes = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual([true, false]);
+  });
+
+  it('hides immediately when the request cookie already contains a stored decision', () => {
+    mocks.storedConsent = {
+      version: 1,
+      policyVersion: 1,
+      chosenAt: '2026-12-22T00:00:00.000Z',
+      audiencePerformance: 'granted',
+      productMeasurement: 'denied',
+    };
+
+    act(() => {
+      root.render(createElement(CookieBanner, {
+        initialProductMeasurementConsent: 'denied',
+      }));
+    });
+
+    expect(container.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it('hydrates the client-only static fallback for a fresh visitor', () => {
+    const markup = renderToString(createElement(CookieBanner));
+    expect(markup.includes('role="region"')).toBe(false);
+
+    act(() => root.render(createElement(CookieBanner)));
+
+    expect(container.querySelector('[role="region"]')).not.toBeNull();
+  });
+
+  it('keeps a stored decision hidden on the client-only static fallback', () => {
+    mocks.storedConsent = {
+      version: 1,
+      policyVersion: 1,
+      chosenAt: '2026-12-22T00:00:00.000Z',
+      audiencePerformance: 'denied',
+      productMeasurement: 'denied',
+    };
+
+    act(() => root.render(createElement(CookieBanner)));
 
     expect(container.querySelector('[role="region"]')).toBeNull();
   });
@@ -224,6 +279,7 @@ describe('CookieBanner', () => {
       audiencePerformance: 'denied',
       productMeasurement: 'denied',
     };
+    document.cookie = 'primedex-product-measurement-consent=denied; Path=/';
 
     act(() => {
       window.dispatchEvent(new Event('primedex-consent-changed'));
