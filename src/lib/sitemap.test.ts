@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  HIGH_VOLUME_SITEMAP_LOCALES,
   SITEMAP_FILE_DESCRIPTORS,
   SITEMAP_MAX_URLS,
   assertSitemapIntegrity,
+  buildAbilitiesSitemapEntries,
   buildGuidesSitemapEntries,
+  buildItemsSitemapEntries,
+  buildMovesSitemapEntries,
   buildPokemonSitemapEntries,
   buildStaticSitemapEntries,
   buildTcgCardSitemapEntries,
@@ -58,19 +62,59 @@ describe('localized sitemaps', () => {
   });
 
   it('includes every indexable TCG card locale and four stable sitemap fragments', () => {
-    const entries = buildTcgCardSitemapEntries(['base1-1', 'base1-2', 'base1-3', 'base1-4'], 'zh');
-    const descriptors = SITEMAP_FILE_DESCRIPTORS.filter((descriptor) => descriptor.family === 'tcg-cards');
+    const tcgCardDescriptors = SITEMAP_FILE_DESCRIPTORS.filter((descriptor) => descriptor.family === 'tcg-cards');
+    const excludedLocales = ['it', 'ja', 'ko', 'zh'] as const;
 
-    expect(entries[0]?.url).toBe('https://lunidex.app/zh/tcg/cards/base1-1');
-    expect(entries[0]?.alternates?.zh).toBe('https://lunidex.app/zh/tcg/cards/base1-1');
-    expect(descriptors).toHaveLength(32);
-    expect(descriptors.filter((descriptor) => descriptor.language === 'en').map(({ id }) => id)).toEqual([
+    expect(tcgCardDescriptors).toHaveLength(16);
+    expect(new Set(tcgCardDescriptors.map(({ language }) => language))).toEqual(new Set(HIGH_VOLUME_SITEMAP_LOCALES));
+    for (const locale of excludedLocales) {
+      expect(tcgCardDescriptors.some((descriptor) => descriptor.language === locale)).toBe(false);
+    }
+    expect(tcgCardDescriptors.filter((descriptor) => descriptor.language === 'en').map(({ id }) => id)).toEqual([
       'tcg-cards',
       'tcg-cards-2',
       'tcg-cards-3',
       'tcg-cards-4',
     ]);
+
     expect(SITEMAP_FILE_DESCRIPTORS.some(({ id }) => id === 'pokemon-ko')).toBe(true);
+    expect(SITEMAP_FILE_DESCRIPTORS.some(({ id }) => id === 'static-ko')).toBe(true);
+    expect(SITEMAP_FILE_DESCRIPTORS.some(({ id }) => id === 'tcg-sets-ko')).toBe(true);
+
+    const familyBuilders = [
+      { family: 'tcg-cards', build: (lang: (typeof HIGH_VOLUME_SITEMAP_LOCALES)[number]) => buildTcgCardSitemapEntries(['base1-1'], lang), path: 'tcg/cards/base1-1' },
+      { family: 'moves', build: (lang: (typeof HIGH_VOLUME_SITEMAP_LOCALES)[number]) => buildMovesSitemapEntries(['thunderbolt'], lang), path: 'moves/thunderbolt' },
+      { family: 'abilities', build: (lang: (typeof HIGH_VOLUME_SITEMAP_LOCALES)[number]) => buildAbilitiesSitemapEntries(['static'], lang), path: 'abilities/static' },
+      { family: 'items', build: (lang: (typeof HIGH_VOLUME_SITEMAP_LOCALES)[number]) => buildItemsSitemapEntries(['potion'], lang), path: 'items/potion' },
+    ] as const;
+
+    const expectedKeys = [...HIGH_VOLUME_SITEMAP_LOCALES, 'x-default'].sort();
+
+    for (const { family, build, path } of familyBuilders) {
+      const descriptors = SITEMAP_FILE_DESCRIPTORS.filter((descriptor) => descriptor.family === family);
+      for (const locale of excludedLocales) {
+        expect(descriptors.some((descriptor) => descriptor.language === locale)).toBe(false);
+      }
+
+      const byLocale = new Map(HIGH_VOLUME_SITEMAP_LOCALES.map((lang) => [lang, build(lang)[0]!]));
+      for (const [lang, entry] of byLocale) {
+        expect(entry.url).toBe(`https://lunidex.app/${lang}/${path}`);
+        const alternates = entry.alternates ?? {};
+        expect(Object.keys(alternates).sort()).toEqual(expectedKeys);
+        expect(alternates[lang]).toBe(entry.url);
+        expect(alternates['x-default']).toBe(`https://lunidex.app/en/${path}`);
+
+        for (const excluded of excludedLocales) {
+          expect(alternates[excluded]).toBeUndefined();
+        }
+
+        for (const targetLang of HIGH_VOLUME_SITEMAP_LOCALES) {
+          const targetEntry = byLocale.get(targetLang)!;
+          expect(alternates[targetLang]).toBe(targetEntry.url);
+          expect(targetEntry.alternates?.[lang]).toBe(entry.url);
+        }
+      }
+    }
   });
 
   it('splits sitemap entries into deterministic, non-overlapping chunks', () => {

@@ -198,7 +198,13 @@ check(indexXml.includes('<sitemapindex'), 'Sitemap index is not a sitemapindex d
 
 const childUrls = [...indexXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
 const locales = ['en', 'fr', 'es', 'de', 'it', 'ja', 'ko', 'zh'];
-const expectedSitemapFiles = families.length * locales.length + locales.length * 3;
+const highVolumeLocales = ['en', 'fr', 'es', 'de'];
+const highVolumeFamilies = new Set(['tcg-cards', 'moves', 'abilities', 'items']);
+const expectedSitemapFiles = families.reduce((total, family) => {
+  const familyLocales = highVolumeFamilies.has(family) ? highVolumeLocales : locales;
+  const chunks = family === 'tcg-cards' ? 4 : 1;
+  return total + familyLocales.length * chunks;
+}, 0);
 check(childUrls.length === expectedSitemapFiles, `Expected ${expectedSitemapFiles} localized sitemap files, found ${childUrls.length}`);
 
 const allUrls = new Set();
