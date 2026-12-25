@@ -6,10 +6,10 @@ import test from 'node:test';
 import { runSitemapWarmup } from './warm-production-sitemaps.mjs';
 
 const sitemapXml = (root, locations) => `<?xml version="1.0" encoding="UTF-8"?>\n<${root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locations.map((location) => `<${root === 'sitemapindex' ? 'sitemap' : 'url'}><loc>${location}</loc></${root === 'sitemapindex' ? 'sitemap' : 'url'}>`).join('')}</${root}>`;
-const childUrls = Array.from({ length: 88 }, (_, index) => `https://lunidex.app/sitemaps/static-${index}.xml`);
+const childUrls = Array.from({ length: 60 }, (_, index) => `https://lunidex.app/sitemaps/static-${index}.xml`);
 const childXml = sitemapXml('urlset', ['https://lunidex.app/en/about']);
 
-test('prewarms the exact linked 88 children sequentially and validates complete XML', async () => {
+test('prewarms the exact linked 60 children sequentially and validates complete XML', async () => {
   let activeRequests = 0;
   let maxActiveRequests = 0;
   const requests = [];
@@ -38,17 +38,17 @@ test('prewarms the exact linked 88 children sequentially and validates complete 
     onProgress: (message) => progress.push(message),
   });
 
-  assert.equal(result.childCount, 88);
-  assert.equal(result.totalUrls, 88);
-  assert.equal(result.childIds.length, 88);
+  assert.equal(result.childCount, 60);
+  assert.equal(result.totalUrls, 60);
+  assert.equal(result.childIds.length, 60);
   assert.equal(maxActiveRequests, 1);
-  assert.equal(requests.length, 89);
+  assert.equal(requests.length, 61);
   assert.equal(requests[0], '/sitemap.xml');
-  assert.equal(progress.length, 89);
+  assert.equal(progress.length, 61);
 });
 
-test('accepts 96 children only when all eight sealed product fragments are linked', async () => {
-  const urls = [...childUrls.slice(0, 88), ...Array.from({ length: 8 }, (_, index) => (
+test('accepts 68 children only when all eight sealed product fragments are linked', async () => {
+  const urls = [...childUrls.slice(0, 60), ...Array.from({ length: 8 }, (_, index) => (
     `https://lunidex.app/sitemaps/sealed-products${index === 0 ? '' : `-${['fr', 'es', 'de', 'it', 'ja', 'ko', 'zh'][index - 1]}`}.xml`
   ))];
   let childCount = 0;
@@ -69,9 +69,9 @@ test('accepts 96 children only when all eight sealed product fragments are linke
     onProgress: () => {},
   });
 
-  assert.equal(result.childCount, 96);
-  assert.equal(result.totalUrls, 96);
-  assert.equal(childCount, 96);
+  assert.equal(result.childCount, 68);
+  assert.equal(result.totalUrls, 68);
+  assert.equal(childCount, 68);
 });
 
 test('fails closed on an incomplete index before requesting any child', async () => {
@@ -82,7 +82,7 @@ test('fails closed on an incomplete index before requesting any child', async ()
       headers: { 'Content-Type': 'application/xml', 'X-Lunidex-Sitemap': 'hit' },
     }),
     onProgress: () => { childRequests += 1; },
-  }), /Expected 88 children/);
+  }), /Expected 60 children/);
   assert.equal(childRequests, 0);
 });
 
