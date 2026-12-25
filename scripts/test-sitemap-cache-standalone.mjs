@@ -248,8 +248,8 @@ async function main() {
     const indexXml = await indexResponse.text();
     assert.equal(indexResponse.status, 200);
     assert.equal(indexResponse.headers.get('x-lunidex-sitemap'), 'generated');
-    assert.equal([...indexXml.matchAll(/<sitemap>/g)].length, 88, 'A confirmed empty sealed catalogue should publish 88 children.');
-    console.log('Standalone: fresh PostgreSQL empty state generated an 88-child sitemap index -> 200.');
+    assert.equal([...indexXml.matchAll(/<sitemap>/g)].length, 60, 'A confirmed empty sealed catalogue should publish 60 children.');
+    console.log('Standalone: fresh PostgreSQL empty state generated a 60-child sitemap index -> 200.');
 
     const sealedResponse = await fetch(`http://127.0.0.1:${portOne}/sitemaps/sealed-products.xml`);
     assert.equal(sealedResponse.status, 404, 'A confirmed empty PostgreSQL catalogue must not resurrect the old fragment.');

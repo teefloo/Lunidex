@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { proxy } from './proxy';
+import { config, proxy } from './proxy';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -582,5 +582,15 @@ describe('public localized proxy responses', () => {
     }));
 
     expect(fetchMock).toHaveBeenCalledTimes(513);
+  });
+
+  it.each([
+    '/tcg-showcase/responsive/sv06-214-256.webp',
+    '/tcg-showcase/sv03.5-198.webp',
+    '/humans.txt',
+  ])('excludes %s from the proxy matcher', (pathname) => {
+    const matcher = new RegExp(`^${config.matcher[0]}$`);
+    expect(matcher.test(pathname)).toBe(false);
+    expect(matcher.test('/en/pokedex')).toBe(true);
   });
 });

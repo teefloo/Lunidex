@@ -460,6 +460,16 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Cache TCG showcase images longer than generic images
+        source: '/tcg-showcase/(.*)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=2592000, stale-while-revalidate=604800',
+          },
+        ],
+      },
+      {
         // The legacy OG alias has no image extension, so it needs the same
         // cache policy as the static JPEG rewrite destination.
         source: '/opengraph-image',

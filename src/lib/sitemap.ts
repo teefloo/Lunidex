@@ -30,6 +30,14 @@ export const SITEMAP_MAX_URLS = 50_000;
 export const SITEMAP_MAX_BYTES = 50 * 1024 * 1024;
 export const TCG_CARD_SITEMAP_CHUNKS = 4;
 
+// Reversible S2 crawl-budget narrowing for high-volume families.
+export const HIGH_VOLUME_SITEMAP_LOCALES: readonly SupportedLanguage[] = ['en', 'fr', 'es', 'de'];
+const HIGH_VOLUME_SITEMAP_FAMILIES = new Set<SitemapFamily>(['tcg-cards', 'moves', 'abilities', 'items']);
+
+export function getSitemapFamilyLanguages(family: SitemapFamily): readonly SupportedLanguage[] {
+  return HIGH_VOLUME_SITEMAP_FAMILIES.has(family) ? HIGH_VOLUME_SITEMAP_LOCALES : supportedLanguages;
+}
+
 export type SitemapFileDescriptor = {
   id: string;
   family: SitemapFamily;
@@ -38,7 +46,7 @@ export type SitemapFileDescriptor = {
 };
 
 export const SITEMAP_FILE_DESCRIPTORS: SitemapFileDescriptor[] = SITEMAP_FAMILIES.flatMap((family) => (
-  supportedLanguages.flatMap((language) => {
+  getSitemapFamilyLanguages(family).flatMap((language) => {
     const chunks = family === 'tcg-cards' ? TCG_CARD_SITEMAP_CHUNKS : 1;
     return Array.from({ length: chunks }, (_, index) => {
       const chunk = index + 1;
@@ -258,7 +266,7 @@ function buildReferenceEntries(
       .filter((name) => /^[a-z0-9][a-z0-9-]*$/i.test(name))
       .map((name) => ({
         url: absolutePath(`/${language}/${family}/${encodeURIComponent(name)}`),
-        alternates: buildLanguages(`${family}/${encodeURIComponent(name)}`),
+        alternates: buildLanguages(`${family}/${encodeURIComponent(name)}`, HIGH_VOLUME_SITEMAP_LOCALES),
       })),
   );
 }
@@ -297,7 +305,7 @@ export function buildTcgCardSitemapEntries(cardIds: string[], language: Supporte
       .filter((id) => /^[a-z0-9][a-z0-9._:-]*-[a-z0-9][a-z0-9._:-]*$/i.test(id))
       .map((id) => ({
         url: absolutePath(`/${language}/tcg/cards/${encodeURIComponent(id)}`),
-        alternates: buildTcgLanguages(`tcg/cards/${encodeURIComponent(id)}`),
+        alternates: buildLanguages(`tcg/cards/${encodeURIComponent(id)}`, HIGH_VOLUME_SITEMAP_LOCALES),
       })),
   );
 }

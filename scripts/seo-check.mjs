@@ -245,9 +245,14 @@ check(indexXml.includes('<sitemapindex'), 'Sitemap index is not a sitemapindex d
 const childUrls = [...indexXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
 const locales = ['en', 'fr', 'es', 'de', 'it', 'ja', 'ko', 'zh'];
 const tcgCardChunkCount = Number(sitemapSource.match(/TCG_CARD_SITEMAP_CHUNKS\s*=\s*(\d+)/)?.[1]);
-const additionalTcgCardChunks = tcgCardChunkCount - 1;
-check(Number.isSafeInteger(additionalTcgCardChunks) && additionalTcgCardChunks >= 0, 'Invalid TCG card sitemap chunk count');
-const expectedSitemapFiles = (families.length + additionalTcgCardChunks) * locales.length;
+check(Number.isSafeInteger(tcgCardChunkCount) && tcgCardChunkCount >= 1, 'Invalid TCG card sitemap chunk count');
+const highVolumeLocales = ['en', 'fr', 'es', 'de'];
+const highVolumeFamilies = new Set(['tcg-cards', 'moves', 'abilities', 'items']);
+const expectedSitemapFiles = families.reduce((total, family) => {
+  const familyLocales = highVolumeFamilies.has(family) ? highVolumeLocales : locales;
+  const chunks = family === 'tcg-cards' ? tcgCardChunkCount : 1;
+  return total + familyLocales.length * chunks;
+}, 0);
 check(childUrls.length === expectedSitemapFiles, `Expected ${expectedSitemapFiles} localized sitemap files, found ${childUrls.length}`);
 
 const allUrls = new Set();
