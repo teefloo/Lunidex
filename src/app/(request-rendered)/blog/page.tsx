@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 import { ANNIVERSARY_30_PATH, isAnniversary30Language } from '@/lib/anniversary-30';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
+import { languageToOpenGraphLocale } from '@/lib/languages';
 import {
   buildBreadcrumbJsonLd,
   buildInLanguage,
@@ -35,7 +36,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const localizedPath = localeHref(PAGE_PATH, language);
 
   return {
-    title,
+    title: /\blunidex\b/i.test(title) ? { absolute: title } : title,
     description,
     alternates: {
       canonical: localizedPath,
@@ -47,12 +48,15 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       url: localizedPath,
       type: 'website',
+      locale: languageToOpenGraphLocale[language],
+      siteName: SITE_NAME,
       images: [{ ...DEFAULT_OG_IMAGE, alt: t('blog.og_alt') }],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
+      images: [{ ...DEFAULT_OG_IMAGE, alt: t('blog.og_alt') }],
     },
   };
 }

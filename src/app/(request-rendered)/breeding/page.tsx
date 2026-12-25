@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { serializeJsonLd } from '@/lib/json-ld';
+import { languageToOpenGraphLocale } from '@/lib/languages';
+import { SITE_NAME } from '@/lib/site';
 import Header from '@/components/layout/Header';
 import { BreedingPageClient } from './BreedingPageClient';
 
@@ -19,8 +22,17 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       title,
       description,
+      url: `/${lang}/breeding`,
       type: 'website',
+      locale: languageToOpenGraphLocale[lang],
+      siteName: SITE_NAME,
       images: [DEFAULT_OG_IMAGE],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [DEFAULT_OG_IMAGE.url],
     },
   };
 }
@@ -36,12 +48,40 @@ function firstSearchParam(value: SearchParamValue): string | undefined {
 }
 
 export default async function BreedingPage({ searchParams }: Props) {
-  const { pokemon, tab } = await searchParams;
-  const initialPokemon = firstSearchParam(pokemon);
-  const initialTab = firstSearchParam(tab);
+  const [t, lang, resolvedSearchParams] = await Promise.all([
+    getServerT(),
+    getServerLanguage(),
+    searchParams,
+  ]);
+  const initialPokemon = firstSearchParam(resolvedSearchParams.pokemon);
+  const initialTab = firstSearchParam(resolvedSearchParams.tab);
+
+  const pageTitle = t('breeding.meta_title') || 'Breeding Calculator';
+  const pageDescription = t('breeding.meta_description') || 'Calculate IV inheritance probability, egg moves, and optimal breeding chains for any Pokémon. Gen 6+ Destiny Knot & Everstone mechanics.';
+  const breadcrumb = buildBreadcrumbJsonLd(
+    [
+      { name: SITE_NAME, path: '/' },
+      { name: pageTitle, path: '/breeding' },
+    ],
+    lang,
+  );
+  const webPage = buildWebPageJsonLd({
+    lang,
+    path: `/${lang}/breeding`,
+    name: pageTitle,
+    description: pageDescription,
+  });
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(webPage) }}
+      />
       <Header />
       <main className="min-h-dvh page-shell--header-offset pb-16 px-4 md:px-6">
         <div className="max-w-4xl mx-auto">
