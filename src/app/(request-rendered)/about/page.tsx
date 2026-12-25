@@ -11,6 +11,7 @@ import {
   GITHUB_ISSUES_URL,
 } from '@/lib/site';
 import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE, localeHref } from '@/lib/seo';
+import { languageToOpenGraphLocale } from '@/lib/languages';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { isEditorialIndexable } from '@/lib/editorial';
 
@@ -22,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = t('about.meta_title');
   const description = t('about.meta_description');
   return {
-    title,
+    title: /\blunidex\b/i.test(title) ? { absolute: title } : title,
     description,
     alternates: {
       canonical: `/${lang}/about`,
@@ -33,12 +34,15 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       url: `/${lang}/about`,
       type: 'website',
+      locale: languageToOpenGraphLocale[lang],
+      siteName: SITE_NAME,
       images: [DEFAULT_OG_IMAGE],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
+      images: [DEFAULT_OG_IMAGE.url],
     },
   };
 }

@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = t('faq.meta_title');
   const description = t('faq.meta_description');
   return {
-    title,
+    title: /\blunidex\b/i.test(title) ? { absolute: title } : title,
     description,
     alternates: {
       canonical: `/${lang}/faq`,
