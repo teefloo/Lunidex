@@ -3,8 +3,8 @@ set -Eeuo pipefail
 
 expected_children="${1:-}"
 expected_ids_json="${2:-}"
-if [[ ! "$expected_children" =~ ^(88|96)$ || -z "$expected_ids_json" ]]; then
-  echo 'Expected 88 or 96 validated sitemap children.' >&2
+if [[ ! "$expected_children" =~ ^(60|68)$ || -z "$expected_ids_json" ]]; then
+  echo 'Expected 60 or 68 validated sitemap children.' >&2
   exit 64
 fi
 

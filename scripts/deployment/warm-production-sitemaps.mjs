@@ -3,8 +3,8 @@
 import { appendFile } from 'node:fs/promises';
 
 const SITEMAP_ORIGIN = 'https://lunidex.app';
-const MINIMUM_CHILD_COUNT = 88;
-const MAXIMUM_CHILD_COUNT = 96;
+const MINIMUM_CHILD_COUNT = 60;
+const MAXIMUM_CHILD_COUNT = 68;
 const MAX_URLS_PER_SITEMAP = 50_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 180_000;
 const DEFAULT_TOTAL_TIMEOUT_MS = 15 * 60_000;
