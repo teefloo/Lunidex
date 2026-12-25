@@ -69,6 +69,10 @@ export default async function NuzlockeGuide() {
     { question: t('nuzlocke_guide.faq_q2'), answer: t('nuzlocke_guide.faq_a2') },
     { question: t('nuzlocke_guide.faq_q3'), answer: t('nuzlocke_guide.faq_a3') },
     { question: t('nuzlocke_guide.faq_q4'), answer: t('nuzlocke_guide.faq_a4') },
+    {
+      question: t('nuzlocke_guide.faq_q5', { defaultValue: 'Does Lunidex support co-op or Soul Link Nuzlocke runs with live two-player sync?' }),
+      answer: t('nuzlocke_guide.faq_a5', { defaultValue: 'No. Lunidex tracks solo Nuzlocke runs per account, with account-backed synchronization across your own devices when signed in. It does not offer live two-player co-op or Soul Link synchronization, though two players can each log their own run and compare route encounters manually.' }),
+    },
   ];
 
   const breadcrumb = buildBreadcrumbJsonLd([

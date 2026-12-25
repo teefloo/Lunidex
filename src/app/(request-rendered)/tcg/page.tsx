@@ -14,6 +14,7 @@ import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { resolveRequestedTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 import { isEditorialIndexable } from '@/lib/editorial';
+import { ANNIVERSARY_30_PATH, isAnniversary30Language } from '@/lib/anniversary-30';
 
 export const revalidate = 3600;
 
@@ -113,6 +114,11 @@ export default async function TCGPage({ searchParams }: TCGPageProps) {
             <Link href={localeHref('/tcg/sealed/market', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
               {t('tcg.nav_sealed_market', { defaultValue: 'Sealed market' })}
             </Link>
+            {isAnniversary30Language(lang) && (
+              <Link href={localeHref(ANNIVERSARY_30_PATH, lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
+                {t('anniversary_30.nav_label')}
+              </Link>
+            )}
           </nav>
           {isEditorialIndexable(lang) ? (
             <section className="mx-auto max-w-7xl px-5 pb-5 md:px-8" aria-labelledby="tcg-editorial-title">
