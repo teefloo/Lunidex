@@ -6,6 +6,7 @@ import { getServerAuthUser } from '@/lib/auth/server';
 import { getServerLanguage, getServerTForLanguage } from '@/lib/server-i18n';
 import type { SupportedLanguage } from '@/lib/languages';
 import { localeHref } from '@/lib/seo';
+import { ANNIVERSARY_30_PATH, isAnniversary30Language } from '@/lib/anniversary-30';
 import { GITHUB_REPO_URL } from '@/lib/site';
 import { HOME_CATALOG_PREVIEW_CARDS } from '@/lib/home-catalog-preview';
 import { HomeCollectionEntry } from './HomeCollectionEntry';
@@ -123,6 +124,9 @@ export async function HomeArchiveExperience({
                 { href: '/guides/organize-pokemon-card-collection', label: t('lunidex_home.guide_organize_label') },
                 { href: '/guides/pokemon-card-collection-value', label: t('lunidex_home.guide_value_label') },
                 { href: '/guides/team-builder-guide', label: t('team_guide.nav_label') },
+                ...(isAnniversary30Language(language)
+                  ? [{ href: ANNIVERSARY_30_PATH, label: t('anniversary_30.nav_label') }]
+                  : []),
               ].map(({ href, label }) => (
                 <li key={href}>
                   <Link href={localeHref(href, language)} className="home-secondary-cta w-full justify-between text-left normal-case tracking-normal">

@@ -1064,6 +1064,8 @@ export default {
       faq_a3: 'Yes, you can create as many runs as you want and switch between them from the sidebar list.',
       faq_q4: 'Can I change a Pokémon status?',
       faq_a4: 'Yes. Each encounter has three status buttons — alive, dead, boxed — and a remove button.',
+      faq_q5: 'Does Lunidex support co-op or Soul Link Nuzlocke runs with live two-player sync?',
+      faq_a5: 'No. Lunidex tracks solo Nuzlocke runs per account, with account-backed synchronization across your own devices when signed in. It does not offer live two-player co-op or Soul Link synchronization, though two players can each log their own run and compare route encounters manually.',
       sources_title: 'Sources and update date',
       sources_body: 'The statements on this page are checked against the Lunidex repository and public routes. Pokémon data comes through PokéAPI.',
       source_lunidex: 'Lunidex source repository',

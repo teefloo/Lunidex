@@ -1083,6 +1083,8 @@ export default {
       faq_a3: "Oui, vous pouvez créer autant de parties que vous le souhaitez et basculer entre elles depuis la liste latérale.",
       faq_q4: "Puis-je changer le statut d’un Pokémon ?",
       faq_a4: "Oui. Chaque rencontre a trois boutons de statut — vivant, mort, en boîte — et un bouton de retrait.",
+      faq_q5: "Lunidex prend-il en charge les parties Nuzlocke coop ou Soul Link avec synchronisation en direct à deux joueurs ?",
+      faq_a5: "Non. Lunidex suit les parties Nuzlocke en solo par compte, avec une synchronisation entre vos propres appareils lorsque vous êtes connecté. Il ne propose pas de mode coopératif en direct ni de synchronisation Soul Link entre deux joueurs, même si chacun peut suivre sa propre partie et comparer ses rencontres manuellement.",
       sources_title: "Sources et date de mise à jour",
       sources_body: "Les affirmations de cette page sont vérifiées à partir du dépôt Lunidex et des routes publiques. Les données Pokémon proviennent de PokéAPI.",
       source_lunidex: "Dépôt source Lunidex",
