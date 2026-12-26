@@ -4,7 +4,7 @@ import Header from '@/components/layout/Header';
 import { SealedWorkspaceNavigation } from '@/components/tcg/SealedWorkspaceNavigation';
 import { PURCHASE_SAFETY_V1 } from '@/content/tcg/purchase-safety.v1';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 
 const path = '/tcg/sealed/buy-safely';
@@ -17,8 +17,13 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: `/${language}${path}`, languages: buildSubpathLanguages(path) },
-    openGraph: { title, description, url: `/${language}${path}`, images: [DEFAULT_OG_IMAGE] },
-    twitter: { title, description },
+    ...buildSocialMetadata({
+      lang: language,
+      path: `/${language}${path}`,
+      title,
+      description,
+      image: buildPageOgImageUrl({ variant: 'guide', title, subtitle: description, lang: language }),
+    }),
     robots: { index: true, follow: true },
   };
 }

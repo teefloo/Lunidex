@@ -5,7 +5,7 @@ import { ChevronRight, Home, Mail } from 'lucide-react';
 import Header from '@/components/layout/Header';
 import PageHeader from '@/components/layout/PageHeader';
 import { ContactForm } from '@/components/contact/ContactForm';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { publishedPullStudyCopy } from '@/lib/i18n/booster-guides';
@@ -22,8 +22,13 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: `/${lang}/contact`, languages: buildSubpathLanguages('/contact') },
-    openGraph: { title: `${title} — ${SITE_NAME}`, description, url: `/${lang}/contact`, type: 'website', images: [DEFAULT_OG_IMAGE] },
-    twitter: { card: 'summary_large_image', title: `${title} — ${SITE_NAME}`, description },
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/contact`,
+      title,
+      description,
+      image: buildPageOgImageUrl({ variant: 'brand', title, subtitle: description, lang }),
+    }),
   };
 }
 

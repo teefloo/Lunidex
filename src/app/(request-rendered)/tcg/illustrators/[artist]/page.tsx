@@ -10,7 +10,7 @@ import { normalizeTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-langua
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { supportedLanguages } from '@/lib/languages';
 import { SITE_URL } from '@/lib/site';
-import { DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildPageOgImageUrl, buildSocialMetadata } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 
 interface PageProps {
@@ -41,7 +41,6 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
       : t('tcg.illustrator_meta_description_empty', { artist: route.gallery.artist });
   const path = buildTCGIllustratorPath(route.gallery.identity, route.tcgLanguage, route.page);
   const canonical = `/${route.currentLanguage}${path}`;
-  const ogImage = `${SITE_URL}${DEFAULT_OG_IMAGE.url}`;
   const languages = Object.fromEntries(supportedLanguages.map((language) => [
     language,
     `/${language}${path}`,
@@ -58,19 +57,14 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
       canonical,
       languages: { ...languages, 'x-default': `/en${path}` },
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: route.currentLanguage,
+      path: canonical,
       title,
       description,
-      url: canonical,
-      type: 'website',
-      images: [{ url: ogImage, width: DEFAULT_OG_IMAGE.width, height: DEFAULT_OG_IMAGE.height, alt: route.gallery.artist }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [ogImage],
-    },
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang: route.currentLanguage }),
+      imageAlt: route.gallery.artist,
+    }),
   };
 }
 

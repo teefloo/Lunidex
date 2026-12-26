@@ -3642,6 +3642,10 @@ export default {
       cards_owned: 'Cards Owned',
       gen_short: 'Gen',
       tcg_collection: 'TCG Collection',
+      trainer: 'Trainer',
+      level: 'Level',
+      quiz_best: 'Quiz Best',
+      dex_completion: 'Dex Completion',
     },
     friends: {
       title: 'Friends', subtitle: 'Manage friends and explore shared TCG collections.', eyebrow: 'Community', profile_title: 'Friend profile', profile_subtitle: 'View shared Pokémon TCG data.', loading: 'Loading friend profile...', back: 'Back to friends', back_dashboard: 'Back to dashboard', no_handle: 'No public handle',

@@ -2,9 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import HomeArchiveExperience from '@/components/home/HomeArchiveExperience';
 import { getServerTForLanguage } from '@/lib/server-i18n';
-import { isSupportedLanguage, languageToOpenGraphLocale } from '@/lib/languages';
-import { DEFAULT_OG_IMAGE, buildWebPageJsonLd } from '@/lib/seo';
-import { SITE_NAME } from '@/lib/site';
+import { isSupportedLanguage } from '@/lib/languages';
+import { buildPageOgImageUrl, buildSocialMetadata, buildWebPageJsonLd } from '@/lib/seo';
 import { buildLunidexHomeFaqJsonLd } from '@/lib/lunidex-home-content';
 import { serializeJsonLd } from '@/lib/json-ld';
 
@@ -20,22 +19,23 @@ export async function generateMetadata({
 
   const language = locale;
   const t = getServerTForLanguage(language);
+  const description = t('lunidex_home.meta_description');
+  const ogTitle = t('lunidex_home.og_title');
   return {
     title: { absolute: t('lunidex_home.meta_title') },
-    description: t('lunidex_home.meta_description'),
+    description,
     alternates: {
       canonical: `/${language}`,
       languages: { en: '/en', fr: '/fr', es: '/es', de: '/de', it: '/it', ja: '/ja', ko: '/ko', zh: '/zh', 'x-default': '/en' },
     },
-    openGraph: {
-      title: t('lunidex_home.og_title'), description: t('lunidex_home.meta_description'), url: `/${language}`,
-      locale: languageToOpenGraphLocale[language], type: 'website', siteName: SITE_NAME,
-      images: [{ ...DEFAULT_OG_IMAGE, alt: t('lunidex_home.og_alt') }],
-    },
-    twitter: {
-      card: 'summary_large_image', title: t('lunidex_home.og_title'), description: t('lunidex_home.meta_description'),
-      images: [{ ...DEFAULT_OG_IMAGE, alt: t('lunidex_home.og_alt') }],
-    },
+    ...buildSocialMetadata({
+      lang: language,
+      path: `/${language}`,
+      title: ogTitle,
+      description,
+      image: buildPageOgImageUrl({ variant: 'brand', title: ogTitle, subtitle: description, lang: language }),
+      imageAlt: t('lunidex_home.og_alt'),
+    }),
   };
 }
 

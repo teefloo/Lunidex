@@ -11,7 +11,7 @@ import { getItemDetailCached } from '@/lib/api/server-cache';
 import { languageToPokemonLanguageId } from '@/lib/languages';
 import { formatName } from '@/lib/utils';
 import { cleanItemText, getItemDescription, getItemEffectDescription } from '@/lib/item-description';
-import { buildBreadcrumbJsonLd, buildDefinedTermJsonLd, buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildDefinedTermJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, buildWebPageJsonLd } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_URL } from '@/lib/site';
 import { parsePokemonReturnTarget } from '@/lib/pokemon-filter-url';
@@ -40,20 +40,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = getItemDescription(item)
     || t('items_page.subtitle', { defaultValue: `Details about the ${displayName} item.` });
 
+  const pageTitle = `${localizedName} — ${t('items_page.item_name', { defaultValue: 'Item' })}`;
   return {
-    title: `${localizedName} — ${t('items_page.item_name', { defaultValue: 'Item' })}`,
+    title: pageTitle,
     description,
     alternates: {
       canonical: `/${lang}/items/${name}`,
       languages: buildSubpathLanguages(`/items/${name}`),
     },
-    openGraph: {
-      title: `${localizedName} — ${t('items_page.item_name', { defaultValue: 'Item' })}`,
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/items/${name}`,
+      title: pageTitle,
       description,
-      url: `/${lang}/items/${name}`,
-      type: 'website',
-      images: [DEFAULT_OG_IMAGE],
-    },
+      image: buildPageOgImageUrl({ variant: 'tool', title: pageTitle, subtitle: description, lang }),
+    }),
   };
 }
 

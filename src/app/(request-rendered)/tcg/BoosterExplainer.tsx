@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import Header from '@/components/layout/Header';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
 import { TCGPageTabs } from '@/components/tcg/TCGPageTabs';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE, localeHref } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, localeHref } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { PUBLISHED_PULL_STUDIES_V1 } from '@/content/tcg/published-pull-studies.v1';
@@ -26,8 +26,14 @@ export async function boosterGuideMetadata(kind: GuideKind): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: `/${language}${path}`, languages: buildSubpathLanguages(path) },
-    openGraph: { title, description, url: `/${language}${path}`, type: 'article', images: [DEFAULT_OG_IMAGE] },
-    twitter: { card: 'summary_large_image', title, description },
+    ...buildSocialMetadata({
+      lang: language,
+      path: `/${language}${path}`,
+      title,
+      description,
+      type: 'article',
+      image: buildPageOgImageUrl({ variant: 'guide', title, subtitle: description, lang: language }),
+    }),
   };
 }
 

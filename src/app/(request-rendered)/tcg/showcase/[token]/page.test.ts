@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildPageOgImageUrl, buildSubpathLanguages } from '@/lib/seo';
 
 const mocks = vi.hoisted(() => ({ language: 'fr' }));
 
@@ -21,6 +21,12 @@ describe('TCG collection showcase metadata', () => {
   it('uses the requested locale and the same public showcase path for alternates', async () => {
     const token = 'A'.repeat(43);
     const path = `/tcg/showcase/${token}`;
+    const expectedImageUrl = buildPageOgImageUrl({
+      variant: 'collection',
+      title: 'tcg.custom_collections.showcase_title',
+      subtitle: 'tcg.custom_collections.share_description',
+      lang: 'fr',
+    });
     const metadata = await generateMetadata({ params: Promise.resolve({ token }) });
 
     expect(metadata.alternates).toEqual({
@@ -28,12 +34,24 @@ describe('TCG collection showcase metadata', () => {
       languages: buildSubpathLanguages(path),
     });
     expect(metadata.openGraph).toMatchObject({
-      url: `/fr${path}`,
-      images: [DEFAULT_OG_IMAGE],
+      url: `https://lunidex.app/fr${path}`,
+      images: [
+        {
+          url: expectedImageUrl,
+          width: 1200,
+          height: 630,
+          alt: 'tcg.custom_collections.showcase_title',
+        },
+      ],
     });
     expect(metadata.twitter).toMatchObject({
       card: 'summary_large_image',
-      images: [DEFAULT_OG_IMAGE],
+      images: [
+        {
+          url: expectedImageUrl,
+          alt: 'tcg.custom_collections.showcase_title',
+        },
+      ],
     });
     expect(metadata.robots).toMatchObject({ index: false, follow: false });
   });

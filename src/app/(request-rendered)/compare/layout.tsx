@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getServerT();
@@ -18,18 +18,13 @@ export async function generateMetadata(): Promise<Metadata> {
       index: true,
       follow: true,
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/compare`,
       title,
       description,
-      url: `/${lang}/compare`,
-      type: 'website',
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-    },
+      image: buildPageOgImageUrl({ variant: 'guide', title, subtitle: description, lang }),
+    }),
   };
 }
 

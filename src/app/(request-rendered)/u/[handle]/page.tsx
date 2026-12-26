@@ -2,10 +2,9 @@ import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getPublicProfileByHandle } from '@/lib/api/public-profile';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildSocialMetadata, buildSubpathLanguages, buildWebPageJsonLd } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_URL } from '@/lib/site';
-import { languageToMetadataLocale } from '@/lib/languages';
 import PublicProfileCard from '@/components/dashboard/PublicProfileCard';
 import Header from '@/components/layout/Header';
 
@@ -37,6 +36,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const profilePath = `/u/${handle}`;
   const localizedProfilePath = `/${lang}${profilePath}`;
 
+  const caughtPercent = profile.totalPokemon > 0 ? Math.round((profile.caughtCount / profile.totalPokemon) * 100) : 0;
+
   return {
     title,
     description,
@@ -44,20 +45,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       canonical: localizedProfilePath,
       languages: buildSubpathLanguages(profilePath),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: localizedProfilePath,
       title,
       description,
       type: 'profile',
-      url: localizedProfilePath,
-      locale: languageToMetadataLocale[lang],
-      siteName: 'Lunidex',
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary',
-      title,
-      description,
-    },
+      image: `/api/og/profile?trainer=${encodeURIComponent(profile.displayName)}&badges=${profile.unlockedBadges.length}&caught=${caughtPercent}&lang=${lang}`,
+      imageAlt: title,
+    }),
   };
 }
 

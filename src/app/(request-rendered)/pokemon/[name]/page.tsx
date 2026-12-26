@@ -9,8 +9,8 @@ import { PokemonDetail, PokemonForm, PokemonSpecies, PokemonEncounter, Localized
 import { getBaseSpeciesName, getPokemonDisplayName } from '@/lib/form-names';
 import { getServerLanguage, getServerPokemonLanguage, getServerT } from '@/lib/server-i18n';
 import { trimPokemonForDetailClient, trimSpeciesForDetailClient } from '@/lib/pokemon-detail-payload';
-import { languageToPokemonLanguageId, languageToMetadataLocale, supportedLanguages, type SupportedLanguage } from '@/lib/languages';
-import { OG_SIZE } from '@/lib/og/theme';
+import { languageToPokemonLanguageId, supportedLanguages, type SupportedLanguage } from '@/lib/languages';
+import { buildSocialMetadata } from '@/lib/seo';
 
 // This route reads the locale from request headers/cookies and also accepts
 // request search params, so it cannot be safely pre-rendered as ISR.
@@ -77,7 +77,6 @@ export async function generateMetadata(
       .map(({ type }) => t(`types.${type.name}`, { defaultValue: type.name }))
       .join(', ');
     const title = t('meta.pokemon_title', { name: displayName });
-    const socialTitle = `${title} | Lunidex`;
     const seoDescription = normalizeDescription(
       t('meta.pokemon_description', { name: displayName, types })
     );
@@ -96,15 +95,16 @@ export async function generateMetadata(
           'x-default': `/en/pokemon/${name}`,
         },
       },
-      openGraph: {
-        title: socialTitle,
+      ...buildSocialMetadata({
+        lang,
+        path: `/${lang}/pokemon/${name}`,
+        title,
         description: seoDescription,
         type: 'article',
-        url: `/${lang}/pokemon/${name}`,
-        locale: languageToMetadataLocale[lang],
-        siteName: 'Lunidex',
-        authors: ['Lunidex'],
+        image: ogImageUrl,
+        imageAlt: `${displayName} — ${dexNumber}`,
         section: 'Pokédex',
+        authors: ['Lunidex'],
         tags: [
           displayName,
           'Pokemon',
@@ -114,14 +114,7 @@ export async function generateMetadata(
           'Stats',
           'Abilities',
         ],
-        images: [{ url: ogImageUrl, width: OG_SIZE.width, height: OG_SIZE.height, alt: `${displayName} — ${dexNumber}` }],
-      },
-      twitter: {
-        card: 'summary_large_image',
-        title: socialTitle,
-        description: seoDescription,
-        images: [ogImageUrl],
-      },
+      }),
       authors: [{ name: 'Lunidex', url: 'https://lunidex.app/about' }],
       creator: 'Lunidex',
       publisher: 'Lunidex',

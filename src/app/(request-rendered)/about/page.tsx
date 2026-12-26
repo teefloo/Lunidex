@@ -10,8 +10,7 @@ import {
   GITHUB_REPO_URL,
   GITHUB_ISSUES_URL,
 } from '@/lib/site';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE, localeHref } from '@/lib/seo';
-import { languageToOpenGraphLocale } from '@/lib/languages';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, DEFAULT_OG_IMAGE, localeHref } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { isEditorialIndexable } from '@/lib/editorial';
 
@@ -29,21 +28,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/about`,
       languages: buildSubpathLanguages('/about'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/about`,
       title,
       description,
-      url: `/${lang}/about`,
-      type: 'website',
-      locale: languageToOpenGraphLocale[lang],
-      siteName: SITE_NAME,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [DEFAULT_OG_IMAGE.url],
-    },
+      image: buildPageOgImageUrl({ variant: 'brand', title, subtitle: description, lang }),
+    }),
   };
 }
 

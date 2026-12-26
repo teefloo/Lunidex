@@ -7,10 +7,8 @@ import { getPostgresClient } from '@/lib/database/postgres';
 import { searchPublicSealedCatalogueCached } from '@/lib/tcg-sealed-public-cache';
 import { parsePublicMarketFilters } from '@/lib/tcg-sealed-public-market';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { languageToOpenGraphLocale } from '@/lib/languages';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
-import { SITE_NAME } from '@/lib/site';
 import { isValidSealedRouteSegments } from '@/lib/tcg-sealed-navigation';
 
 export const dynamic = 'force-dynamic';
@@ -44,21 +42,13 @@ export async function generateMetadata({ params }: SealedPageProps): Promise<Met
     description,
     robots: { index: publicMarket, follow: true },
     alternates: { canonical: `/${lang}${path}`, languages: buildSubpathLanguages(path) },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}${path}`,
       title,
       description,
-      url: `/${lang}${path}`,
-      locale: languageToOpenGraphLocale[lang],
-      type: 'website',
-      siteName: SITE_NAME,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [DEFAULT_OG_IMAGE],
-    },
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang }),
+    }),
   };
 }
 

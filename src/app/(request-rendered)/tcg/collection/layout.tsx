@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { languageToOpenGraphLocale } from '@/lib/languages';
-import { buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
-import { SITE_NAME } from '@/lib/site';
+import { buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getServerT();
@@ -20,21 +18,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/tcg/collection`,
       languages: buildSubpathLanguages('/tcg/collection'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/tcg/collection`,
       title,
       description,
-      url: `/${lang}/tcg/collection`,
-      locale: languageToOpenGraphLocale[lang],
-      type: 'website',
-      siteName: SITE_NAME,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [DEFAULT_OG_IMAGE],
-    },
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang }),
+    }),
   };
 }
 

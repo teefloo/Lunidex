@@ -4,14 +4,14 @@ import Link from 'next/link';
 import Header from '@/components/layout/Header';
 import { ANNIVERSARY_30_PATH, isAnniversary30Language } from '@/lib/anniversary-30';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { languageToOpenGraphLocale } from '@/lib/languages';
 import {
   buildBreadcrumbJsonLd,
   buildInLanguage,
+  buildPageOgImageUrl,
+  buildSocialMetadata,
   buildSubpathLanguages,
   buildWebPageJsonLd,
   localeHref,
-  DEFAULT_OG_IMAGE,
 } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { GITHUB_REPO_URL, SITE_NAME, SITE_URL } from '@/lib/site';
@@ -43,21 +43,14 @@ export async function generateMetadata(): Promise<Metadata> {
       languages: buildSubpathLanguages(PAGE_PATH),
     },
     robots: { index: true, follow: true },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: language,
+      path: localizedPath,
       title,
       description,
-      url: localizedPath,
-      type: 'website',
-      locale: languageToOpenGraphLocale[language],
-      siteName: SITE_NAME,
-      images: [{ ...DEFAULT_OG_IMAGE, alt: t('blog.og_alt') }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [{ ...DEFAULT_OG_IMAGE, alt: t('blog.og_alt') }],
-    },
+      image: buildPageOgImageUrl({ variant: 'guide', title, subtitle: description, lang: language }),
+      imageAlt: t('blog.og_alt'),
+    }),
   };
 }
 

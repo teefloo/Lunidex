@@ -11,7 +11,7 @@ import { getAbilityDetailCached, getAbilityPokemonCached } from '@/lib/api/serve
 import { languageToPokemonLanguageId } from '@/lib/languages';
 import { TYPE_COLORS } from '@/types/pokemon';
 import { formatName } from '@/lib/utils';
-import { buildBreadcrumbJsonLd, buildDefinedTermJsonLd, buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildDefinedTermJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, buildWebPageJsonLd } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_URL } from '@/lib/site';
 import { parsePokemonReturnTarget } from '@/lib/pokemon-filter-url';
@@ -39,20 +39,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       || ability.effect_entries.find((e) => e.language.name === 'en')?.short_effect
       || t('abilities_page.subtitle', { defaultValue: `Details about the ${displayName} ability.` });
 
+    const pageTitle = `${localizedName} — ${t('abilities_page.ability', { defaultValue: 'Ability' })}`;
     return {
-      title: `${localizedName} — Ability`,
+      title: pageTitle,
       description,
       alternates: {
         canonical: `/${lang}/abilities/${name}`,
         languages: buildSubpathLanguages(`/abilities/${name}`),
       },
-      openGraph: {
-        title: `${localizedName} — Ability`,
+      ...buildSocialMetadata({
+        lang,
+        path: `/${lang}/abilities/${name}`,
+        title: pageTitle,
         description,
-        url: `/${lang}/abilities/${name}`,
-        type: 'website',
-        images: [DEFAULT_OG_IMAGE],
-      },
+        image: buildPageOgImageUrl({ variant: 'tool', title: pageTitle, subtitle: description, lang }),
+      }),
     };
   } catch {
     notFound();

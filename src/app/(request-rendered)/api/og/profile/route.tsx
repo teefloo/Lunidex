@@ -2,227 +2,205 @@ import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
 
 import { isSupportedLanguage, type SupportedLanguage } from '@/lib/languages';
+import { getOgBrandMarkDataUrl } from '@/lib/og/brand-mark';
+import { PUBLIC_OG_CACHE_HEADERS } from '@/lib/og/cache';
+import { OgFrame, OgPill } from '@/lib/og/components';
 import { loadOgFonts } from '@/lib/og/fonts';
-import { MAX_OG_TRAINER_NAME_LENGTH, parseOgInteger, sanitizeOgText } from '@/lib/og/input';
+import {
+  fitOgFontSize,
+  MAX_OG_TRAINER_NAME_LENGTH,
+  parseOgInteger,
+  sanitizeOgText,
+} from '@/lib/og/input';
+import { optimizeOgImageResponse } from '@/lib/og/optimize-png';
 import { OG_SIZE, OG_THEME } from '@/lib/og/theme';
+import { getServerTForLanguage } from '@/lib/server-i18n';
 import { SITE_URL } from '@/lib/site';
 
-// Node.js runtime: the edge bundle (next/og + satori + vendored fonts) exceeds
-// the 1 MB edge function size limit; the Node serverless function has headroom.
 export const runtime = 'nodejs';
 
-export async function GET(request: NextRequest): Promise<ImageResponse> {
+export async function GET(request: NextRequest): Promise<Response> {
   const search = request.nextUrl.searchParams;
+  const langParam = search.get('lang') ?? 'en';
+  const lang: SupportedLanguage = isSupportedLanguage(langParam) ? langParam : 'en';
+  const t = getServerTForLanguage(lang);
 
-  const trainer = sanitizeOgText(search.get('trainer'), 'Trainer', MAX_OG_TRAINER_NAME_LENGTH);
+  const trainerLabel = t('profile.trainer', { defaultValue: 'Trainer' });
+  const levelLabel = t('profile.level', { defaultValue: 'Level' });
+  const badgesLabel = t('profile.badges', { defaultValue: 'Badges' });
+  const quizBestLabel = t('profile.quiz_best', { defaultValue: 'Quiz Best' });
+  const dexCompletionLabel = t('profile.dex_completion', { defaultValue: 'Dex Completion' });
+
+  const trainer = sanitizeOgText(search.get('trainer'), trainerLabel, MAX_OG_TRAINER_NAME_LENGTH);
   const level = parseOgInteger(search.get('level'), 1, 1, 100);
   const badgeCount = parseOgInteger(search.get('badges'), 0, 0, 999);
   const caughtPercent = parseOgInteger(search.get('caught'), 0, 0, 100);
   const quizBest = parseOgInteger(search.get('quiz'), 0, 0, 9999);
-  const langParam = search.get('lang') ?? 'en';
-  const lang: SupportedLanguage = isSupportedLanguage(langParam) ? langParam : 'en';
 
   const host = new URL(SITE_URL).host;
+  const subsetText = [
+    'Lunidex',
+    trainer,
+    trainerLabel,
+    levelLabel,
+    badgesLabel,
+    quizBestLabel,
+    dexCompletionLabel,
+    String(level),
+    String(badgeCount),
+    String(quizBest),
+    `${caughtPercent}%`,
+    host,
+  ].join(' ');
 
-  const subsetText = [trainer, 'Lunidex', 'Trainer', 'Level', 'Badges', 'Dex', 'Quiz', host].join(
-    ' ',
+  const [fonts, brandMarkSrc] = await Promise.all([
+    loadOgFonts(lang, subsetText),
+    getOgBrandMarkDataUrl(),
+  ]);
+
+  const titleSize = fitOgFontSize(
+    trainer,
+    [
+      { maxLen: 14, size: 64 },
+      { maxLen: 20, size: 54 },
+    ],
+    46,
   );
-  const fonts = await loadOgFonts(lang, subsetText);
 
-  // XP bar gradient: colour changes with level bracket
-  const levelColor =
-    level >= 25 ? '#F59E0B' : level >= 15 ? '#6FBF73' : level >= 8 ? '#A8C5E0' : OG_THEME.primary;
-
-  return new ImageResponse(
+  const image = new ImageResponse(
     (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          padding: '40px',
-          background: `linear-gradient(135deg, ${OG_THEME.backgroundAccent} 0%, ${OG_THEME.background} 55%, ${OG_THEME.surfaceMuted} 100%)`,
-          fontFamily: 'Nunito',
-        }}
+      <OgFrame
+        brandMarkSrc={brandMarkSrc}
+        badge={trainerLabel}
+        footerLeft={`${levelLabel} ${level}`}
+        host={host}
       >
         <div
           style={{
-            position: 'relative',
             display: 'flex',
             flexDirection: 'column',
             flex: 1,
-            background: OG_THEME.surface,
-            border: `6px solid ${OG_THEME.borderStrong}`,
-            padding: '44px 56px',
+            justifyContent: 'space-between',
+            gap: '28px',
           }}
         >
-          {/* Header */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                background: OG_THEME.primary,
-                color: OG_THEME.background,
-                border: `4px solid ${OG_THEME.borderStrong}`,
-                padding: '6px 16px',
-                fontFamily: 'Pixelify Sans',
-                fontSize: '30px',
-                letterSpacing: '1px',
-              }}
-            >
-              Lunidex
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                marginLeft: 'auto',
-                fontSize: '18px',
-                fontWeight: 800,
-                letterSpacing: '2px',
-                color: OG_THEME.textDim,
-              }}
-            >
-              {host}
-            </div>
-          </div>
-
-          {/* Trainer name + level */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              marginTop: '40px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                fontSize: '20px',
-                fontWeight: 800,
-                letterSpacing: '4px',
-                textTransform: 'uppercase',
-                color: OG_THEME.textMuted,
-              }}
-            >
-              Trainer
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                fontFamily: 'Nunito',
-                fontSize: '80px',
-                lineHeight: 1.0,
-                color: OG_THEME.text,
-                marginTop: '4px',
-              }}
-            >
-              {trainer}
-            </div>
-          </div>
-
-          {/* Level badge */}
+          {/* Trainer identity + stat cards */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '16px',
-              marginTop: '32px',
+              justifyContent: 'space-between',
+              gap: '32px',
             }}
           >
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                background: `${levelColor}22`,
-                border: `4px solid ${levelColor}`,
-                padding: '12px 28px',
-              }}
-            >
+            <div style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: '12px' }}>
               <div
                 style={{
                   display: 'flex',
+                  fontFamily: 'Nunito',
                   fontSize: '18px',
-                  fontWeight: 800,
-                  letterSpacing: '3px',
-                  textTransform: 'uppercase',
+                  fontWeight: 700,
                   color: OG_THEME.textMuted,
                 }}
               >
-                Level
+                {trainerLabel}
               </div>
               <div
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '72px',
-                  lineHeight: 1,
-                  color: levelColor,
+                  fontSize: `${titleSize}px`,
+                  fontWeight: 800,
+                  lineHeight: 1.05,
+                  letterSpacing: '-0.02em',
+                  color: OG_THEME.text,
                 }}
               >
-                {level}
+                {trainer}
+              </div>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                <OgPill
+                  background={OG_THEME.primarySoft}
+                  color={OG_THEME.primaryInk}
+                  borderColor={OG_THEME.border}
+                >
+                  {levelLabel} {level}
+                </OgPill>
               </div>
             </div>
 
-            {/* Stats grid */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '16px',
-                flex: 1,
-                paddingLeft: '16px',
-              }}
-            >
-              {/* Badges */}
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {/* Collector dossier stat tiles */}
+            <div style={{ display: 'flex', gap: '16px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  width: '176px',
+                  padding: '22px 24px',
+                  borderRadius: '16px',
+                  background: OG_THEME.surfaceMuted,
+                  border: `1px solid ${OG_THEME.border}`,
+                  gap: '6px',
+                }}
+              >
                 <div
                   style={{
                     display: 'flex',
-                    fontSize: '16px',
-                    fontWeight: 800,
-                    letterSpacing: '3px',
-                    textTransform: 'uppercase',
+                    fontFamily: 'Nunito',
+                    fontSize: '15px',
+                    fontWeight: 700,
                     color: OG_THEME.textMuted,
                   }}
                 >
-                  Badges
+                  {badgesLabel}
                 </div>
                 <div
                   style={{
                     display: 'flex',
                     fontFamily: 'Nunito',
-                    fontSize: '52px',
+                    fontSize: '46px',
+                    fontWeight: 800,
                     lineHeight: 1,
-                    color: badgeCount > 0 ? OG_THEME.primary : OG_THEME.textDim,
+                    color: badgeCount > 0 ? OG_THEME.primary : OG_THEME.textMuted,
                   }}
                 >
                   {badgeCount}
                 </div>
               </div>
 
-              {/* Quiz best */}
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  width: '176px',
+                  padding: '22px 24px',
+                  borderRadius: '16px',
+                  background: OG_THEME.surfaceMuted,
+                  border: `1px solid ${OG_THEME.border}`,
+                  gap: '6px',
+                }}
+              >
                 <div
                   style={{
                     display: 'flex',
-                    fontSize: '16px',
-                    fontWeight: 800,
-                    letterSpacing: '3px',
-                    textTransform: 'uppercase',
+                    fontFamily: 'Nunito',
+                    fontSize: '15px',
+                    fontWeight: 700,
                     color: OG_THEME.textMuted,
                   }}
                 >
-                  Quiz Best
+                  {quizBestLabel}
                 </div>
                 <div
                   style={{
                     display: 'flex',
                     fontFamily: 'Nunito',
-                    fontSize: '52px',
+                    fontSize: '46px',
+                    fontWeight: 800,
                     lineHeight: 1,
-                    color: quizBest > 0 ? OG_THEME.accent : OG_THEME.textDim,
+                    color: quizBest > 0 ? OG_THEME.text : OG_THEME.textMuted,
                   }}
                 >
                   {quizBest}
@@ -231,39 +209,42 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
             </div>
           </div>
 
-          {/* Caught % bar */}
+          {/* Dex Completion bar */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              marginTop: 'auto',
+              padding: '22px 24px',
+              borderRadius: '16px',
+              background: OG_THEME.surfaceMuted,
+              border: `1px solid ${OG_THEME.border}`,
+              gap: '12px',
             }}
           >
             <div
               style={{
                 display: 'flex',
-                justifyContent: 'space-between',
                 alignItems: 'center',
-                marginBottom: '10px',
+                justifyContent: 'space-between',
               }}
             >
               <div
                 style={{
                   display: 'flex',
+                  fontFamily: 'Nunito',
                   fontSize: '18px',
-                  fontWeight: 800,
-                  letterSpacing: '3px',
-                  textTransform: 'uppercase',
-                  color: OG_THEME.textMuted,
+                  fontWeight: 700,
+                  color: OG_THEME.textSecondary,
                 }}
               >
-                Dex Completion
+                {dexCompletionLabel}
               </div>
               <div
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '32px',
+                  fontSize: '28px',
+                  fontWeight: 800,
                   color: OG_THEME.primary,
                 }}
               >
@@ -271,14 +252,15 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               </div>
             </div>
 
-            {/* Progress bar */}
             <div
               style={{
                 display: 'flex',
                 width: '100%',
-                height: '20px',
-                background: OG_THEME.surfaceMuted,
-                border: `3px solid ${OG_THEME.border}`,
+                height: '16px',
+                borderRadius: '999px',
+                background: OG_THEME.surface,
+                border: `1px solid ${OG_THEME.border}`,
+                overflow: 'hidden',
               }}
             >
               <div
@@ -286,14 +268,22 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                   display: 'flex',
                   width: `${caughtPercent}%`,
                   height: '100%',
-                  background: `linear-gradient(90deg, ${OG_THEME.primary}, ${OG_THEME.accent})`,
+                  borderRadius: '999px',
+                  background: OG_THEME.primary,
                 }}
               />
             </div>
           </div>
         </div>
-      </div>
+      </OgFrame>
     ),
-    { width: OG_SIZE.width, height: OG_SIZE.height, fonts },
+    {
+      width: OG_SIZE.width,
+      height: OG_SIZE.height,
+      fonts,
+      headers: PUBLIC_OG_CACHE_HEADERS,
+    },
   );
+
+  return optimizeOgImageResponse(image);
 }

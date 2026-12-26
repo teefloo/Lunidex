@@ -28,7 +28,7 @@ describe('public card canonical routing', () => {
     const metadata = await generateMetadata(props('PMCG1-001', 'ja'));
     expect(metadata.alternates?.canonical).toBe('/fr/tcg/cards/PMCG1-001?tcgLang=ja');
     expect(metadata.alternates?.languages).toMatchObject({ ja: '/ja/tcg/cards/PMCG1-001?tcgLang=ja' });
-    expect(metadata.openGraph).toMatchObject({ url: '/fr/tcg/cards/PMCG1-001?tcgLang=ja' });
+    expect(metadata.openGraph).toMatchObject({ url: 'https://lunidex.app/fr/tcg/cards/PMCG1-001?tcgLang=ja' });
     expect(await CardPage(props('PMCG1-001', 'ja'))).toBeTruthy();
   });
 

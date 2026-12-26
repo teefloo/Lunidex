@@ -243,7 +243,8 @@ const nextConfig: NextConfig = {
   // The generated Pokémon OG route reads this fallback at runtime. Static
   // public assets are not inferred as filesystem dependencies by that read.
   outputFileTracingIncludes: {
-    '/pokemon/[name]/opengraph-image': ['./public/og/lunidex-og.jpg'],
+    '/pokemon/[name]/opengraph-image': ['./public/og/lunidex-og.jpg', './public/icon-192.png'],
+    '/api/og/**': ['./public/icon-192.png', './public/og/lunidex-og.jpg'],
   },
   images: {
     unoptimized: false,

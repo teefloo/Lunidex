@@ -5,7 +5,7 @@ import { SealedWorkspaceNavigation } from '@/components/tcg/SealedWorkspaceNavig
 import { SEALED_RELEASES_V1 } from '@/content/tcg/sealed-releases.v1';
 import { formatReleaseVerificationDate, formatReleaseWindow, getReleaseDisplayStatus, sealedReleaseMarketHref } from '@/lib/tcg-release-calendar';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import type { ReleaseWindow, SealedReleaseV1 } from '@/lib/tcg-release-calendar';
 
@@ -32,8 +32,13 @@ export async function generateMetadata(): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: `/${language}${path}`, languages: buildSubpathLanguages(path) },
-    openGraph: { title, description, url: `/${language}${path}`, images: [DEFAULT_OG_IMAGE] },
-    twitter: { title, description },
+    ...buildSocialMetadata({
+      lang: language,
+      path: `/${language}${path}`,
+      title,
+      description,
+      image: buildPageOgImageUrl({ variant: 'guide', title, subtitle: description, lang: language }),
+    }),
     robots: { index: true, follow: true },
   };
 }

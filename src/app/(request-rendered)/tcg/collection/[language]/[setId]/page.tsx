@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { isTCGCardLanguage, normalizeTCGCardLanguage } from '@/lib/tcg-language';
 import { normalizeTCGCollectionReturnQuery } from '@/lib/tcg-collection-overview';
 import { getCollectionSetAlbumCached } from '@/lib/api/server-cache';
@@ -46,12 +46,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       canonical: `/${appLanguage}${path}`,
       languages: buildSubpathLanguages(path),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: appLanguage,
+      path: `/${appLanguage}${path}`,
       title,
       description,
-      url: `/${appLanguage}${path}`,
-      images: [DEFAULT_OG_IMAGE],
-    },
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang: appLanguage }),
+    }),
   };
 }
 
