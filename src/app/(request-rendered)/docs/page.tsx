@@ -13,7 +13,7 @@ import type { LucideIcon } from 'lucide-react';
 
 import Header from '@/components/layout/Header';
 import PageHeader from '@/components/layout/PageHeader';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE, localeHref } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, localeHref } from '@/lib/seo';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_NAME } from '@/lib/site';
@@ -53,14 +53,13 @@ export async function generateMetadata(): Promise<Metadata> {
       languages: buildSubpathLanguages(PAGE_PATH),
     },
     robots: { index: true, follow: true },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: language,
+      path: localizedPath,
       title,
       description,
-      url: localizedPath,
-      type: 'website',
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: { card: 'summary_large_image', title, description },
+      image: buildPageOgImageUrl({ variant: 'guide', title, subtitle: description, lang: language }),
+    }),
   };
 }
 

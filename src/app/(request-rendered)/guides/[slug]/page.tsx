@@ -11,7 +11,7 @@ import {
   isEditorialIndexable,
 } from '@/lib/editorial';
 import { getServerLanguage, getServerTForLanguage } from '@/lib/server-i18n';
-import { buildInLanguage, localeHref, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildInLanguage, buildPageOgImageUrl, buildSocialMetadata, localeHref } from '@/lib/seo';
 
 export const revalidate = 86400;
 
@@ -55,23 +55,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       index: shouldIndex,
       follow: true,
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: language,
+      path: canonicalPath,
       title,
       description,
-      url: canonicalPath,
       type: 'article',
-      locale: buildInLanguage(language),
       publishedTime: publishedAt,
       modifiedTime: updatedAt,
       section: t('editorial.guide.eyebrow'),
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [DEFAULT_OG_IMAGE.url],
-    },
+      image: buildPageOgImageUrl({ variant: 'guide', title, subtitle: description, lang: language }),
+    }),
   };
 }
 

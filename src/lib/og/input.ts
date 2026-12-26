@@ -81,3 +81,45 @@ export function normalizeOgEnum<const T extends string>(
   const normalized = value?.trim().toLowerCase();
   return allowed.includes(normalized as T) ? (normalized as T) : fallback;
 }
+
+const CJK_SCRIPT_PATTERN = /[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
+
+/**
+ * Truncates text cleanly to at most `maxChars` Unicode code points, preferring
+ * word boundaries for Latin/spaced strings and slicing cleanly for CJK or
+ * unbroken tokens.
+ */
+export function truncateOgText(value: string, maxChars: number): string {
+  const trimmed = value.trim();
+  if (maxChars <= 0) return '';
+
+  const chars = Array.from(trimmed);
+  if (chars.length <= maxChars) return trimmed;
+  if (maxChars === 1) return '…';
+
+  const sliceLimit = maxChars - 1;
+  const rawSlice = chars.slice(0, sliceLimit).join('');
+
+  if (CJK_SCRIPT_PATTERN.test(rawSlice) || !rawSlice.includes(' ')) {
+    return `${rawSlice.trimEnd()}…`;
+  }
+
+  const lastSpaceIndex = rawSlice.lastIndexOf(' ');
+  if (lastSpaceIndex > 0 && lastSpaceIndex >= Math.floor(sliceLimit * 0.5)) {
+    return `${rawSlice.slice(0, lastSpaceIndex).trimEnd()}…`;
+  }
+
+  return `${rawSlice.trimEnd()}…`;
+}
+
+export function fitOgFontSize(
+  text: string,
+  presets: readonly { maxLen: number; size: number }[],
+  fallback: number,
+): number {
+  const length = Array.from(text).length;
+  for (const preset of presets) {
+    if (length <= preset.maxLen) return preset.size;
+  }
+  return fallback;
+}

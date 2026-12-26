@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
 import { SITE_URL } from '@/lib/site';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,18 +20,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/team`,
       languages: buildSubpathLanguages('/team'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/team`,
       title,
       description,
-      url: `/${lang}/team`,
-      type: 'website',
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-    },
+      image: buildPageOgImageUrl({ variant: 'tool', title, subtitle: description, lang }),
+    }),
   };
 }
 

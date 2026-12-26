@@ -9,9 +9,9 @@ import { ShareButton } from '@/components/share/ShareButton';
 import { TCGImageWithFallback } from '@/components/tcg/TCGImageWithFallback';
 import { getTCGSetCached, getTCGSetCardsCached } from '@/lib/api/server-cache';
 import { isTcgLangSupported } from '@/lib/api/tcg';
-import { buildInLanguage, localeHref } from '@/lib/seo';
+import { buildInLanguage, buildSocialMetadata, localeHref } from '@/lib/seo';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { languageToOpenGraphLocale, supportedLanguages, type SupportedLanguage } from '@/lib/languages';
+import { supportedLanguages, type SupportedLanguage } from '@/lib/languages';
 import { getTCGCardImageCandidates, getTCGSetImageCandidates } from '@/lib/tcg-images';
 import { buildTCGDetailPath, getTCGSetCardCount, getTCGSetPreviewCards, isIndexableTCGSetCardList } from '@/lib/tcg-seo';
 import { serializeJsonLd } from '@/lib/json-ld';
@@ -129,7 +129,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const description = formatSetMetaDescription(t, data.set.name, releaseDate);
   const canonicalLanguage = language;
   const canonicalPath = buildTCGDetailPath('sets', setId, tcgLanguage);
-  const ogImage = `${SITE_URL}/api/og/tcg-set?set=${encodeURIComponent(setId)}&lang=${tcgLanguage}`;
+  const ogImage = `/api/og/tcg-set?set=${encodeURIComponent(setId)}&lang=${language}&tcgLang=${tcgLanguage}`;
 
   return {
     title: { absolute: title },
@@ -141,16 +141,14 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
       canonical: `/${canonicalLanguage}${canonicalPath}`,
       languages: buildSetLanguages(setId, tcgLanguage),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: language,
+      path: `/${canonicalLanguage}${canonicalPath}`,
       title,
       description,
-      url: `/${canonicalLanguage}${canonicalPath}`,
-      type: 'website',
-      locale: languageToOpenGraphLocale[canonicalLanguage],
-      siteName: SITE_NAME,
-      images: [{ url: ogImage, width: 1200, height: 630, alt: data.set.name }],
-    },
-    twitter: { card: 'summary_large_image', title, description, images: [ogImage] },
+      image: ogImage,
+      imageAlt: data.set.name,
+    }),
   };
 }
 

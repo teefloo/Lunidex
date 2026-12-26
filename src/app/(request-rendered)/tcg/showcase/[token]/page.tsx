@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
-import { buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
-import { languageToOpenGraphLocale } from '@/lib/languages';
+import { buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import { TCGCollectionShowcasePage } from '@/components/tcg/TCGCollectionShowcasePage';
 
@@ -14,27 +13,22 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const [{ token }, language, t] = await Promise.all([params, getServerLanguage(), getServerT()]);
   const path = `/tcg/showcase/${token}`;
+  const title = t('tcg.custom_collections.showcase_title');
+  const description = t('tcg.custom_collections.share_description');
   return {
-    title: t('tcg.custom_collections.showcase_title'),
-    description: t('tcg.custom_collections.share_description'),
+    title,
+    description,
     alternates: {
       canonical: `/${language}${path}`,
       languages: buildSubpathLanguages(path),
     },
-    openGraph: {
-      title: t('tcg.custom_collections.showcase_title'),
-      description: t('tcg.custom_collections.share_description'),
-      url: `/${language}${path}`,
-      type: 'website',
-      locale: languageToOpenGraphLocale[language],
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: t('tcg.custom_collections.showcase_title'),
-      description: t('tcg.custom_collections.share_description'),
-      images: [DEFAULT_OG_IMAGE],
-    },
+    ...buildSocialMetadata({
+      lang: language,
+      path: `/${language}${path}`,
+      title,
+      description,
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang: language }),
+    }),
     robots: {
       index: false,
       follow: false,

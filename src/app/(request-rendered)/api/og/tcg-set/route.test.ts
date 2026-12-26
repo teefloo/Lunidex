@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getImageCandidates: vi.fn(),
   loadImage: vi.fn(),
   loadOgFonts: vi.fn(),
+  optimizeOgImageResponse: vi.fn((image: unknown) => Promise.resolve(image)),
 }));
 
 vi.mock('@/lib/api/server-cache', () => ({ getTCGSetCached: mocks.getTCGSet }));
@@ -14,6 +15,9 @@ vi.mock('@/lib/server-i18n', () => ({ getServerTForLanguage: mocks.getServerTFor
 vi.mock('@/lib/tcg-images', () => ({ getTCGSetImageCandidates: mocks.getImageCandidates }));
 vi.mock('@/lib/og/assets', () => ({ loadFirstTrustedOgImageDataUrl: mocks.loadImage }));
 vi.mock('@/lib/og/fonts', () => ({ loadOgFonts: mocks.loadOgFonts }));
+vi.mock('@/lib/og/optimize-png', () => ({
+  optimizeOgImageResponse: mocks.optimizeOgImageResponse,
+}));
 vi.mock('next/og', () => ({
   ImageResponse: class MockImageResponse {
     status = 200;

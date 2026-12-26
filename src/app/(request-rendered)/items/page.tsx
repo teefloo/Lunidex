@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import ItemsPageClient from './ItemsPageClient';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, buildWebPageJsonLd } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_NAME } from '@/lib/site';
 import { getInitialItemsCached } from '@/lib/api/server-cache';
-import { languageToOpenGraphLocale, languageToPokemonLanguageId } from '@/lib/languages';
+import { languageToPokemonLanguageId } from '@/lib/languages';
 import { ServerIndexLinks } from '@/components/seo/ServerIndexLinks';
 
 export const revalidate = 3600;
@@ -24,21 +24,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/items`,
       languages: buildSubpathLanguages('/items'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/items`,
       title,
       description,
-      url: `/${lang}/items`,
-      locale: languageToOpenGraphLocale[lang],
-      siteName: SITE_NAME,
-      images: [DEFAULT_OG_IMAGE],
-      type: 'website',
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [DEFAULT_OG_IMAGE.url],
-    },
+      image: buildPageOgImageUrl({ variant: 'tool', title, subtitle: description, lang }),
+    }),
   };
 }
 

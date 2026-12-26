@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,18 +19,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/dashboard`,
       languages: buildSubpathLanguages('/dashboard'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/dashboard`,
       title,
       description,
-      url: `/${lang}/dashboard`,
-      type: 'website',
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary',
-      title,
-      description,
-    },
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang }),
+    }),
   };
 }
 

@@ -8,10 +8,10 @@ import PokemonOfTheDay from '@/components/pokemon/PokemonOfTheDay';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import { getPokemonListCached, getPokemonSummarySliceCached } from '@/lib/api/server-cache';
 import { pokemonKeys } from '@/lib/api/keys';
-import { SITE_NAME, SITE_URL } from '@/lib/site';
+import { SITE_URL } from '@/lib/site';
 import { getServerTForLanguage } from '@/lib/server-i18n';
-import { DEFAULT_OG_IMAGE, buildBreadcrumbJsonLd, buildSubpathLanguages, buildWebPageJsonLd, localeHref } from '@/lib/seo';
-import { isSupportedLanguage, languageToOpenGraphLocale, type SupportedLanguage } from '@/lib/languages';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, buildWebPageJsonLd, localeHref } from '@/lib/seo';
+import { isSupportedLanguage, type SupportedLanguage } from '@/lib/languages';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { FEATURED_POKEMON } from '@/lib/pokemon-featured';
 import { POKEDEX_DEFAULT_DISPLAY_COUNT } from '@/lib/pokemon-filter-url';
@@ -38,14 +38,14 @@ export async function generateMetadata({
       canonical: `/${language}/pokedex`,
       languages: buildSubpathLanguages('/pokedex'),
     },
-    openGraph: {
-      title, description, url: `/${language}/pokedex`, locale: languageToOpenGraphLocale[language], type: 'website', siteName: SITE_NAME,
-      images: [{ ...DEFAULT_OG_IMAGE, alt: t('pokedex.og_alt') }],
-    },
-    twitter: {
-      card: 'summary_large_image', title, description,
-      images: [{ ...DEFAULT_OG_IMAGE, alt: t('pokedex.og_alt') }],
-    },
+    ...buildSocialMetadata({
+      lang: language,
+      path: `/${language}/pokedex`,
+      title,
+      description,
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang: language }),
+      imageAlt: t('pokedex.og_alt'),
+    }),
   };
 }
 

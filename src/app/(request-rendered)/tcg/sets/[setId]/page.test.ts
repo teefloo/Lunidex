@@ -59,7 +59,7 @@ describe('public set routing and canonical metadata', () => {
     const metadata = await generateMetadata(props('PMCG1', 'ja'));
     const canonical = String(metadata.alternates?.canonical);
     expect(canonical).toBe('/fr/tcg/sets/PMCG1?tcgLang=ja');
-    expect(metadata.openGraph).toMatchObject({ url: canonical });
+    expect(metadata.openGraph).toMatchObject({ url: `https://lunidex.app${canonical}` });
     expect(metadata.alternates?.languages).toMatchObject({
       fr: canonical, en: '/en/tcg/sets/PMCG1?tcgLang=ja', 'x-default': '/en/tcg/sets/PMCG1?tcgLang=ja',
     });

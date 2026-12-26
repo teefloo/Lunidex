@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { getTCGCardPageDetailCached } from '@/lib/api/server-cache';
+import { buildSocialMetadata } from '@/lib/seo';
 import { SITE_URL } from '@/lib/site';
 import { TCGCardDetailRoute } from '@/components/tcg/TCGCardDetailRoute';
 import { Breadcrumbs } from '@/components/layout/Breadcrumbs';
@@ -83,7 +84,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   // Dynamic Soft Pixel OG image (card art + name + rarity), localized via ?lang=.
   const encodedCardId = encodeURIComponent(id);
   const canonicalPath = buildTCGDetailPath('cards', id, tcgLanguage);
-  const ogImage = `${SITE_URL}/api/og/tcg-card?id=${encodedCardId}&lang=${tcgLanguage}`;
+  const ogImage = `/api/og/tcg-card?id=${encodedCardId}&lang=${currentLang}&tcgLang=${tcgLanguage}`;
   const indexableLanguages = supportedLanguages;
   const languages = Object.fromEntries(
     indexableLanguages.map((language) => [language, `/${language}${canonicalPath}`]),
@@ -99,19 +100,14 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
       canonical: `/${canonicalLanguage}${canonicalPath}`,
       languages: { ...languages, 'x-default': `/en${canonicalPath}` },
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: currentLang,
+      path: `/${canonicalLanguage}${canonicalPath}`,
       title,
       description,
-      url: `/${canonicalLanguage}${canonicalPath}`,
-      type: 'website',
-      images: [{ url: ogImage, width: 1200, height: 630, alt: card.name }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [ogImage],
-    },
+      image: ogImage,
+      imageAlt: card.name,
+    }),
   };
 }
 

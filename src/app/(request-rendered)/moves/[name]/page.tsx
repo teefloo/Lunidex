@@ -20,7 +20,7 @@ import MoveLearnerGrid from '@/components/moves/MoveLearnerGrid';
 import MoveBestUsers from '@/components/moves/MoveBestUsers';
 import type { LearnerEntry } from '@/components/moves/MoveLearnerGrid';
 import { REST_API_BASE } from '@/lib/api/client';
-import { buildBreadcrumbJsonLd, buildDefinedTermJsonLd, buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildDefinedTermJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, buildWebPageJsonLd } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_URL } from '@/lib/site';
 import {
@@ -122,18 +122,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       canonical: `/${lang}/moves/${name}`,
       languages: buildSubpathLanguages(`/moves/${name}`),
     },
-    openGraph: {
-      title: `${localizedName} | Lunidex`,
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/moves/${name}`,
+      title: localizedName,
       description,
-      url: `/${lang}/moves/${name}`,
-      type: 'website',
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary',
-      title: `${localizedName} | Lunidex`,
-      description,
-    },
+      image: buildPageOgImageUrl({ variant: 'tool', title: localizedName, subtitle: description, lang }),
+    }),
   };
 }
 

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { SITE_URL } from '@/lib/site';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { buildSubpathLanguages, buildBreadcrumbJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { TCGLegacySetAlbumResolver } from '@/components/tcg/TCGLegacySetAlbumResolver';
 import { isTCGCardLanguage } from '@/lib/tcg-language';
@@ -33,13 +33,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       canonical: `/${currentLang}${canonicalPath}`,
       languages: buildSubpathLanguages(canonicalPath),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: currentLang,
+      path: `/${currentLang}${canonicalPath}`,
       title,
       description,
-      url: `/${currentLang}${canonicalPath}`,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: { title, description },
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang: currentLang }),
+    }),
   };
 }
 

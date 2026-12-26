@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, buildWebPageJsonLd } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
-import { languageToOpenGraphLocale } from '@/lib/languages';
 import { SITE_NAME } from '@/lib/site';
 import Header from '@/components/layout/Header';
 import PageHeader from '@/components/layout/PageHeader';
@@ -25,21 +24,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/battle`,
       languages: buildSubpathLanguages('/battle'),
     },
-    openGraph: {
-      title: `${title} | Lunidex`,
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/battle`,
+      title,
       description,
-      url: `/${lang}/battle`,
-      type: 'website',
-      locale: languageToOpenGraphLocale[lang],
-      siteName: SITE_NAME,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: `${title} | Lunidex`,
-      description,
-      images: [DEFAULT_OG_IMAGE.url],
-    },
+      image: buildPageOgImageUrl({ variant: 'tool', title, subtitle: description, lang }),
+    }),
   };
 }
 

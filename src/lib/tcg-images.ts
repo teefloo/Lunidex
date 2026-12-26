@@ -1,5 +1,5 @@
 import type { TCGCard, TCGCardThirdParty, TCGCardVariantDetailed, TCGSet } from '@/types/tcg';
-import { getTrustedOgImageUrl } from '@/lib/og/assets';
+import { getTrustedOgImageUrl } from '@/lib/og/trusted-hosts';
 import { getAnniversary30OfficialCardImage } from '@/lib/anniversary-30-images';
 
 interface TCGImageCard {

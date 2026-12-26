@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import MovesPageClient from './MovesPageClient';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { getInitialMovesCached } from '@/lib/api/server-cache';
 import { languageToPokemonLanguageId } from '@/lib/languages';
 import { ServerIndexLinks } from '@/components/seo/ServerIndexLinks';
@@ -22,13 +22,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/moves`,
       languages: buildSubpathLanguages('/moves'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/moves`,
       title,
       description,
-      url: `/${lang}/moves`,
-      type: 'website',
-      images: [DEFAULT_OG_IMAGE],
-    },
+      image: buildPageOgImageUrl({ variant: 'tool', title, subtitle: description, lang }),
+    }),
   };
 }
 

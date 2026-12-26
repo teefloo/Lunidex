@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, buildWebPageJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, buildWebPageJsonLd } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
-import { languageToOpenGraphLocale } from '@/lib/languages';
 import { SITE_NAME } from '@/lib/site';
 import Header from '@/components/layout/Header';
 import { BreedingPageClient } from './BreedingPageClient';
@@ -19,21 +18,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/breeding`,
       languages: buildSubpathLanguages('/breeding'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/breeding`,
       title,
       description,
-      url: `/${lang}/breeding`,
-      type: 'website',
-      locale: languageToOpenGraphLocale[lang],
-      siteName: SITE_NAME,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [DEFAULT_OG_IMAGE.url],
-    },
+      image: buildPageOgImageUrl({ variant: 'tool', title, subtitle: description, lang }),
+    }),
   };
 }
 

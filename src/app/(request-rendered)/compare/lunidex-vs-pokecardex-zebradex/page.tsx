@@ -8,9 +8,10 @@ import { getServerLanguage, getServerT } from '@/lib/server-i18n';
 import {
   buildArticleJsonLd,
   buildInLanguage,
+  buildPageOgImageUrl,
+  buildSocialMetadata,
   buildSubpathLanguages,
   localeHref,
-  DEFAULT_OG_IMAGE,
 } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { GITHUB_REPO_URL, SITE_URL } from '@/lib/site';
@@ -44,20 +45,16 @@ export async function generateMetadata(): Promise<Metadata> {
       languages: buildSubpathLanguages(PAGE_PATH),
     },
     robots: { index: true, follow: true },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: language,
+      path: localizedPath,
       title,
       description,
-      url: localizedPath,
       type: 'article',
       publishedTime: PUBLISHED_AT,
       modifiedTime: LAST_UPDATED,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-    },
+      image: buildPageOgImageUrl({ variant: 'guide', title, subtitle: description, lang: language }),
+    }),
   };
 }
 

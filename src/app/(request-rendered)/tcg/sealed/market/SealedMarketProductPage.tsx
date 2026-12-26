@@ -7,7 +7,7 @@ import { SealedNotFoundError } from '@/lib/tcg-sealed-server';
 import { getPublicSealedProductCached } from '@/lib/tcg-sealed-public-cache';
 import { buildPublicPriceChartPoints, publicExpansionName, publicMarketContactHref, summarizePublicPrice } from '@/lib/tcg-sealed-public-market';
 import { getServerLanguage, getServerT } from '@/lib/server-i18n';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { MarketFrame, MarketProductImage, marketMoney, marketPercent } from '../SealedMarketPage';
 import { formatPokepediaReleaseDate, SealedMetadataSection } from '@/components/tcg/sealed/SealedMetadataSection';
@@ -39,8 +39,14 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
     description,
     robots: { index: detail !== null, follow: true },
     alternates: { canonical: `/${lang}${path}`, languages: buildSubpathLanguages(path) },
-    openGraph: { title, description, url: `/${lang}${path}`, images: [DEFAULT_OG_IMAGE] },
-    twitter: { title, description },
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}${path}`,
+      title,
+      description,
+      image: `/api/og/sealed?id=${id}&lang=${lang}`,
+      imageAlt: detail ? detail.product.name : title,
+    }),
   };
 }
 

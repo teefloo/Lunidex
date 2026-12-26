@@ -1,33 +1,34 @@
 import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
 
-import { getPokemonDetailCached, getTypeRelationsCached } from '@/lib/api/server-cache';
 import type { TypeRelations } from '@/lib/api';
-import { analyzeTeam, calculateSynergyScore } from '@/lib/team-analysis';
-import { getServerTForLanguage } from '@/lib/server-i18n';
-import { isSupportedLanguage, type SupportedLanguage } from '@/lib/languages';
-import { getTrustedOgImageUrl } from '@/lib/og/assets';
-import { PUBLIC_OG_CACHE_HEADERS } from '@/lib/og/cache';
-import { loadOgFonts } from '@/lib/og/fonts';
-import { OG_SIZE, OG_THEME, OG_TYPE_COLORS, synergyColor } from '@/lib/og/theme';
-import { SITE_URL } from '@/lib/site';
-import type { PokemonDetail } from '@/types/pokemon';
+import { getPokemonDetailCached, getTypeRelationsCached } from '@/lib/api/server-cache';
 import { getPokemonDisplayName } from '@/lib/form-names';
+import { isSupportedLanguage, type SupportedLanguage } from '@/lib/languages';
+import { loadTrustedOgImageDataUrl } from '@/lib/og/assets';
+import { getOgBrandMarkDataUrl } from '@/lib/og/brand-mark';
+import { PUBLIC_OG_CACHE_HEADERS } from '@/lib/og/cache';
+import { OgFrame, OgPill } from '@/lib/og/components';
+import { loadOgFonts } from '@/lib/og/fonts';
+import { optimizeOgImageResponse } from '@/lib/og/optimize-png';
+import {
+  getTypeBadgeTextColor,
+  OG_SIZE,
+  OG_THEME,
+  OG_TYPE_COLORS,
+  synergyColor,
+} from '@/lib/og/theme';
+import { getServerTForLanguage } from '@/lib/server-i18n';
+import { SITE_URL } from '@/lib/site';
+import { analyzeTeam, calculateSynergyScore } from '@/lib/team-analysis';
+import type { PokemonDetail } from '@/types/pokemon';
 
-// Node.js runtime: the edge bundle (next/og + satori + vendored fonts) exceeds
-// the 1 MB edge function size limit; the Node serverless function has headroom.
 export const runtime = 'nodejs';
 
 const MAX_TEAM_QUERY_LENGTH = 128;
 const MAX_POKEMON_ID = 1025;
 
-// NOTE: satori (next/og) renders a stray black rectangle at the SVG origin when
-// `box-shadow` or `position: absolute` is used inside a `flex-direction: column`
-// container (as in this layout). The Soft Pixel look here therefore relies on
-// sharp corners + thick borders only; the TCG card OG (a row layout) keeps the
-// offset shadows safely.
-
-// Accepts the existing share encoding `?code=25-6-9` and also `?ids=25,6,9`.
+// Accepts `?code=25-6-9` and `?ids=25,6,9`.
 function parseTeamIds(raw: string | null): number[] {
   if (!raw || raw.length > MAX_TEAM_QUERY_LENGTH) return [];
   return raw
@@ -41,27 +42,30 @@ function parseTeamIds(raw: string | null): number[] {
 
 function spriteUrl(pokemon: PokemonDetail): string {
   return (
-    pokemon.sprites.front_default ||
-    pokemon.sprites.other['official-artwork'].front_default ||
-    ''
+    pokemon.sprites?.front_default
+    || pokemon.sprites?.other?.['official-artwork']?.front_default
+    || ''
   );
 }
 
-export async function GET(request: NextRequest): Promise<ImageResponse> {
+function synergyBackground(score: number): string {
+  if (score > 70) return OG_THEME.positiveSoft;
+  if (score > 40) return OG_THEME.warningSoft;
+  return OG_THEME.negativeSoft;
+}
+
+export async function GET(request: NextRequest): Promise<Response> {
   const search = request.nextUrl.searchParams;
   const ids = parseTeamIds(search.get('code') ?? search.get('ids'));
   const langParam = search.get('lang') ?? 'en';
   const lang: SupportedLanguage = isSupportedLanguage(langParam) ? langParam : 'en';
   const t = getServerTForLanguage(lang);
 
-  // Use the shared server cache so repeated share-image requests do not fan
-  // out to PokéAPI for the same team.
   const team = (
     await Promise.all(ids.map((id) => getPokemonDetailCached(String(id)).catch(() => null)))
   ).filter((pokemon): pokemon is PokemonDetail => pokemon !== null);
 
-  // analyzeTeam only reads relations for the types the team actually carries.
-  const teamTypes = [...new Set(team.flatMap((p) => p.types.map((ty) => ty.type.name)))];
+  const teamTypes = [...new Set(team.flatMap((pokemon) => pokemon.types.map((ty) => ty.type.name)))];
   const relationEntries = await Promise.all(
     teamTypes.map(async (typeName) => {
       try {
@@ -80,252 +84,201 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const synergy = analysis ? calculateSynergyScore(team, analysis) : 0;
   const coveredTypes = analysis ? [...analysis.typeCoverage] : [];
 
-  const title = t('team.title');
-  const synergyLabel = t('team.synergy');
-  const coverageLabel = t('team.type_coverage');
-  const emptyLabel = t('team.no_pokemon');
+  const slots = Array.from({ length: 6 }, (_, index) => team[index] ?? null);
+  const [brandMarkSrc, spriteDataUrls] = await Promise.all([
+    getOgBrandMarkDataUrl(),
+    Promise.all(
+      slots.map((pokemon) =>
+        pokemon ? loadTrustedOgImageDataUrl(spriteUrl(pokemon)) : Promise.resolve(''),
+      ),
+    ),
+  ]);
+
+  const title = t('team.title', { defaultValue: 'Team Builder' });
+  const synergyLabel = t('team.synergy', { defaultValue: 'Synergy' });
+  const coverageLabel = t('team.type_coverage', { defaultValue: 'Type coverage' });
+  const emptyLabel = t('team.no_pokemon', { defaultValue: 'No Pokémon selected' });
   const typeLabels = coveredTypes.map((ty) => ({
     key: ty,
-    label: t(`types.${ty}`, { defaultValue: ty }),
+    label: t(`types.${ty}`, { defaultValue: ty.charAt(0).toUpperCase() + ty.slice(1) }),
+    background: OG_TYPE_COLORS[ty] ?? OG_THEME.primarySoft,
+    color: getTypeBadgeTextColor(ty),
   }));
   const host = new URL(SITE_URL).host;
 
-  const subsetText = [title, synergyLabel, coverageLabel, emptyLabel, host, 'Lunidex']
-    .concat(typeLabels.map((ty) => ty.label))
-    .join(' ');
+  const subsetText = [
+    'Lunidex',
+    title,
+    synergyLabel,
+    coverageLabel,
+    emptyLabel,
+    String(synergy),
+    `${coveredTypes.length}/18`,
+    host,
+    ...typeLabels.map((ty) => ty.label),
+  ].join(' ');
   const fonts = await loadOgFonts(lang, subsetText);
 
-  const slots = Array.from({ length: 6 }, (_, index) => team[index] ?? null);
-
-  return new ImageResponse(
+  const image = new ImageResponse(
     (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          padding: '40px',
-          background: `linear-gradient(135deg, ${OG_THEME.backgroundAccent} 0%, ${OG_THEME.background} 55%, ${OG_THEME.surfaceMuted} 100%)`,
-          fontFamily: 'Nunito',
-        }}
+      <OgFrame
+        brandMarkSrc={brandMarkSrc}
+        badge={title}
+        footerLeft={team.length > 0 ? `${coverageLabel} · ${coveredTypes.length}/18` : emptyLabel}
+        host={host}
       >
-        {/* Bordered Soft Pixel panel with offset shadow */}
         <div
           style={{
-            position: 'relative',
             display: 'flex',
             flexDirection: 'column',
             flex: 1,
-            background: OG_THEME.surface,
-            border: `6px solid ${OG_THEME.borderStrong}`,
-            padding: '44px 48px',
+            gap: '28px',
           }}
         >
-          {/* Header */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                background: OG_THEME.primary,
-                color: OG_THEME.background,
-                border: `4px solid ${OG_THEME.borderStrong}`,
-                padding: '6px 16px',
-                fontFamily: 'Pixelify Sans',
-                fontSize: '30px',
-                letterSpacing: '1px',
-              }}
-            >
-              Lunidex
-            </div>
+          {/* Title & Synergy row */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
             <div
               style={{
                 display: 'flex',
                 fontFamily: 'Nunito',
-                fontSize: '46px',
+                fontSize: '42px',
+                fontWeight: 800,
+                letterSpacing: '-0.02em',
                 color: OG_THEME.text,
-                textTransform: 'uppercase',
               }}
             >
               {title}
             </div>
-            <div
-              style={{
-                display: 'flex',
-                marginLeft: 'auto',
-                fontSize: '18px',
-                fontWeight: 800,
-                letterSpacing: '2px',
-                color: OG_THEME.textDim,
-              }}
-            >
-              {host}
-            </div>
-          </div>
 
-          {/* Sprite row */}
-          <div style={{ display: 'flex', gap: '16px', marginTop: '36px' }}>
-            {slots.map((pokemon, index) => (
-              <div
-                key={index}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '156px',
-                  height: '156px',
-                  background: pokemon ? OG_THEME.surfaceMuted : OG_THEME.backgroundAccent,
-                  border: `4px solid ${pokemon ? OG_THEME.border : OG_THEME.surfaceMuted}`,
-                }}
+            {team.length > 0 ? (
+              <OgPill
+                background={synergyBackground(synergy)}
+                color={synergyColor(synergy)}
+                borderColor={OG_THEME.border}
               >
-                {pokemon && getTrustedOgImageUrl(spriteUrl(pokemon)) ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- satori (next/og) requires a raw img element, not next/image
-                  <img
-                    src={getTrustedOgImageUrl(spriteUrl(pokemon))}
-                    alt={getPokemonDisplayName({
-                      name: pokemon.name,
-                      baseLocalizedName: pokemon.species.name,
-                      baseSpeciesName: pokemon.species.name,
-                      lang,
-                    })}
-                    width={132}
-                    height={132}
-                    style={{ objectFit: 'contain' }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      display: 'flex',
-                      fontFamily: 'Pixelify Sans',
-                      fontSize: '54px',
-                      color: OG_THEME.textDim,
-                    }}
-                  >
-                    ?
-                  </div>
-                )}
-              </div>
-            ))}
+                {synergyLabel}: {synergy}/100
+              </OgPill>
+            ) : null}
           </div>
 
-          {/* Footer: synergy + covered types */}
+          {/* 6-slot specimen strip */}
+          <div style={{ display: 'flex', gap: '14px' }}>
+            {slots.map((pokemon, index) => {
+              const spriteSrc = spriteDataUrls[index];
+              const pokemonLabel = pokemon
+                ? getPokemonDisplayName({
+                  name: pokemon.name,
+                  baseLocalizedName: pokemon.species.name,
+                  baseSpeciesName: pokemon.species.name,
+                  lang,
+                })
+                : '';
+
+              return (
+                <div
+                  key={index}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flex: 1,
+                    height: '164px',
+                    borderRadius: '16px',
+                    background: OG_THEME.surfaceMuted,
+                    border: `1px solid ${OG_THEME.border}`,
+                  }}
+                >
+                  {pokemon && spriteSrc ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
+                    <img
+                      src={spriteSrc}
+                      alt={pokemonLabel}
+                      width={132}
+                      height={132}
+                      style={{ objectFit: 'contain' }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        display: 'flex',
+                        fontFamily: 'Nunito',
+                        fontSize: '36px',
+                        fontWeight: 800,
+                        color: OG_THEME.borderStrong,
+                      }}
+                    >
+                      +
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Covered types footer */}
           <div
             style={{
               display: 'flex',
-              alignItems: 'flex-end',
+              alignItems: 'center',
               justifyContent: 'space-between',
-              marginTop: 'auto',
+              gap: '16px',
+              paddingTop: '14px',
+              borderTop: `1px solid ${OG_THEME.border}`,
             }}
           >
             {team.length > 0 ? (
-              <>
-                {/* Synergy badge */}
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      fontSize: '20px',
-                      fontWeight: 800,
-                      letterSpacing: '3px',
-                      textTransform: 'uppercase',
-                      color: OG_THEME.textMuted,
-                    }}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {typeLabels.slice(0, 12).map((ty) => (
+                  <OgPill
+                    key={ty.key}
+                    size="sm"
+                    background={ty.background}
+                    color={ty.color}
                   >
-                    {synergyLabel}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        fontFamily: 'Nunito',
-                        fontSize: '92px',
-                        lineHeight: 1,
-                        color: synergyColor(synergy),
-                      }}
-                    >
-                      {synergy}
-                    </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        fontFamily: 'Nunito',
-                        fontSize: '34px',
-                        color: OG_THEME.textDim,
-                      }}
-                    >
-                      /100
-                    </div>
-                  </div>
-                </div>
-
-                {/* Covered types */}
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-end',
-                    maxWidth: '620px',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      fontSize: '20px',
-                      fontWeight: 800,
-                      letterSpacing: '3px',
-                      textTransform: 'uppercase',
-                      color: OG_THEME.textMuted,
-                      marginBottom: '12px',
-                    }}
+                    {ty.label}
+                  </OgPill>
+                ))}
+                {typeLabels.length > 12 ? (
+                  <OgPill
+                    size="sm"
+                    background={OG_THEME.surfaceMuted}
+                    color={OG_THEME.textSecondary}
+                    borderColor={OG_THEME.border}
                   >
-                    {coverageLabel} · {coveredTypes.length}/18
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '8px',
-                      justifyContent: 'flex-end',
-                    }}
-                  >
-                    {typeLabels.map((ty) => (
-                      <div
-                        key={ty.key}
-                        style={{
-                          display: 'flex',
-                          background: OG_TYPE_COLORS[ty.key] ?? OG_THEME.border,
-                          color: '#1b1410',
-                          border: `3px solid ${OG_THEME.shadow}`,
-                          padding: '4px 12px',
-                          fontSize: '18px',
-                          fontWeight: 800,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.5px',
-                        }}
-                      >
-                        {ty.label}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
+                    +{typeLabels.length - 12}
+                  </OgPill>
+                ) : null}
+              </div>
             ) : (
               <div
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '40px',
-                  color: OG_THEME.textDim,
+                  fontSize: '22px',
+                  fontWeight: 700,
+                  color: OG_THEME.textMuted,
                 }}
               >
                 {emptyLabel}
               </div>
             )}
           </div>
-
         </div>
-      </div>
+      </OgFrame>
     ),
-    { width: OG_SIZE.width, height: OG_SIZE.height, fonts, headers: PUBLIC_OG_CACHE_HEADERS },
+    {
+      width: OG_SIZE.width,
+      height: OG_SIZE.height,
+      fonts,
+      headers: PUBLIC_OG_CACHE_HEADERS,
+    },
   );
+
+  return optimizeOgImageResponse(image);
 }

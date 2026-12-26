@@ -24,7 +24,13 @@ import { SkipLink } from '@/components/layout/SkipLink';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { THEME_INIT_SCRIPT, type ThemePreference } from '@/lib/theme';
 import { languageToOpenGraphLocale, supportedLanguages } from '@/lib/languages';
-import { buildCreatorJsonLd, buildOrganizationJsonLd, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import {
+  buildCreatorJsonLd,
+  buildOrganizationJsonLd,
+  buildPageOgImageUrl,
+  buildSocialMetadata,
+  DEFAULT_OG_IMAGE,
+} from '@/lib/seo';
 import {
   SITE_URL,
   GITHUB_REPO_URL,
@@ -121,19 +127,19 @@ export function buildRootMetadata(lang: SupportedLanguage): Metadata {
         'OlofqSclwmIgxXtYfQ9NKsg6bf4jieDY_4P2b4xn8uc',
       ],
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}`,
       title: openGraphTitle,
       description,
-      type: 'website',
-      siteName: SITE_NAME,
-      locale: languageToOpenGraphLocale[lang],
-      url: `/${lang}`,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      images: [DEFAULT_OG_IMAGE],
-    },
+      image: buildPageOgImageUrl({
+        variant: 'brand',
+        title: openGraphTitle,
+        subtitle: description,
+        lang,
+      }),
+      imageAlt: openGraphTitle,
+    }),
     icons: {
       icon: [
         { url: '/icon-512.png?v=3', sizes: '512x512', type: 'image/png' },

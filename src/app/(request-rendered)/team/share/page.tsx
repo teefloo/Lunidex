@@ -3,11 +3,10 @@ import type { Metadata } from 'next';
 import { getServerTForLanguage } from '@/lib/server-i18n';
 import {
   isSupportedLanguage,
-  languageToOpenGraphLocale,
   type SupportedLanguage,
 } from '@/lib/languages';
+import { buildSocialMetadata } from '@/lib/seo';
 import { SITE_URL } from '@/lib/site';
-import { OG_SIZE } from '@/lib/og/theme';
 
 import { RedirectToTeam } from './RedirectToTeam';
 
@@ -39,27 +38,21 @@ export async function generateMetadata({ searchParams }: SharePageProps): Promis
   const title = t('meta.team_title');
   const description = t('meta.team_description');
   const shareUrl = `${SITE_URL}/team/share?code=${encodeURIComponent(safeCode)}&lang=${language}`;
-  const ogImage = `${SITE_URL}/api/og/team?code=${encodeURIComponent(safeCode)}&lang=${language}`;
+  const ogImage = `/api/og/team?code=${encodeURIComponent(safeCode)}&lang=${language}`;
 
   return {
     title,
     description,
     robots: { index: false, follow: true },
     alternates: { canonical: shareUrl },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: language,
+      path: shareUrl,
       title,
       description,
-      url: shareUrl,
-      type: 'website',
-      locale: languageToOpenGraphLocale[language],
-      images: [{ url: ogImage, width: OG_SIZE.width, height: OG_SIZE.height, alt: title }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [ogImage],
-    },
+      image: ogImage,
+      imageAlt: title,
+    }),
   };
 }
 

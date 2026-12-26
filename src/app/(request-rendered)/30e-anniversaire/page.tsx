@@ -36,6 +36,7 @@ import {
   buildBreadcrumbJsonLd,
   buildInLanguage,
   buildLocalizedLanguages,
+  buildSocialMetadata,
   localeHref,
 } from '@/lib/seo';
 import { getServerLanguage, getServerTForLanguage } from '@/lib/server-i18n';
@@ -106,23 +107,17 @@ export async function generateMetadata(): Promise<Metadata> {
         'max-video-preview': -1,
       },
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang: language,
+      path: localizedPath,
       title,
       description,
-      url: localizedPath,
       type: 'article',
-      siteName: SITE_NAME,
-      locale: buildInLanguage(language),
       publishedTime: ANNIVERSARY_30_PUBLICATION_DATE,
       modifiedTime: ANNIVERSARY_30_LAST_MODIFIED_DATE,
-      images: [{ url: ANNIVERSARY_30_HERO_IMAGE.url[language], alt: title }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [ANNIVERSARY_30_HERO_IMAGE.url[language]],
-    },
+      image: ANNIVERSARY_30_HERO_IMAGE.url[language],
+      imageAlt: title,
+    }),
   };
 }
 

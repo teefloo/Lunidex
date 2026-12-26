@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import {
   GITHUB_REPO_URL,
   SITE_DESCRIPTION,
@@ -6,8 +7,14 @@ import {
   SITE_TAGLINE,
   SITE_URL,
 } from './site';
+import { truncateOgText } from '@/lib/og/input';
 import { OG_SIZE } from '@/lib/og/theme';
-import { supportedLanguages, languageToMetadataLocale, type SupportedLanguage } from '@/lib/languages';
+import {
+  supportedLanguages,
+  languageToMetadataLocale,
+  languageToOpenGraphLocale,
+  type SupportedLanguage,
+} from '@/lib/languages';
 
 type BreadcrumbItem = {
   name: string;
@@ -181,6 +188,133 @@ export function localeHref(path: string, lang: SupportedLanguage): string {
 
 // ─── Social / OG share meta helpers ──────────────────────────────────────
 
+export type PageOgVariant = 'brand' | 'guide' | 'tool' | 'collection';
+
+const BRAND_SUFFIX_PATTERN = /\s*(?:\||—|-)\s*lunidex\s*$/i;
+
+/**
+ * Strips a trailing brand suffix (` | Lunidex`, ` — Lunidex`, or ` - Lunidex`)
+ * so social titles never duplicate the brand name alongside `og:site_name`.
+ */
+export function stripBrandSuffix(title: string): string {
+  return title.replace(BRAND_SUFFIX_PATTERN, '').trim();
+}
+
+export function buildPageOgImageUrl({
+  variant,
+  title,
+  subtitle,
+  badge,
+  lang,
+}: {
+  variant: PageOgVariant;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  lang: SupportedLanguage;
+}): string {
+  const params = new URLSearchParams({
+    variant,
+    title: truncateOgText(stripBrandSuffix(title), 110),
+    lang,
+  });
+  if (subtitle?.trim()) {
+    params.set('subtitle', truncateOgText(subtitle, 150));
+  }
+  if (badge?.trim()) {
+    params.set('badge', truncateOgText(badge, 40));
+  }
+  return `${SITE_URL}/api/og/page?${params.toString()}`;
+}
+
+function toAbsoluteUrl(value: string): string {
+  if (/^https:\/\//i.test(value)) return value;
+  const normalized = value.startsWith('/') ? value : `/${value}`;
+  return `${SITE_URL}${normalized}`;
+}
+
+export interface SocialMetadataInput {
+  lang: SupportedLanguage;
+  path: string;
+  title: string;
+  description: string;
+  type?: 'website' | 'article' | 'profile';
+  image?: string;
+  imageAlt?: string;
+  publishedTime?: string;
+  modifiedTime?: string;
+  section?: string;
+  authors?: string[];
+  tags?: string[];
+}
+
+export function buildSocialMetadata({
+  lang,
+  path,
+  title,
+  description,
+  type = 'website',
+  image,
+  imageAlt,
+  publishedTime,
+  modifiedTime,
+  section,
+  authors,
+  tags,
+}: SocialMetadataInput): {
+  openGraph: NonNullable<Metadata['openGraph']>;
+  twitter: NonNullable<Metadata['twitter']>;
+} {
+  const cleanTitle = stripBrandSuffix(title);
+  const url = /^https:\/\//i.test(path)
+    ? path
+    : `${SITE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const resolvedImage = {
+    url: toAbsoluteUrl(image ?? DEFAULT_OG_IMAGE.url),
+    width: OG_SIZE.width,
+    height: OG_SIZE.height,
+    alt: imageAlt ?? cleanTitle,
+  };
+
+  const baseOpenGraph = {
+    title: cleanTitle,
+    description,
+    url,
+    siteName: SITE_NAME,
+    locale: languageToOpenGraphLocale[lang],
+    images: [resolvedImage],
+  };
+
+  const openGraph: NonNullable<Metadata['openGraph']> = type === 'article'
+    ? {
+        ...baseOpenGraph,
+        type: 'article',
+        ...(publishedTime ? { publishedTime } : {}),
+        ...(modifiedTime ? { modifiedTime } : {}),
+        ...(section ? { section } : {}),
+        ...(authors && authors.length > 0 ? { authors } : {}),
+        ...(tags && tags.length > 0 ? { tags } : {}),
+      }
+    : type === 'profile'
+      ? {
+          ...baseOpenGraph,
+          type: 'profile',
+        }
+      : {
+          ...baseOpenGraph,
+          type: 'website',
+        };
+
+  const twitter: NonNullable<Metadata['twitter']> = {
+    card: 'summary_large_image',
+    title: cleanTitle,
+    description,
+    images: [{ url: resolvedImage.url, alt: resolvedImage.alt }],
+  };
+
+  return { openGraph, twitter };
+}
+
 interface PokemonShareData {
   type: 'pokemon';
   name: string;
@@ -220,12 +354,27 @@ interface TcgCardShareData {
   lang?: SupportedLanguage;
 }
 
+interface TcgSetShareData {
+  type: 'tcg-set';
+  set: string;
+  lang?: SupportedLanguage;
+  tcgLang?: string;
+}
+
+interface SealedShareData {
+  type: 'sealed';
+  id: number;
+  lang?: SupportedLanguage;
+}
+
 type ShareData =
   | PokemonShareData
   | TeamShareData
   | QuizShareData
   | ProfileShareData
-  | TcgCardShareData;
+  | TcgCardShareData
+  | TcgSetShareData
+  | SealedShareData;
 
 /**
  * Generates the `og:image`, `twitter:card`, and `twitter:image` meta values
@@ -290,6 +439,21 @@ export function buildShareMeta(data: ShareData): {
       if (data.lang) params.set('lang', data.lang);
       url = `${SITE_URL}/api/og/tcg-card?${params.toString()}`;
       alt = `Pokémon TCG card — ${SITE_NAME}`;
+      break;
+    }
+    case 'tcg-set': {
+      const params = new URLSearchParams({ set: data.set });
+      if (data.lang) params.set('lang', data.lang);
+      if (data.tcgLang) params.set('tcgLang', data.tcgLang);
+      url = `${SITE_URL}/api/og/tcg-set?${params.toString()}`;
+      alt = `Pokémon TCG set — ${SITE_NAME}`;
+      break;
+    }
+    case 'sealed': {
+      const params = new URLSearchParams({ id: String(data.id) });
+      if (data.lang) params.set('lang', data.lang);
+      url = `${SITE_URL}/api/og/sealed?${params.toString()}`;
+      alt = `Pokémon TCG sealed product — ${SITE_NAME}`;
       break;
     }
   }

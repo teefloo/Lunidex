@@ -2,62 +2,100 @@ import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
 
 import { getTCGSetCached } from '@/lib/api/server-cache';
-import { getServerTForLanguage } from '@/lib/server-i18n';
 import { isSupportedLanguage, type SupportedLanguage } from '@/lib/languages';
 import { loadFirstTrustedOgImageDataUrl } from '@/lib/og/assets';
+import { getOgBrandMarkDataUrl } from '@/lib/og/brand-mark';
 import { PUBLIC_OG_CACHE_HEADERS } from '@/lib/og/cache';
+import { OgArtworkFallback, OgFrame, OgPill } from '@/lib/og/components';
 import { loadOgFonts } from '@/lib/og/fonts';
-import { normalizeOgTcgSetId, sanitizeOgText } from '@/lib/og/input';
+import {
+  fitOgFontSize,
+  normalizeOgTcgSetId,
+  sanitizeOgText,
+  truncateOgText,
+} from '@/lib/og/input';
+import { optimizeOgImageResponse } from '@/lib/og/optimize-png';
 import { OG_SIZE, OG_THEME } from '@/lib/og/theme';
-import { getTCGSetImageCandidates } from '@/lib/tcg-images';
+import { getServerTForLanguage } from '@/lib/server-i18n';
 import { SITE_URL } from '@/lib/site';
+import { getTCGSetImageCandidates } from '@/lib/tcg-images';
+import {
+  normalizeTCGCardLanguage,
+  suggestTCGCardLanguage,
+} from '@/lib/tcg-language';
 
 export const runtime = 'nodejs';
 
-export async function GET(request: NextRequest): Promise<ImageResponse> {
+export async function GET(request: NextRequest): Promise<Response> {
   const search = request.nextUrl.searchParams;
   const id = normalizeOgTcgSetId(search.get('set'));
   const langParam = search.get('lang') ?? 'en';
   const lang: SupportedLanguage = isSupportedLanguage(langParam) ? langParam : 'en';
+  const tcgLang = normalizeTCGCardLanguage(
+    search.get('tcgLang'),
+    suggestTCGCardLanguage(lang),
+  ) ?? 'en';
   const t = getServerTForLanguage(lang);
-  const set = id ? await getTCGSetCached(id, lang).catch(() => null) : null;
 
-  const name = sanitizeOgText(set?.name ?? null, 'Pokémon TCG set', 80);
+  const set = id ? await getTCGSetCached(id, tcgLang).catch(() => null) : null;
+
+  const badge = t('nav.tcg', { defaultValue: 'TCG' });
+  const name = truncateOgText(sanitizeOgText(set?.name ?? null, 'Pokémon TCG set', 96), 60);
   const total = set?.cardCount?.total ?? set?.totalCards ?? 0;
   const releaseDate = sanitizeOgText(set?.releaseDate ?? null, '', 32);
-  const imageUrl = await loadFirstTrustedOgImageDataUrl(set ? getTCGSetImageCandidates(set) : []);
-  const imageSrc = imageUrl ? new URL(imageUrl, SITE_URL).toString() : '';
-  const title = t('tcg.set_meta_title', { name, releaseDate: releaseDate || '?' });
   const label = t('tcg.set_landing_checklist', { defaultValue: 'Pokémon TCG set checklist' });
+  const totalLabel = total > 0
+    ? t('tcg.activation.card_total', { count: total, defaultValue: `${total} cards` })
+    : '';
   const host = new URL(SITE_URL).host;
-  const subsetText = [name, title, label, releaseDate, host, 'Lunidex'].join(' ');
-  const fonts = await loadOgFonts(lang, subsetText);
 
-  return new ImageResponse(
+  const subsetText = [
+    'Lunidex',
+    badge,
+    name,
+    label,
+    totalLabel,
+    releaseDate,
+    host,
+  ].join(' ');
+
+  const [fonts, brandMarkSrc, imageUrl] = await Promise.all([
+    loadOgFonts(lang, subsetText),
+    getOgBrandMarkDataUrl(),
+    loadFirstTrustedOgImageDataUrl(set ? getTCGSetImageCandidates(set) : []),
+  ]);
+
+  // Preserve absolute URL resolution for relative local paths returned by tests/helpers.
+  const imageSrc = imageUrl
+    ? (imageUrl.startsWith('data:') ? imageUrl : new URL(imageUrl, SITE_URL).toString())
+    : '';
+
+  const titleSize = fitOgFontSize(
+    name,
+    [
+      { maxLen: 18, size: 54 },
+      { maxLen: 34, size: 46 },
+    ],
+    40,
+  );
+
+  const image = new ImageResponse(
     (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          padding: '40px',
-          background: `linear-gradient(135deg, ${OG_THEME.backgroundAccent} 0%, ${OG_THEME.background} 55%, ${OG_THEME.surfaceMuted} 100%)`,
-          fontFamily: 'Nunito',
-        }}
+      <OgFrame
+        brandMarkSrc={brandMarkSrc}
+        badge={badge}
+        footerLeft={releaseDate || undefined}
+        host={host}
       >
         <div
           style={{
-            position: 'relative',
             display: 'flex',
             flex: 1,
             alignItems: 'center',
             gap: '48px',
-            background: OG_THEME.surface,
-            border: `6px solid ${OG_THEME.borderStrong}`,
-            boxShadow: `12px 12px 0 ${OG_THEME.shadow}`,
-            padding: '48px 56px',
           }}
         >
+          {/* Left set logo mat */}
           <div
             style={{
               display: 'flex',
@@ -66,55 +104,100 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               width: '320px',
               height: '320px',
               flexShrink: 0,
+              borderRadius: '18px',
               background: OG_THEME.surfaceMuted,
-              border: `5px solid ${OG_THEME.border}`,
-              boxShadow: `8px 8px 0 ${OG_THEME.shadow}`,
+              border: `1px solid ${OG_THEME.border}`,
+              padding: '24px',
             }}
           >
-            {imageUrl ? (
+            {imageSrc ? (
               // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
-              <img src={imageSrc} alt={name} width={280} height={280} style={{ objectFit: 'contain' }} />
+              <img
+                src={imageSrc}
+                alt={name}
+                width={272}
+                height={272}
+                style={{ objectFit: 'contain' }}
+              />
             ) : (
-              <div style={{ display: 'flex', fontFamily: 'Pixelify Sans', fontSize: '120px', color: OG_THEME.textDim }}>*</div>
+              <OgArtworkFallback
+                brandMarkSrc={brandMarkSrc}
+                width={272}
+                height={272}
+              />
             )}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'center' }}>
+          {/* Right set details */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              flex: 1,
+              justifyContent: 'center',
+              gap: '18px',
+            }}
+          >
             <div
               style={{
                 display: 'flex',
-                alignSelf: 'flex-start',
-                background: OG_THEME.primary,
-                color: OG_THEME.background,
-                border: `4px solid ${OG_THEME.borderStrong}`,
-                boxShadow: `4px 4px 0 ${OG_THEME.shadow}`,
-                padding: '6px 16px',
-                fontFamily: 'Pixelify Sans',
-                fontSize: '24px',
+                fontFamily: 'Nunito',
+                fontSize: `${titleSize}px`,
+                fontWeight: 800,
+                lineHeight: 1.08,
+                letterSpacing: '-0.02em',
+                color: OG_THEME.text,
               }}
             >
-              Lunidex
-            </div>
-            <div style={{ display: 'flex', marginTop: '26px', fontFamily: 'Nunito', fontSize: '58px', lineHeight: 1.05, color: OG_THEME.text }}>
               {name}
             </div>
-            <div style={{ display: 'flex', marginTop: '24px', fontSize: '25px', fontWeight: 800, color: OG_THEME.textMuted }}>
+
+            <div
+              style={{
+                display: 'flex',
+                fontFamily: 'Nunito',
+                fontSize: '23px',
+                fontWeight: 700,
+                lineHeight: 1.35,
+                color: OG_THEME.textSecondary,
+              }}
+            >
               {label}
             </div>
-            {total > 0 ? (
-              <div style={{ display: 'flex', marginTop: '14px', fontSize: '22px', color: OG_THEME.textDim }}>
-                {t('tcg.activation.card_total', { count: total })}
-                {releaseDate ? ` · ${releaseDate}` : ''}
+
+            {(totalLabel || releaseDate) ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '6px' }}>
+                {totalLabel ? (
+                  <OgPill
+                    background={OG_THEME.primarySoft}
+                    color={OG_THEME.primaryInk}
+                    borderColor={OG_THEME.border}
+                  >
+                    {totalLabel}
+                  </OgPill>
+                ) : null}
+                {releaseDate ? (
+                  <OgPill
+                    background={OG_THEME.surfaceMuted}
+                    color={OG_THEME.textSecondary}
+                    borderColor={OG_THEME.border}
+                  >
+                    {releaseDate}
+                  </OgPill>
+                ) : null}
               </div>
             ) : null}
           </div>
-
-          <div style={{ position: 'absolute', bottom: '28px', right: '48px', display: 'flex', fontSize: '18px', fontWeight: 800, letterSpacing: '2px', color: OG_THEME.textDim }}>
-            {host}
-          </div>
         </div>
-      </div>
+      </OgFrame>
     ),
-    { width: OG_SIZE.width, height: OG_SIZE.height, fonts, headers: PUBLIC_OG_CACHE_HEADERS },
+    {
+      width: OG_SIZE.width,
+      height: OG_SIZE.height,
+      fonts,
+      headers: PUBLIC_OG_CACHE_HEADERS,
+    },
   );
+
+  return optimizeOgImageResponse(image);
 }

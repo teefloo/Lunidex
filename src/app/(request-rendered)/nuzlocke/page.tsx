@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import NuzlockeClient from './NuzlockeClient';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { buildBreadcrumbJsonLd, buildSubpathLanguages, DEFAULT_OG_IMAGE } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { SITE_URL } from '@/lib/site';
 
@@ -21,13 +21,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/nuzlocke`,
       languages: buildSubpathLanguages('/nuzlocke'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/nuzlocke`,
       title,
       description,
-      url: `/${lang}/nuzlocke`,
-      images: [DEFAULT_OG_IMAGE],
-      type: 'website',
-    },
+      image: buildPageOgImageUrl({ variant: 'tool', title, subtitle: description, lang }),
+    }),
   };
 }
 

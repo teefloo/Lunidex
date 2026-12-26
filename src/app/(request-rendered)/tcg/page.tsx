@@ -7,11 +7,10 @@ import { TCGPageTabs } from '@/components/tcg/TCGPageTabs';
 import { TCGCompareTrigger } from '@/components/tcg/TCGCompareTrigger';
 import { getInitialTcgCatalogCached } from '@/lib/api/server-cache';
 import { getServerT, getServerLanguage } from '@/lib/server-i18n';
-import { languageToOpenGraphLocale } from '@/lib/languages';
 import { Loader2 } from 'lucide-react';
-import { buildBreadcrumbJsonLd, buildInLanguage, buildSubpathLanguages, DEFAULT_OG_IMAGE, localeHref } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildInLanguage, buildPageOgImageUrl, buildSocialMetadata, buildSubpathLanguages, localeHref } from '@/lib/seo';
 import { serializeJsonLd } from '@/lib/json-ld';
-import { SITE_NAME, SITE_URL } from '@/lib/site';
+import { SITE_URL } from '@/lib/site';
 import { resolveRequestedTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 import { isEditorialIndexable } from '@/lib/editorial';
 import { ANNIVERSARY_30_PATH, isAnniversary30Language } from '@/lib/anniversary-30';
@@ -30,21 +29,13 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `/${lang}/tcg`,
       languages: buildSubpathLanguages('/tcg'),
     },
-    openGraph: {
+    ...buildSocialMetadata({
+      lang,
+      path: `/${lang}/tcg`,
       title,
       description,
-      url: `/${lang}/tcg`,
-      locale: languageToOpenGraphLocale[lang],
-      type: 'website',
-      siteName: SITE_NAME,
-      images: [DEFAULT_OG_IMAGE],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [DEFAULT_OG_IMAGE],
-    },
+      image: buildPageOgImageUrl({ variant: 'collection', title, subtitle: description, lang }),
+    }),
   };
 }
 
