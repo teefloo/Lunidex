@@ -73,10 +73,11 @@ export async function GET(request: NextRequest): Promise<Response> {
   const titleSize = fitOgFontSize(
     name,
     [
-      { maxLen: 18, size: 54 },
-      { maxLen: 34, size: 46 },
+      { maxLen: 16, size: 58 },
+      { maxLen: 30, size: 48 },
+      { maxLen: 44, size: 42 },
     ],
-    40,
+    38,
   );
 
   const image = new ImageResponse(
@@ -84,7 +85,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       <OgFrame
         brandMarkSrc={brandMarkSrc}
         badge={badge}
-        footerLeft={releaseDate || undefined}
+        accentColor={OG_THEME.primarySolid}
         host={host}
       >
         <div
@@ -92,50 +93,18 @@ export async function GET(request: NextRequest): Promise<Response> {
             display: 'flex',
             flex: 1,
             alignItems: 'center',
-            gap: '48px',
+            justifyContent: 'space-between',
           }}
         >
-          {/* Left set logo mat */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '320px',
-              height: '320px',
-              flexShrink: 0,
-              borderRadius: '18px',
-              background: OG_THEME.surfaceMuted,
-              border: `1px solid ${OG_THEME.border}`,
-              padding: '24px',
-            }}
-          >
-            {imageSrc ? (
-              // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
-              <img
-                src={imageSrc}
-                alt={name}
-                width={272}
-                height={272}
-                style={{ objectFit: 'contain' }}
-              />
-            ) : (
-              <OgArtworkFallback
-                brandMarkSrc={brandMarkSrc}
-                width={272}
-                height={272}
-              />
-            )}
-          </div>
-
-          {/* Right set details */}
+          {/* Left set details */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
               flex: 1,
               justifyContent: 'center',
-              gap: '18px',
+              paddingRight: '40px',
+              gap: '20px',
             }}
           >
             <div
@@ -156,9 +125,9 @@ export async function GET(request: NextRequest): Promise<Response> {
               style={{
                 display: 'flex',
                 fontFamily: 'Nunito',
-                fontSize: '23px',
-                fontWeight: 700,
-                lineHeight: 1.35,
+                fontSize: '22px',
+                fontWeight: 600,
+                lineHeight: 1.4,
                 color: OG_THEME.textSecondary,
               }}
             >
@@ -166,27 +135,87 @@ export async function GET(request: NextRequest): Promise<Response> {
             </div>
 
             {(totalLabel || releaseDate) ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '6px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '4px' }}>
                 {totalLabel ? (
                   <OgPill
                     background={OG_THEME.primarySoft}
-                    color={OG_THEME.primaryInk}
-                    borderColor={OG_THEME.border}
+                    color={OG_THEME.primaryBright}
+                    borderColor={OG_THEME.primaryBorder}
                   >
                     {totalLabel}
                   </OgPill>
                 ) : null}
                 {releaseDate ? (
                   <OgPill
-                    background={OG_THEME.surfaceMuted}
+                    background={OG_THEME.surface}
                     color={OG_THEME.textSecondary}
-                    borderColor={OG_THEME.border}
+                    borderColor={OG_THEME.borderStrong}
                   >
                     {releaseDate}
                   </OgPill>
                 ) : null}
               </div>
             ) : null}
+          </div>
+
+          {/* Right luminous dark-glass showcase pedestal */}
+          <div
+            style={{
+              display: 'flex',
+              width: '380px',
+              flexShrink: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                position: 'relative',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '356px',
+                height: '332px',
+                borderRadius: '24px',
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: '1px solid rgba(196, 212, 255, 0.24)',
+                padding: '32px',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '16px',
+                  left: '28px',
+                  width: '300px',
+                  height: '300px',
+                  display: 'flex',
+                  borderRadius: '999px',
+                  backgroundImage:
+                    'radial-gradient(circle, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.06) 58%, transparent 78%)',
+                }}
+              />
+              {imageSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
+                <img
+                  src={imageSrc}
+                  alt={name}
+                  width={292}
+                  height={240}
+                  style={{
+                    position: 'relative',
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <OgArtworkFallback
+                  brandMarkSrc={brandMarkSrc}
+                  width={280}
+                  height={260}
+                />
+              )}
+            </div>
           </div>
         </div>
       </OgFrame>

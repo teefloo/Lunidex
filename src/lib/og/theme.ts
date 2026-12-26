@@ -1,39 +1,50 @@
 /**
- * Field-Guide design tokens resolved to plain sRGB hex for use inside
- * `next/og` (satori). Satori does not understand the OKLCH custom properties
- * declared in `src/app/globals.css`, so the OG surfaces mirror the same
- * "Field guide for collectors" palette from `DESIGN.md`: warm paper canvas,
- * crisp ink, hairline borders, and Lunidex violet.
+ * Dark Cosmic / Lunar design tokens resolved to plain sRGB hex/rgba for use
+ * inside `next/og` (satori). Inspired by `public/og/lunidex-og.jpg` and kept
+ * self-contained because Satori does not understand OKLCH custom properties.
  */
 
 export const OG_SIZE = { width: 1200, height: 630 } as const;
 
 export const OG_THEME = {
-  // Field-Guide tokens
-  canvas: '#F7F5EF',
-  surface: '#FFFFFF',
-  surfaceMuted: '#EEECE6',
-  border: '#DDD9CE',
-  borderStrong: '#C5C0B3',
-  primary: '#5140AD',
-  primarySoft: '#EEEBF8',
-  primaryInk: '#352B6C',
-  text: '#252831',
-  textSecondary: '#4E5260',
-  textMuted: '#66666F',
-  positive: '#157347',
-  positiveSoft: '#E8F5EE',
-  negative: '#B63348',
-  negativeSoft: '#FCECEF',
-  warning: '#A66310',
-  warningSoft: '#FDF3E3',
+  // Dark Cosmic / Lunar tokens
+  bgDeep: '#060A1B',
+  bgMid: '#0A1332',
+  bgEdge: '#0E1B47',
+  surface: 'rgba(15, 25, 62, 0.76)',
+  surfaceStrong: 'rgba(20, 34, 82, 0.90)',
+  surfacePedestal: 'rgba(255, 255, 255, 0.08)',
+  border: 'rgba(165, 190, 255, 0.18)',
+  borderStrong: 'rgba(196, 212, 255, 0.30)',
+  primary: '#A5B4FC',
+  primaryBright: '#C4B5FD',
+  primarySolid: '#6366F1',
+  primarySoft: 'rgba(129, 140, 248, 0.20)',
+  primaryBorder: 'rgba(165, 180, 252, 0.34)',
+  text: '#F8FAFF',
+  textSecondary: '#B8C7E8',
+  textMuted: '#8397C2',
+  positive: '#34D399',
+  positiveSoft: 'rgba(52, 211, 153, 0.16)',
+  positiveBorder: 'rgba(52, 211, 153, 0.38)',
+  negative: '#FB7185',
+  negativeSoft: 'rgba(251, 113, 133, 0.16)',
+  negativeBorder: 'rgba(251, 113, 133, 0.38)',
+  warning: '#FBBF24',
+  warningSoft: 'rgba(251, 191, 36, 0.16)',
+  warningBorder: 'rgba(251, 191, 36, 0.38)',
 
-  // Legacy compatibility aliases for OG routes pending Step 3 redesign
-  background: '#F7F5EF',
-  backgroundAccent: '#EEECE6',
-  shadow: '#DDD9CE',
-  accent: '#5140AD',
-  textDim: '#66666F',
+  // Compatibility tokens mapped to Dark Cosmic for routes pending Step 3 redesign
+  canvas: '#060A1B',
+  surfaceMuted: 'rgba(15, 25, 62, 0.60)',
+  primaryInk: '#EDE9FE',
+
+  // Legacy compatibility aliases
+  background: '#060A1B',
+  backgroundAccent: '#0E1B47',
+  shadow: 'rgba(0, 0, 0, 0.45)',
+  accent: '#6366F1',
+  textDim: '#8397C2',
 } as const;
 
 /** Canonical Pokémon type colours (sRGB) — recognisable in social previews. */
@@ -77,7 +88,26 @@ export function getTypeBadgeTextColor(typeName: string): string {
 
 /** Synergy score → status colour, matching the Team Builder thresholds. */
 export function synergyColor(score: number): string {
-  if (score > 70) return OG_THEME.positive;
-  if (score > 40) return OG_THEME.warning;
-  return OG_THEME.negative;
+  if (score > 70) return '#34D399';
+  if (score > 40) return '#FBBF24';
+  return '#FB7185';
+}
+
+/** Convert a 3- or 6-digit hex colour into an `rgba()` string for dynamic glows. */
+export function hexToRgba(hex: string, alpha: number): string {
+  const cleaned = hex.trim().replace(/^#/, '');
+  const expanded = cleaned.length === 3
+    ? cleaned.split('').map((ch) => ch + ch).join('')
+    : cleaned;
+
+  if (!/^[0-9a-fA-F]{6}$/.test(expanded)) {
+    const safeAlpha = Math.max(0, Math.min(1, alpha));
+    return `rgba(99, 102, 241, ${safeAlpha})`;
+  }
+
+  const r = Number.parseInt(expanded.slice(0, 2), 16);
+  const g = Number.parseInt(expanded.slice(2, 4), 16);
+  const b = Number.parseInt(expanded.slice(4, 6), 16);
+  const safeAlpha = Math.max(0, Math.min(1, alpha));
+  return `rgba(${r}, ${g}, ${b}, ${safeAlpha})`;
 }

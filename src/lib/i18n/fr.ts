@@ -3712,5 +3712,13 @@ team: 'Équipe',
       iv_range: 'IV : {{min}}–{{max}}',
       perfect_iv: 'IV parfait (31)',
     },
+    og: {
+      height: 'Taille',
+      weight: 'Poids',
+      bst: 'Total stats',
+      pillar_pokedex: 'Pokédex',
+      pillar_tcg: 'JCC',
+      pillar_teams: 'Équipes',
+    },
   }
 };

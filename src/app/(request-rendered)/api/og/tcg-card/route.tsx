@@ -15,7 +15,7 @@ import {
   truncateOgText,
 } from '@/lib/og/input';
 import { optimizeOgImageResponse } from '@/lib/og/optimize-png';
-import { OG_SIZE, OG_THEME } from '@/lib/og/theme';
+import { hexToRgba, OG_SIZE, OG_THEME } from '@/lib/og/theme';
 import { getServerTForLanguage } from '@/lib/server-i18n';
 import { SITE_URL } from '@/lib/site';
 import { getTCGCardPngImage } from '@/lib/tcg-images';
@@ -83,9 +83,9 @@ export async function GET(request: NextRequest): Promise<Response> {
     [
       { maxLen: 16, size: 58 },
       { maxLen: 30, size: 48 },
-      { maxLen: 44, size: 42 },
+      { maxLen: 44, size: 40 },
     ],
-    36,
+    40,
   );
 
   const metadataItems = [collectorNumber, hpLabel, category].filter(Boolean);
@@ -95,7 +95,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       <OgFrame
         brandMarkSrc={brandMarkSrc}
         badge={badge}
-        footerLeft={setName || undefined}
+        accentColor={OG_THEME.primarySolid}
         host={host}
       >
         <div
@@ -103,53 +103,17 @@ export async function GET(request: NextRequest): Promise<Response> {
             display: 'flex',
             flex: 1,
             alignItems: 'center',
-            gap: '48px',
+            justifyContent: 'space-between',
           }}
         >
-          {/* Left card mat — physical Pokémon TCG ratio (63:88 ≈ 284:396) */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '284px',
-              height: '396px',
-              flexShrink: 0,
-              borderRadius: '18px',
-              background: OG_THEME.surfaceMuted,
-              border: `1px solid ${OG_THEME.border}`,
-              padding: '12px',
-            }}
-          >
-            {imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
-              <img
-                src={imageUrl}
-                alt={name}
-                width={264}
-                height={376}
-                style={{
-                  objectFit: 'contain',
-                  borderRadius: '10px',
-                }}
-              />
-            ) : (
-              <OgArtworkFallback
-                brandMarkSrc={brandMarkSrc}
-                width={284}
-                height={396}
-                label={card ? undefined : badge}
-              />
-            )}
-          </div>
-
-          {/* Right card details */}
+          {/* Left card details */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
               flex: 1,
               justifyContent: 'center',
+              paddingRight: '36px',
               gap: '18px',
             }}
           >
@@ -158,9 +122,9 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '20px',
+                  fontSize: '22px',
                   fontWeight: 700,
-                  color: OG_THEME.textMuted,
+                  color: OG_THEME.primary,
                 }}
               >
                 {setName}
@@ -186,9 +150,9 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '22px',
-                  fontWeight: 700,
-                  lineHeight: 1.38,
+                  fontSize: '21px',
+                  fontWeight: 600,
+                  lineHeight: 1.45,
                   color: OG_THEME.textSecondary,
                 }}
               >
@@ -197,11 +161,11 @@ export async function GET(request: NextRequest): Promise<Response> {
             ) : null}
 
             {rarity ? (
-              <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '2px' }}>
                 <OgPill
                   background={OG_THEME.primarySoft}
-                  color={OG_THEME.primaryInk}
-                  borderColor={OG_THEME.border}
+                  color={OG_THEME.primaryBright}
+                  borderColor={OG_THEME.primaryBorder}
                 >
                   {rarity}
                 </OgPill>
@@ -223,7 +187,7 @@ export async function GET(request: NextRequest): Promise<Response> {
                   <OgPill
                     key={item}
                     size="sm"
-                    background={OG_THEME.surfaceMuted}
+                    background={OG_THEME.surface}
                     color={OG_THEME.textSecondary}
                     borderColor={OG_THEME.border}
                   >
@@ -232,6 +196,56 @@ export async function GET(request: NextRequest): Promise<Response> {
                 ))}
               </div>
             ) : null}
+          </div>
+
+          {/* Right prominent floating TCG card */}
+          <div
+            style={{
+              display: 'flex',
+              position: 'relative',
+              width: '360px',
+              height: '440px',
+              flexShrink: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                top: '10px',
+                left: '0px',
+                width: '360px',
+                height: '420px',
+                display: 'flex',
+                borderRadius: '999px',
+                backgroundImage: `radial-gradient(circle at 50% 50%, ${hexToRgba(OG_THEME.primarySolid, 0.36)} 0%, ${hexToRgba(OG_THEME.primaryBright, 0.14)} 44%, transparent 72%)`,
+              }}
+            />
+            {imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
+              <img
+                src={imageUrl}
+                alt={name}
+                width={300}
+                height={418}
+                style={{
+                  position: 'relative',
+                  width: '300px',
+                  height: '418px',
+                  objectFit: 'contain',
+                  borderRadius: '14px',
+                  boxShadow: '0 24px 60px rgba(0, 0, 0, 0.65)',
+                }}
+              />
+            ) : (
+              <OgArtworkFallback
+                brandMarkSrc={brandMarkSrc}
+                width={296}
+                height={412}
+                label={card ? undefined : badge}
+              />
+            )}
           </div>
         </div>
       </OgFrame>

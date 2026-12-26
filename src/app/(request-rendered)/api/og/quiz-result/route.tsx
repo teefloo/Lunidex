@@ -8,7 +8,7 @@ import { OgFrame, OgPill } from '@/lib/og/components';
 import { loadOgFonts } from '@/lib/og/fonts';
 import { normalizeOgEnum, parseOgInteger } from '@/lib/og/input';
 import { optimizeOgImageResponse } from '@/lib/og/optimize-png';
-import { OG_SIZE, OG_THEME } from '@/lib/og/theme';
+import { hexToRgba, OG_SIZE, OG_THEME } from '@/lib/og/theme';
 import { getServerTForLanguage } from '@/lib/server-i18n';
 import { SITE_URL } from '@/lib/site';
 
@@ -24,6 +24,12 @@ const MODE_LABELS: Record<string, string> = {
   marathon: 'Marathon',
   survival: 'Survival',
   'time-attack': 'Time Attack',
+};
+
+const CHALLENGE_ACCENTS: Record<string, string> = {
+  classic: '#6366F1',
+  silhouette: '#A78BFA',
+  stats: '#38BDF8',
 };
 
 export async function GET(request: NextRequest): Promise<Response> {
@@ -71,11 +77,12 @@ export async function GET(request: NextRequest): Promise<Response> {
     getOgBrandMarkDataUrl(),
   ]);
 
+  const challengeAccent = CHALLENGE_ACCENTS[challenge] ?? OG_THEME.primarySolid;
   const ratio = total > 0 ? score / total : 0;
   const scoreAccent = ratio >= 0.8
     ? OG_THEME.positive
     : ratio >= 0.5
-      ? OG_THEME.primary
+      ? OG_THEME.primaryBright
       : OG_THEME.text;
 
   const image = new ImageResponse(
@@ -83,40 +90,64 @@ export async function GET(request: NextRequest): Promise<Response> {
       <OgFrame
         brandMarkSrc={brandMarkSrc}
         badge={quizTitle}
-        footerLeft={`${challengeLabel} · ${modeLabel}`}
+        accentColor={challengeAccent}
         host={host}
       >
         <div
           style={{
             display: 'flex',
             flex: 1,
-            alignItems: 'center',
-            gap: '48px',
+            alignItems: 'stretch',
+            gap: '28px',
           }}
         >
-          {/* Left score hero */}
+          {/* Left elevated score hero panel */}
           <div
             style={{
               display: 'flex',
+              position: 'relative',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              flex: 1,
-              padding: '32px 24px',
-              borderRadius: '18px',
-              background: OG_THEME.surfaceMuted,
-              border: `1px solid ${OG_THEME.border}`,
+              flex: 1.35,
+              padding: '40px 32px',
+              borderRadius: '22px',
+              background: OG_THEME.surface,
+              border: `1px solid ${OG_THEME.borderStrong}`,
               gap: '14px',
+              overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+            <div
+              style={{
+                position: 'absolute',
+                top: '-40px',
+                left: '50%',
+                width: '420px',
+                height: '320px',
+                marginLeft: '-210px',
+                display: 'flex',
+                borderRadius: '999px',
+                backgroundImage: `radial-gradient(circle, ${hexToRgba(challengeAccent, 0.30)} 0%, transparent 70%)`,
+              }}
+            />
+
+            <div
+              style={{
+                display: 'flex',
+                position: 'relative',
+                alignItems: 'baseline',
+                gap: '10px',
+              }}
+            >
               <div
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '108px',
+                  fontSize: '124px',
                   fontWeight: 800,
-                  lineHeight: 1,
+                  lineHeight: 0.95,
+                  letterSpacing: '-0.03em',
                   color: scoreAccent,
                 }}
               >
@@ -126,8 +157,9 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '48px',
+                  fontSize: '56px',
                   fontWeight: 700,
+                  lineHeight: 1,
                   color: OG_THEME.textMuted,
                 }}
               >
@@ -138,8 +170,9 @@ export async function GET(request: NextRequest): Promise<Response> {
             <div
               style={{
                 display: 'flex',
+                position: 'relative',
                 fontFamily: 'Nunito',
-                fontSize: '20px',
+                fontSize: '22px',
                 fontWeight: 700,
                 color: OG_THEME.textSecondary,
               }}
@@ -147,18 +180,25 @@ export async function GET(request: NextRequest): Promise<Response> {
               {correctLabel}
             </div>
 
-            <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+            <div
+              style={{
+                display: 'flex',
+                position: 'relative',
+                gap: '10px',
+                marginTop: '10px',
+              }}
+            >
               <OgPill
                 size="sm"
-                background={OG_THEME.primarySoft}
-                color={OG_THEME.primaryInk}
-                borderColor={OG_THEME.border}
+                background={hexToRgba(challengeAccent, 0.20)}
+                color={OG_THEME.text}
+                borderColor={hexToRgba(challengeAccent, 0.45)}
               >
                 {challengeLabel}
               </OgPill>
               <OgPill
                 size="sm"
-                background={OG_THEME.surface}
+                background={OG_THEME.surfaceStrong}
                 color={OG_THEME.textSecondary}
                 borderColor={OG_THEME.border}
               >
@@ -167,31 +207,34 @@ export async function GET(request: NextRequest): Promise<Response> {
             </div>
           </div>
 
-          {/* Right streak & badges summary */}
+          {/* Right elevated dark glass stat cards */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              width: '280px',
-              gap: '18px',
+              flex: 0.7,
+              justifyContent: 'center',
+              gap: '20px',
             }}
           >
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                padding: '24px',
-                borderRadius: '16px',
-                background: OG_THEME.surfaceMuted,
-                border: `1px solid ${OG_THEME.border}`,
-                gap: '6px',
+                justifyContent: 'center',
+                flex: 1,
+                padding: '28px 32px',
+                borderRadius: '20px',
+                background: OG_THEME.surface,
+                border: `1px solid ${OG_THEME.borderStrong}`,
+                gap: '8px',
               }}
             >
               <div
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '16px',
+                  fontSize: '17px',
                   fontWeight: 700,
                   color: OG_THEME.textMuted,
                 }}
@@ -202,7 +245,7 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '56px',
+                  fontSize: '64px',
                   fontWeight: 800,
                   lineHeight: 1,
                   color: streak > 0 ? OG_THEME.warning : OG_THEME.textMuted,
@@ -216,18 +259,20 @@ export async function GET(request: NextRequest): Promise<Response> {
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                padding: '24px',
-                borderRadius: '16px',
-                background: OG_THEME.surfaceMuted,
-                border: `1px solid ${OG_THEME.border}`,
-                gap: '6px',
+                justifyContent: 'center',
+                flex: 1,
+                padding: '28px 32px',
+                borderRadius: '20px',
+                background: OG_THEME.surface,
+                border: `1px solid ${OG_THEME.borderStrong}`,
+                gap: '8px',
               }}
             >
               <div
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '16px',
+                  fontSize: '17px',
                   fontWeight: 700,
                   color: OG_THEME.textMuted,
                 }}
@@ -238,10 +283,10 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '56px',
+                  fontSize: '64px',
                   fontWeight: 800,
                   lineHeight: 1,
-                  color: badgesEarned > 0 ? OG_THEME.primary : OG_THEME.textMuted,
+                  color: badgesEarned > 0 ? OG_THEME.primaryBright : OG_THEME.textMuted,
                 }}
               >
                 {badgesEarned}

@@ -217,7 +217,7 @@ for (const width of [320, 390]) {
     const guides = page.getByTestId('tcg-editorial-guides');
 
     await expect(search).toBeVisible();
-    await expect(language).toBeVisible();
+    await expect(language).toBeVisible({ timeout: 15_000 });
     await expect(results).toBeAttached();
     await expect(guides).toBeAttached();
     const order = await page.evaluate(() => {

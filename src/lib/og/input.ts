@@ -112,12 +112,26 @@ export function truncateOgText(value: string, maxChars: number): string {
   return `${rawSlice.trimEnd()}…`;
 }
 
+const FULLWIDTH_GLYPH_PATTERN = /[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+
+/**
+ * Estimates horizontal visual length in Latin-character equivalents so CJK and
+ * fullwidth glyphs scale down cleanly instead of wrapping mid-word.
+ */
+export function computeVisualLength(text: string): number {
+  let length = 0;
+  for (const glyph of Array.from(text)) {
+    length += FULLWIDTH_GLYPH_PATTERN.test(glyph) ? 1.85 : 1.0;
+  }
+  return length;
+}
+
 export function fitOgFontSize(
   text: string,
   presets: readonly { maxLen: number; size: number }[],
   fallback: number,
 ): number {
-  const length = Array.from(text).length;
+  const length = computeVisualLength(text);
   for (const preset of presets) {
     if (length <= preset.maxLen) return preset.size;
   }

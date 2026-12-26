@@ -2955,5 +2955,13 @@ team: 'Team',
       iv_range: 'IV: {{min}}–{{max}}',
       perfect_iv: 'Perfekter IV (31)',
     },
+    og: {
+      height: 'Größe',
+      weight: 'Gewicht',
+      bst: 'BST',
+      pillar_pokedex: 'Pokédex',
+      pillar_tcg: 'TCG',
+      pillar_teams: 'Teams',
+    },
   }
 };

@@ -54,6 +54,12 @@ function synergyBackground(score: number): string {
   return OG_THEME.negativeSoft;
 }
 
+function synergyBorder(score: number): string {
+  if (score > 70) return OG_THEME.positiveBorder;
+  if (score > 40) return OG_THEME.warningBorder;
+  return OG_THEME.negativeBorder;
+}
+
 export async function GET(request: NextRequest): Promise<Response> {
   const search = request.nextUrl.searchParams;
   const ids = parseTeamIds(search.get('code') ?? search.get('ids'));
@@ -119,11 +125,13 @@ export async function GET(request: NextRequest): Promise<Response> {
   ].join(' ');
   const fonts = await loadOgFonts(lang, subsetText);
 
+  const frameAccent = team.length > 0 ? synergyColor(synergy) : OG_THEME.primarySolid;
+
   const image = new ImageResponse(
     (
       <OgFrame
         brandMarkSrc={brandMarkSrc}
-        badge={title}
+        accentColor={frameAccent}
         footerLeft={team.length > 0 ? `${coverageLabel} · ${coveredTypes.length}/18` : emptyLabel}
         host={host}
       >
@@ -147,7 +155,7 @@ export async function GET(request: NextRequest): Promise<Response> {
               style={{
                 display: 'flex',
                 fontFamily: 'Nunito',
-                fontSize: '42px',
+                fontSize: '46px',
                 fontWeight: 800,
                 letterSpacing: '-0.02em',
                 color: OG_THEME.text,
@@ -160,17 +168,21 @@ export async function GET(request: NextRequest): Promise<Response> {
               <OgPill
                 background={synergyBackground(synergy)}
                 color={synergyColor(synergy)}
-                borderColor={OG_THEME.border}
+                borderColor={synergyBorder(synergy)}
               >
                 {synergyLabel}: {synergy}/100
               </OgPill>
             ) : null}
           </div>
 
-          {/* 6-slot specimen strip */}
+          {/* 6-slot dark glass specimen strip */}
           <div style={{ display: 'flex', gap: '14px' }}>
             {slots.map((pokemon, index) => {
               const spriteSrc = spriteDataUrls[index];
+              const primaryType = pokemon?.types?.[0]?.type?.name ?? '';
+              const topBarColor = primaryType
+                ? (OG_TYPE_COLORS[primaryType] ?? OG_THEME.primarySolid)
+                : 'transparent';
               const pokemonLabel = pokemon
                 ? getPokemonDisplayName({
                   name: pokemon.name,
@@ -185,43 +197,60 @@ export async function GET(request: NextRequest): Promise<Response> {
                   key={index}
                   style={{
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    flexDirection: 'column',
                     flex: 1,
-                    height: '164px',
+                    height: '184px',
                     borderRadius: '16px',
-                    background: OG_THEME.surfaceMuted,
+                    background: OG_THEME.surface,
                     border: `1px solid ${OG_THEME.border}`,
+                    overflow: 'hidden',
                   }}
                 >
-                  {pokemon && spriteSrc ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
-                    <img
-                      src={spriteSrc}
-                      alt={pokemonLabel}
-                      width={132}
-                      height={132}
-                      style={{ objectFit: 'contain' }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        display: 'flex',
-                        fontFamily: 'Nunito',
-                        fontSize: '36px',
-                        fontWeight: 800,
-                        color: OG_THEME.borderStrong,
-                      }}
-                    >
-                      +
-                    </div>
-                  )}
+                  <div
+                    style={{
+                      display: 'flex',
+                      width: '100%',
+                      height: '4px',
+                      background: topBarColor,
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: 'flex',
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {pokemon && spriteSrc ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
+                      <img
+                        src={spriteSrc}
+                        alt={pokemonLabel}
+                        width={136}
+                        height={136}
+                        style={{ objectFit: 'contain' }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          display: 'flex',
+                          fontFamily: 'Nunito',
+                          fontSize: '36px',
+                          fontWeight: 800,
+                          color: OG_THEME.borderStrong,
+                        }}
+                      >
+                        +
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}
           </div>
 
-          {/* Covered types footer */}
+          {/* Covered types */}
           <div
             style={{
               display: 'flex',
@@ -240,6 +269,7 @@ export async function GET(request: NextRequest): Promise<Response> {
                     size="sm"
                     background={ty.background}
                     color={ty.color}
+                    borderColor="rgba(255, 255, 255, 0.14)"
                   >
                     {ty.label}
                   </OgPill>
@@ -247,7 +277,7 @@ export async function GET(request: NextRequest): Promise<Response> {
                 {typeLabels.length > 12 ? (
                   <OgPill
                     size="sm"
-                    background={OG_THEME.surfaceMuted}
+                    background={OG_THEME.surface}
                     color={OG_THEME.textSecondary}
                     borderColor={OG_THEME.border}
                   >
@@ -260,8 +290,8 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '22px',
-                  fontWeight: 700,
+                  fontSize: '21px',
+                  fontWeight: 600,
                   color: OG_THEME.textMuted,
                 }}
               >
