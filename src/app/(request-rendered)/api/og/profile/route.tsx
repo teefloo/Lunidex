@@ -62,9 +62,9 @@ export async function GET(request: NextRequest): Promise<Response> {
     trainer,
     [
       { maxLen: 14, size: 64 },
-      { maxLen: 20, size: 54 },
+      { maxLen: 20, size: 52 },
     ],
-    46,
+    52,
   );
 
   const image = new ImageResponse(
@@ -72,7 +72,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       <OgFrame
         brandMarkSrc={brandMarkSrc}
         badge={trainerLabel}
-        footerLeft={`${levelLabel} ${level}`}
+        accentColor={OG_THEME.primarySolid}
         host={host}
       >
         <div
@@ -93,18 +93,7 @@ export async function GET(request: NextRequest): Promise<Response> {
               gap: '32px',
             }}
           >
-            <div style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: '12px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  fontFamily: 'Nunito',
-                  fontSize: '18px',
-                  fontWeight: 700,
-                  color: OG_THEME.textMuted,
-                }}
-              >
-                {trainerLabel}
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: '16px' }}>
               <div
                 style={{
                   display: 'flex',
@@ -118,30 +107,30 @@ export async function GET(request: NextRequest): Promise<Response> {
               >
                 {trainer}
               </div>
-              <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+              <div style={{ display: 'flex', gap: '10px' }}>
                 <OgPill
                   background={OG_THEME.primarySoft}
-                  color={OG_THEME.primaryInk}
-                  borderColor={OG_THEME.border}
+                  color={OG_THEME.primaryBright}
+                  borderColor={OG_THEME.primaryBorder}
                 >
                   {levelLabel} {level}
                 </OgPill>
               </div>
             </div>
 
-            {/* Collector dossier stat tiles */}
+            {/* Elevated dark glass stat cards */}
             <div style={{ display: 'flex', gap: '16px' }}>
               <div
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
-                  width: '176px',
-                  padding: '22px 24px',
-                  borderRadius: '16px',
-                  background: OG_THEME.surfaceMuted,
-                  border: `1px solid ${OG_THEME.border}`,
-                  gap: '6px',
+                  width: '196px',
+                  padding: '26px 28px',
+                  borderRadius: '18px',
+                  background: OG_THEME.surface,
+                  border: `1px solid ${OG_THEME.borderStrong}`,
+                  gap: '8px',
                 }}
               >
                 <div
@@ -159,10 +148,10 @@ export async function GET(request: NextRequest): Promise<Response> {
                   style={{
                     display: 'flex',
                     fontFamily: 'Nunito',
-                    fontSize: '46px',
+                    fontSize: '52px',
                     fontWeight: 800,
                     lineHeight: 1,
-                    color: badgeCount > 0 ? OG_THEME.primary : OG_THEME.textMuted,
+                    color: badgeCount > 0 ? OG_THEME.primaryBright : OG_THEME.textMuted,
                   }}
                 >
                   {badgeCount}
@@ -174,12 +163,12 @@ export async function GET(request: NextRequest): Promise<Response> {
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
-                  width: '176px',
-                  padding: '22px 24px',
-                  borderRadius: '16px',
-                  background: OG_THEME.surfaceMuted,
-                  border: `1px solid ${OG_THEME.border}`,
-                  gap: '6px',
+                  width: '196px',
+                  padding: '26px 28px',
+                  borderRadius: '18px',
+                  background: OG_THEME.surface,
+                  border: `1px solid ${OG_THEME.borderStrong}`,
+                  gap: '8px',
                 }}
               >
                 <div
@@ -197,10 +186,10 @@ export async function GET(request: NextRequest): Promise<Response> {
                   style={{
                     display: 'flex',
                     fontFamily: 'Nunito',
-                    fontSize: '46px',
+                    fontSize: '52px',
                     fontWeight: 800,
                     lineHeight: 1,
-                    color: quizBest > 0 ? OG_THEME.text : OG_THEME.textMuted,
+                    color: quizBest > 0 ? '#38BDF8' : OG_THEME.textMuted,
                   }}
                 >
                   {quizBest}
@@ -209,22 +198,22 @@ export async function GET(request: NextRequest): Promise<Response> {
             </div>
           </div>
 
-          {/* Dex Completion bar */}
+          {/* Full-width Dex Completion progress card */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              padding: '22px 24px',
-              borderRadius: '16px',
-              background: OG_THEME.surfaceMuted,
-              border: `1px solid ${OG_THEME.border}`,
-              gap: '12px',
+              padding: '28px 32px',
+              borderRadius: '20px',
+              background: OG_THEME.surface,
+              border: `1px solid ${OG_THEME.borderStrong}`,
+              gap: '16px',
             }}
           >
             <div
               style={{
                 display: 'flex',
-                alignItems: 'center',
+                alignItems: 'baseline',
                 justifyContent: 'space-between',
               }}
             >
@@ -232,7 +221,7 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '18px',
+                  fontSize: '20px',
                   fontWeight: 700,
                   color: OG_THEME.textSecondary,
                 }}
@@ -243,9 +232,10 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '28px',
+                  fontSize: '42px',
                   fontWeight: 800,
-                  color: OG_THEME.primary,
+                  lineHeight: 1,
+                  color: OG_THEME.text,
                 }}
               >
                 {caughtPercent}%
@@ -256,9 +246,9 @@ export async function GET(request: NextRequest): Promise<Response> {
               style={{
                 display: 'flex',
                 width: '100%',
-                height: '16px',
+                height: '18px',
                 borderRadius: '999px',
-                background: OG_THEME.surface,
+                background: 'rgba(6, 10, 27, 0.72)',
                 border: `1px solid ${OG_THEME.border}`,
                 overflow: 'hidden',
               }}
@@ -269,7 +259,7 @@ export async function GET(request: NextRequest): Promise<Response> {
                   width: `${caughtPercent}%`,
                   height: '100%',
                   borderRadius: '999px',
-                  background: OG_THEME.primary,
+                  backgroundImage: 'linear-gradient(90deg, #6366F1 0%, #A78BFA 100%)',
                 }}
               />
             </div>

@@ -3690,5 +3690,13 @@ export default {
       iv_range: 'IV: {{min}}–{{max}}',
       perfect_iv: 'Perfect IV (31)',
     },
+    og: {
+      height: 'Height',
+      weight: 'Weight',
+      bst: 'BST',
+      pillar_pokedex: 'Pokédex',
+      pillar_tcg: 'TCG',
+      pillar_teams: 'Teams',
+    },
   }
 };

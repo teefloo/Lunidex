@@ -2959,5 +2959,13 @@ team: '팀',
       iv_range: 'IV: {{min}}–{{max}}',
       perfect_iv: '완벽한 IV (31)',
     },
+    og: {
+      height: '키',
+      weight: '몸무게',
+      bst: '종족값',
+      pillar_pokedex: '도감',
+      pillar_tcg: 'TCG',
+      pillar_teams: '팀',
+    },
   }
 };

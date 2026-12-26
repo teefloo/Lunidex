@@ -14,6 +14,7 @@ import { loadOgFonts } from '@/lib/og/fonts';
 import { fitOgFontSize, sanitizeOgText, truncateOgText } from '@/lib/og/input';
 import {
   getTypeBadgeTextColor,
+  hexToRgba,
   OG_SIZE,
   OG_THEME,
   OG_TYPE_COLORS,
@@ -87,7 +88,7 @@ export async function renderPokemonOgImageResponse({
   });
 
   const primaryTypeKey = types[0]?.key ?? 'normal';
-  const accentColor = OG_TYPE_COLORS[primaryTypeKey] ?? OG_THEME.primary;
+  const typeColor = OG_TYPE_COLORS[primaryTypeKey] ?? OG_THEME.primarySolid;
   const bst = calculateBaseStatTotal(pokemon);
   const heightMeters = typeof pokemon.height === 'number' && pokemon.height > 0
     ? `${(pokemon.height / 10).toFixed(1)} m`
@@ -96,9 +97,9 @@ export async function renderPokemonOgImageResponse({
     ? `${(pokemon.weight / 10).toFixed(1)} kg`
     : '';
 
-  const bstLabel = t('pokemon.bst', { defaultValue: 'BST' });
-  const heightLabel = t('pokemon.height', { defaultValue: 'Height' });
-  const weightLabel = t('pokemon.weight', { defaultValue: 'Weight' });
+  const bstLabel = t('og.bst', { defaultValue: 'BST' });
+  const heightLabel = t('og.height', { defaultValue: 'Height' });
+  const weightLabel = t('og.weight', { defaultValue: 'Weight' });
   const badge = t('nav.pokedex', { defaultValue: 'Pokédex' });
   const host = new URL(SITE_URL).host;
 
@@ -121,9 +122,9 @@ export async function renderPokemonOgImageResponse({
   const titleSize = fitOgFontSize(
     displayName,
     [
-      { maxLen: 12, size: 64 },
-      { maxLen: 20, size: 54 },
-      { maxLen: 30, size: 46 },
+      { maxLen: 12, size: 68 },
+      { maxLen: 20, size: 56 },
+      { maxLen: 30, size: 48 },
     ],
     40,
   );
@@ -138,8 +139,8 @@ export async function renderPokemonOgImageResponse({
       <OgFrame
         brandMarkSrc={brandMarkSrc}
         badge={badge}
-        accentColor={accentColor}
-        footerLeft={dexNumber}
+        accentColor={typeColor}
+        watermarkText={dexNumber}
         host={host}
       >
         <div
@@ -147,60 +148,11 @@ export async function renderPokemonOgImageResponse({
             display: 'flex',
             flex: 1,
             alignItems: 'center',
-            gap: '48px',
+            justifyContent: 'space-between',
+            gap: '28px',
           }}
         >
-          {/* Left specimen artwork mat */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              width: '340px',
-              height: '340px',
-              flexShrink: 0,
-              borderRadius: '18px',
-              background: OG_THEME.surfaceMuted,
-              border: `1px solid ${OG_THEME.border}`,
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                width: '100%',
-                height: '6px',
-                background: accentColor,
-              }}
-            />
-            <div
-              style={{
-                display: 'flex',
-                flex: 1,
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '16px',
-              }}
-            >
-              {artworkSrc ? (
-                // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
-                <img
-                  src={artworkSrc}
-                  alt={displayName}
-                  width={296}
-                  height={296}
-                  style={{ objectFit: 'contain' }}
-                />
-              ) : (
-                <OgArtworkFallback
-                  brandMarkSrc={brandMarkSrc}
-                  width={296}
-                  height={296}
-                />
-              )}
-            </div>
-          </div>
-
-          {/* Right specimen details */}
+          {/* Left specimen details */}
           <div
             style={{
               display: 'flex',
@@ -214,10 +166,11 @@ export async function renderPokemonOgImageResponse({
               style={{
                 display: 'flex',
                 fontFamily: 'Nunito',
-                fontSize: '24px',
+                fontSize: '28px',
                 fontWeight: 800,
-                color: OG_THEME.textMuted,
+                color: typeColor,
                 letterSpacing: '0.02em',
+                lineHeight: 1,
               }}
             >
               {dexNumber}
@@ -244,6 +197,7 @@ export async function renderPokemonOgImageResponse({
                     key={typeItem.key}
                     background={typeItem.background}
                     color={typeItem.color}
+                    borderColor="rgba(255, 255, 255, 0.16)"
                   >
                     {typeItem.label}
                   </OgPill>
@@ -256,10 +210,8 @@ export async function renderPokemonOgImageResponse({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '24px',
+                  gap: '14px',
                   marginTop: '12px',
-                  paddingTop: '18px',
-                  borderTop: `1px solid ${OG_THEME.border}`,
                 }}
               >
                 {metrics.map((metric) => (
@@ -268,7 +220,12 @@ export async function renderPokemonOgImageResponse({
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
+                      padding: '14px 20px',
+                      borderRadius: '14px',
+                      background: OG_THEME.surface,
+                      border: `1px solid ${OG_THEME.border}`,
                       gap: '4px',
+                      minWidth: '112px',
                     }}
                   >
                     <div
@@ -286,7 +243,7 @@ export async function renderPokemonOgImageResponse({
                       style={{
                         display: 'flex',
                         fontFamily: 'Nunito',
-                        fontSize: '28px',
+                        fontSize: '26px',
                         fontWeight: 800,
                         color: OG_THEME.text,
                         lineHeight: 1.1,
@@ -298,6 +255,54 @@ export async function renderPokemonOgImageResponse({
                 ))}
               </div>
             ) : null}
+          </div>
+
+          {/* Right floating official artwork over type-tinted radial glow */}
+          <div
+            style={{
+              display: 'flex',
+              position: 'relative',
+              width: '440px',
+              height: '420px',
+              flexShrink: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                top: '10px',
+                left: '20px',
+                width: '400px',
+                height: '400px',
+                display: 'flex',
+                borderRadius: '999px',
+                backgroundImage: `radial-gradient(circle at 50% 50%, ${hexToRgba(typeColor, 0.34)} 0%, ${hexToRgba(typeColor, 0.12)} 46%, transparent 72%)`,
+              }}
+            />
+            {artworkSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
+              <img
+                src={artworkSrc}
+                alt={displayName}
+                width={400}
+                height={400}
+                style={{
+                  position: 'relative',
+                  width: '400px',
+                  height: '400px',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 24px 36px rgba(0, 0, 0, 0.55))',
+                }}
+              />
+            ) : (
+              <OgArtworkFallback
+                brandMarkSrc={brandMarkSrc}
+                width={300}
+                height={300}
+              />
+            )}
           </div>
         </div>
       </OgFrame>

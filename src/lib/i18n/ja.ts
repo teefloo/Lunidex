@@ -2959,5 +2959,13 @@ team: 'チーム',
       iv_range: 'IV: {{min}}–{{max}}',
       perfect_iv: '完璧なIV (31)',
     },
+    og: {
+      height: '高さ',
+      weight: '重さ',
+      bst: '種族値',
+      pillar_pokedex: '図鑑',
+      pillar_tcg: 'ポケカ',
+      pillar_teams: 'パーティ',
+    },
   }
 };

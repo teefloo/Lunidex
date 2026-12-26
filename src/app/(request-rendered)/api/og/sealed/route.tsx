@@ -7,10 +7,16 @@ import { isSupportedLanguage, type SupportedLanguage } from '@/lib/languages';
 import { loadFirstTrustedOgImageDataUrl } from '@/lib/og/assets';
 import { getOgBrandMarkDataUrl } from '@/lib/og/brand-mark';
 import { PUBLIC_OG_CACHE_HEADERS } from '@/lib/og/cache';
-import { OgArtworkFallback, OgFrame, OgPill } from '@/lib/og/components';
+import {
+  OgArtworkFallback,
+  OgCardFan,
+  OgFrame,
+  OgPill,
+} from '@/lib/og/components';
 import { loadOgFonts } from '@/lib/og/fonts';
 import { fitOgFontSize, sanitizeOgText, truncateOgText } from '@/lib/og/input';
 import { optimizeOgImageResponse } from '@/lib/og/optimize-png';
+import { loadOgShowcaseCards } from '@/lib/og/showcase-cards';
 import { OG_SIZE, OG_THEME } from '@/lib/og/theme';
 import { getServerTForLanguage } from '@/lib/server-i18n';
 import { SITE_URL } from '@/lib/site';
@@ -53,61 +59,91 @@ export async function GET(request: NextRequest): Promise<Response> {
     ? await getPublicSealedProductCached(sql, id).catch(() => null)
     : null;
 
-  const badge = t('tcg.sealed.public_market.title', { defaultValue: 'Sealed Market' });
+  const fallbackTitle = t('tcg.sealed.public_market.title', { defaultValue: 'Sealed Market' });
   const fallbackSubtitle = t('tcg.sealed.public_market.subtitle', {
     defaultValue: 'Track European market trends and historical prices for Pokémon TCG sealed products.',
   });
 
   if (!detail) {
-    const subsetText = ['Lunidex', badge, fallbackSubtitle, host].join(' ');
-    const [fonts, brandMarkSrc] = await Promise.all([
+    const subsetText = ['Lunidex', fallbackTitle, fallbackSubtitle, host].join(' ');
+    const [fonts, brandMarkSrc, showcaseCards] = await Promise.all([
       loadOgFonts(lang, subsetText),
       getOgBrandMarkDataUrl(),
+      loadOgShowcaseCards(),
     ]);
+
+    const fallbackTitleSize = fitOgFontSize(
+      fallbackTitle,
+      [
+        { maxLen: 16, size: 58 },
+        { maxLen: 28, size: 48 },
+        { maxLen: 40, size: 42 },
+      ],
+      38,
+    );
 
     const fallbackImage = new ImageResponse(
       (
-        <OgFrame brandMarkSrc={brandMarkSrc} badge={badge} host={host}>
-          <div style={{ display: 'flex', flex: 1, alignItems: 'center', gap: '48px' }}>
-            <OgArtworkFallback
-              brandMarkSrc={brandMarkSrc}
-              width={320}
-              height={320}
-              label={badge}
-            />
+        <OgFrame
+          brandMarkSrc={brandMarkSrc}
+          accentColor={OG_THEME.primarySolid}
+          host={host}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 flex: 1,
                 justifyContent: 'center',
-                gap: '18px',
+                paddingRight: '28px',
+                gap: '20px',
               }}
             >
               <div
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '50px',
+                  fontSize: `${fallbackTitleSize}px`,
                   fontWeight: 800,
-                  lineHeight: 1.08,
+                  lineHeight: 1.1,
+                  letterSpacing: '-0.02em',
                   color: OG_THEME.text,
                 }}
               >
-                {badge}
+                {fallbackTitle}
               </div>
               <div
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '23px',
-                  fontWeight: 700,
-                  lineHeight: 1.38,
+                  fontSize: '21px',
+                  fontWeight: 600,
+                  lineHeight: 1.45,
                   color: OG_THEME.textSecondary,
                 }}
               >
                 {truncateOgText(fallbackSubtitle, 140)}
               </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                width: '440px',
+                flexShrink: 0,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <OgCardFan cards={showcaseCards} accentColor={OG_THEME.primarySolid} />
             </div>
           </div>
         </OgFrame>
@@ -126,7 +162,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   const { product, prices } = detail;
   const priceSummary = summarizePublicPrice(prices, new Date().toISOString().slice(0, 10));
   const productName = truncateOgText(
-    sanitizeOgText(product.name, badge, 120),
+    sanitizeOgText(product.name, fallbackTitle, 120),
     84,
   );
   const categoryName = sanitizeOgText(product.categoryName, '', 48);
@@ -148,13 +184,20 @@ export async function GET(request: NextRequest): Promise<Response> {
     ? `30d ${formatVariation(priceSummary.thirtyDayPercent)}`
     : '';
 
+  const primaryDelta = priceSummary.thirtyDayPercent ?? priceSummary.sevenDayPercent;
+  const accentColor = primaryDelta !== null && primaryDelta > 0
+    ? OG_THEME.positive
+    : primaryDelta !== null && primaryDelta < 0
+      ? OG_THEME.negative
+      : OG_THEME.primarySolid;
+
   const imageCandidates = product.imageAvailable
     ? getSealedImageCandidates(product.categoryId, product.cardmarketProductId)
     : [];
 
   const subsetText = [
     'Lunidex',
-    badge,
+    fallbackTitle,
     productName,
     eyebrow,
     trendLabel,
@@ -173,8 +216,8 @@ export async function GET(request: NextRequest): Promise<Response> {
   const titleSize = fitOgFontSize(
     productName,
     [
-      { maxLen: 26, size: 50 },
-      { maxLen: 50, size: 42 },
+      { maxLen: 24, size: 50 },
+      { maxLen: 46, size: 42 },
     ],
     36,
   );
@@ -183,8 +226,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     (
       <OgFrame
         brandMarkSrc={brandMarkSrc}
-        badge={badge}
-        footerLeft={expansion || categoryName || undefined}
+        badge={fallbackTitle}
+        accentColor={accentColor}
         host={host}
       >
         <div
@@ -192,49 +235,17 @@ export async function GET(request: NextRequest): Promise<Response> {
             display: 'flex',
             flex: 1,
             alignItems: 'center',
-            gap: '48px',
+            justifyContent: 'space-between',
           }}
         >
-          {/* Left product mat */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: '340px',
-              height: '340px',
-              flexShrink: 0,
-              borderRadius: '18px',
-              background: OG_THEME.surfaceMuted,
-              border: `1px solid ${OG_THEME.border}`,
-              padding: '20px',
-            }}
-          >
-            {productImageSrc ? (
-              // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
-              <img
-                src={productImageSrc}
-                alt={productName}
-                width={300}
-                height={300}
-                style={{ objectFit: 'contain' }}
-              />
-            ) : (
-              <OgArtworkFallback
-                brandMarkSrc={brandMarkSrc}
-                width={300}
-                height={300}
-              />
-            )}
-          </div>
-
-          {/* Right market card */}
+          {/* Left market readout */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
               flex: 1,
               justifyContent: 'center',
+              paddingRight: '36px',
               gap: '16px',
             }}
           >
@@ -243,9 +254,9 @@ export async function GET(request: NextRequest): Promise<Response> {
                 style={{
                   display: 'flex',
                   fontFamily: 'Nunito',
-                  fontSize: '19px',
+                  fontSize: '20px',
                   fontWeight: 700,
-                  color: OG_THEME.textMuted,
+                  color: OG_THEME.primary,
                 }}
               >
                 {eyebrow}
@@ -272,7 +283,7 @@ export async function GET(request: NextRequest): Promise<Response> {
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '10px',
-                  marginTop: '10px',
+                  marginTop: '8px',
                   paddingTop: '18px',
                   borderTop: `1px solid ${OG_THEME.border}`,
                 }}
@@ -291,22 +302,15 @@ export async function GET(request: NextRequest): Promise<Response> {
                 <div
                   style={{
                     display: 'flex',
-                    alignItems: 'center',
-                    gap: '16px',
+                    fontFamily: 'Nunito',
+                    fontSize: '64px',
+                    fontWeight: 800,
+                    lineHeight: 1,
+                    letterSpacing: '-0.02em',
+                    color: OG_THEME.text,
                   }}
                 >
-                  <div
-                    style={{
-                      display: 'flex',
-                      fontFamily: 'Nunito',
-                      fontSize: '48px',
-                      fontWeight: 800,
-                      lineHeight: 1,
-                      color: OG_THEME.text,
-                    }}
-                  >
-                    {currentPriceText}
-                  </div>
+                  {currentPriceText}
                 </div>
 
                 {(sevenDayText || thirtyDayText) ? (
@@ -318,12 +322,17 @@ export async function GET(request: NextRequest): Promise<Response> {
                           ? OG_THEME.positiveSoft
                           : priceSummary.sevenDayPercent < 0
                             ? OG_THEME.negativeSoft
-                            : OG_THEME.surfaceMuted}
+                            : OG_THEME.surface}
                         color={priceSummary.sevenDayPercent > 0
                           ? OG_THEME.positive
                           : priceSummary.sevenDayPercent < 0
                             ? OG_THEME.negative
                             : OG_THEME.textSecondary}
+                        borderColor={priceSummary.sevenDayPercent > 0
+                          ? OG_THEME.positiveBorder
+                          : priceSummary.sevenDayPercent < 0
+                            ? OG_THEME.negativeBorder
+                            : OG_THEME.border}
                       >
                         {sevenDayText}
                       </OgPill>
@@ -335,12 +344,17 @@ export async function GET(request: NextRequest): Promise<Response> {
                           ? OG_THEME.positiveSoft
                           : priceSummary.thirtyDayPercent < 0
                             ? OG_THEME.negativeSoft
-                            : OG_THEME.surfaceMuted}
+                            : OG_THEME.surface}
                         color={priceSummary.thirtyDayPercent > 0
                           ? OG_THEME.positive
                           : priceSummary.thirtyDayPercent < 0
                             ? OG_THEME.negative
                             : OG_THEME.textSecondary}
+                        borderColor={priceSummary.thirtyDayPercent > 0
+                          ? OG_THEME.positiveBorder
+                          : priceSummary.thirtyDayPercent < 0
+                            ? OG_THEME.negativeBorder
+                            : OG_THEME.border}
                       >
                         {thirtyDayText}
                       </OgPill>
@@ -349,6 +363,68 @@ export async function GET(request: NextRequest): Promise<Response> {
                 ) : null}
               </div>
             ) : null}
+          </div>
+
+          {/* Right luminous dark-glass pedestal */}
+          <div
+            style={{
+              display: 'flex',
+              width: '380px',
+              flexShrink: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                position: 'relative',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '364px',
+                height: '364px',
+                borderRadius: '24px',
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: '1px solid rgba(196, 212, 255, 0.24)',
+                padding: '26px',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '24px',
+                  left: '24px',
+                  width: '316px',
+                  height: '316px',
+                  display: 'flex',
+                  borderRadius: '999px',
+                  backgroundImage:
+                    'radial-gradient(circle, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.06) 58%, transparent 78%)',
+                }}
+              />
+              {productImageSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
+                <img
+                  src={productImageSrc}
+                  alt={productName}
+                  width={310}
+                  height={310}
+                  style={{
+                    position: 'relative',
+                    width: '310px',
+                    height: '310px',
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <OgArtworkFallback
+                  brandMarkSrc={brandMarkSrc}
+                  width={280}
+                  height={280}
+                />
+              )}
+            </div>
           </div>
         </div>
       </OgFrame>

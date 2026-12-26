@@ -2960,5 +2960,13 @@ team: '队伍',
       iv_range: 'IV: {{min}}–{{max}}',
       perfect_iv: '完美IV (31)',
     },
+    og: {
+      height: '身高',
+      weight: '体重',
+      bst: '种族值',
+      pillar_pokedex: '图鉴',
+      pillar_tcg: '集换式卡牌',
+      pillar_teams: '队伍',
+    },
   }
 };

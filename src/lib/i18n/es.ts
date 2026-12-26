@@ -2967,5 +2967,13 @@ team: 'Equipo',
       iv_range: 'IV: {{min}}–{{max}}',
       perfect_iv: 'IV perfecto (31)',
     },
+    og: {
+      height: 'Altura',
+      weight: 'Peso',
+      bst: 'BST',
+      pillar_pokedex: 'Pokédex',
+      pillar_tcg: 'JCC',
+      pillar_teams: 'Equipos',
+    },
   }
 };

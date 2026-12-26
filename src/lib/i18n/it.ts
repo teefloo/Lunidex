@@ -2959,5 +2959,13 @@ team: 'Squadra',
       iv_range: 'IV: {{min}}–{{max}}',
       perfect_iv: 'IV perfetto (31)',
     },
+    og: {
+      height: 'Altezza',
+      weight: 'Peso',
+      bst: 'BST',
+      pillar_pokedex: 'Pokédex',
+      pillar_tcg: 'GCC',
+      pillar_teams: 'Squadre',
+    },
   }
 };
