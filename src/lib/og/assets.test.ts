@@ -70,6 +70,28 @@ describe('OG image assets', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('sends the Cardmarket Referer header for Cardmarket S3 product images', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(PNG_SIGNATURE, {
+      status: 200,
+      headers: { 'content-type': 'image/png' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const url = 'https://product-images.s3.cardmarket.com/52/895574/895574.png';
+    const result = await loadTrustedOgImageDataUrl(url);
+
+    expect(result).toMatch(/^data:image\/png;base64,/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Referer: 'https://www.cardmarket.com/',
+        }),
+      }),
+    );
+  });
+
   it('rejects path traversal and loads a real public asset safely', async () => {
     await expect(loadLocalPublicImageDataUrl('/../package.json')).resolves.toBe('');
     await expect(loadLocalPublicImageDataUrl('//evil.com/x.png')).resolves.toBe('');

@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getPostgresClient: vi.fn(),
   getPublicSealedProductCached: vi.fn(),
+  getSealedImageUrl: vi.fn(),
+  loadFirstTrustedOgImageDataUrl: vi.fn(),
   loadOgFonts: vi.fn(),
   optimizeOgImageResponse: vi.fn((image: unknown) => Promise.resolve(image)),
   getOgBrandMarkDataUrl: vi.fn(),
@@ -15,6 +17,16 @@ vi.mock('@/lib/database/postgres', () => ({
 vi.mock('@/lib/tcg-sealed-public-cache', () => ({
   getPublicSealedProductCached: mocks.getPublicSealedProductCached,
 }));
+vi.mock('@/lib/tcg-sealed-server', () => ({
+  getSealedImageUrl: mocks.getSealedImageUrl,
+}));
+vi.mock('@/lib/og/assets', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/og/assets')>();
+  return {
+    ...actual,
+    loadFirstTrustedOgImageDataUrl: mocks.loadFirstTrustedOgImageDataUrl,
+  };
+});
 vi.mock('@/lib/og/fonts', () => ({ loadOgFonts: mocks.loadOgFonts }));
 vi.mock('@/lib/og/optimize-png', () => ({
   optimizeOgImageResponse: mocks.optimizeOgImageResponse,
@@ -82,7 +94,14 @@ describe('Sealed OG route', () => {
 
   it('returns HTTP 200 with public cache headers when product is found', async () => {
     const fakeSql = {};
+    const tMock = vi.fn(
+      (_key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? '',
+    );
+    const imageUrls = ['https://product-images.s3.cardmarket.com/52/123456/123456.png'];
+    mocks.getServerTForLanguage.mockReturnValue(tMock);
     mocks.getPostgresClient.mockReturnValue(fakeSql);
+    mocks.getSealedImageUrl.mockResolvedValue(imageUrls);
+    mocks.loadFirstTrustedOgImageDataUrl.mockResolvedValue('data:image/png;base64,AA==');
     mocks.getPublicSealedProductCached.mockResolvedValue({
       product: {
         id: 42,
@@ -91,7 +110,7 @@ describe('Sealed OG route', () => {
         categoryId: 52,
         cardmarketProductId: 123456,
         expansionId: 'sv8pt5',
-        imageAvailable: false,
+        imageAvailable: true,
       },
       prices: [
         { sourceAt: '2026-12-20T00:00:00.000Z', metrics: { trendCents: 6500 } },
@@ -106,6 +125,15 @@ describe('Sealed OG route', () => {
       expect(response.headers.get(header)).toBe(value);
     }
     expect(mocks.getPublicSealedProductCached).toHaveBeenCalledWith(fakeSql, 42);
+    expect(mocks.getSealedImageUrl).toHaveBeenCalledWith(fakeSql, 42);
+    expect(mocks.loadFirstTrustedOgImageDataUrl).toHaveBeenCalledWith(imageUrls);
+    expect(tMock).toHaveBeenCalledWith('tcg.sealed.public_market.latest_trend', {
+      defaultValue: 'Latest trend',
+    });
+    expect(tMock).not.toHaveBeenCalledWith(
+      'tcg.sealed.public_market.trend_price',
+      expect.anything(),
+    );
     expect(mocks.loadOgFonts).toHaveBeenCalledTimes(1);
   });
 });

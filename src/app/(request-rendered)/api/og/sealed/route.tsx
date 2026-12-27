@@ -1,7 +1,6 @@
 import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
 
-import { getSealedImageCandidates } from '@primedex/core/lib/sealed-catalogue';
 import { getPostgresClient } from '@/lib/database/postgres';
 import { isSupportedLanguage, type SupportedLanguage } from '@/lib/languages';
 import { loadFirstTrustedOgImageDataUrl } from '@/lib/og/assets';
@@ -25,6 +24,7 @@ import {
   publicExpansionName,
   summarizePublicPrice,
 } from '@/lib/tcg-sealed-public-market';
+import { getSealedImageUrl } from '@/lib/tcg-sealed-server';
 
 export const runtime = 'nodejs';
 
@@ -173,15 +173,26 @@ export async function GET(request: NextRequest): Promise<Response> {
   );
   const eyebrow = [categoryName, expansion].filter(Boolean).join(' · ');
 
-  const trendLabel = t('tcg.sealed.public_market.trend_price', { defaultValue: 'Trend price' });
+  const trendLabel = t('tcg.sealed.public_market.latest_trend', { defaultValue: 'Latest trend' });
   const currentPriceText = priceSummary.currentCents !== null
     ? formatEur(priceSummary.currentCents, lang)
     : '';
+  const daySuffix = lang === 'fr'
+    ? 'j'
+    : lang === 'de'
+      ? 'T'
+      : lang === 'ja'
+        ? '日'
+        : lang === 'ko'
+          ? '일'
+          : lang === 'zh'
+            ? '天'
+            : 'd';
   const sevenDayText = priceSummary.sevenDayPercent !== null
-    ? `7d ${formatVariation(priceSummary.sevenDayPercent)}`
+    ? `7${daySuffix} ${formatVariation(priceSummary.sevenDayPercent)}`
     : '';
   const thirtyDayText = priceSummary.thirtyDayPercent !== null
-    ? `30d ${formatVariation(priceSummary.thirtyDayPercent)}`
+    ? `30${daySuffix} ${formatVariation(priceSummary.thirtyDayPercent)}`
     : '';
 
   const primaryDelta = priceSummary.thirtyDayPercent ?? priceSummary.sevenDayPercent;
@@ -191,8 +202,8 @@ export async function GET(request: NextRequest): Promise<Response> {
       ? OG_THEME.negative
       : OG_THEME.primarySolid;
 
-  const imageCandidates = product.imageAvailable
-    ? getSealedImageCandidates(product.categoryId, product.cardmarketProductId)
+  const imageCandidates = sql && id !== null && product.imageAvailable
+    ? await getSealedImageUrl(sql, id).catch(() => [])
     : [];
 
   const subsetText = [
