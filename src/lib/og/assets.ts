@@ -5,8 +5,8 @@ import { getTrustedOgImageUrl, isTrustedOgFontUrl } from './trusted-hosts';
 
 export { getTrustedOgImageUrl, isTrustedOgFontUrl };
 
-const MAX_OG_IMAGE_BYTES = 2 * 1024 * 1024;
-const OG_IMAGE_FETCH_TIMEOUT_MS = 2500;
+const MAX_OG_IMAGE_BYTES = 4 * 1024 * 1024;
+const OG_IMAGE_FETCH_TIMEOUT_MS = 4000;
 
 type DetectedOgMimeType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/avif';
 
@@ -103,8 +103,14 @@ async function fetchOgImageDataUrl(url: string): Promise<string> {
   const timeoutId = setTimeout(() => controller.abort(), OG_IMAGE_FETCH_TIMEOUT_MS);
 
   try {
+    const headers: Record<string, string> = {
+      Accept: 'image/png,image/jpeg,image/webp,image/avif;q=0.9,*/*;q=0.1',
+    };
+    if (new URL(url).hostname.toLowerCase() === 'product-images.s3.cardmarket.com') {
+      headers.Referer = 'https://www.cardmarket.com/';
+    }
     const response = await fetch(url, {
-      headers: { Accept: 'image/png,image/jpeg,image/webp,image/avif;q=0.9,*/*;q=0.1' },
+      headers,
       signal: controller.signal,
     });
     if (!response.ok) return '';
