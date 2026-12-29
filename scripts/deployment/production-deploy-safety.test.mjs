@@ -631,17 +631,10 @@ test('compose.coolify.yaml preserves the compose.production.yaml runtime contrac
     egress: {},
   });
 
-  const {
-    env_file: _prodEnvFile,
-    networks: _prodNetworks,
-    volumes: _prodVolumes,
-    ...prodAppRest
-  } = productionCompose.services.app;
-  const {
-    env_file: _coolifyEnvFile,
-    networks: _coolifyNetworks,
-    volumes: _coolifyVolumes,
-    ...coolifyAppRest
-  } = coolifyCompose.services.app;
-  assert.deepEqual(coolifyAppRest, prodAppRest);
+  const omitKeys = (obj, keys) =>
+    Object.fromEntries(Object.entries(obj).filter(([key]) => !keys.includes(key)));
+  assert.deepEqual(
+    omitKeys(coolifyCompose.services.app, ['env_file', 'networks', 'volumes']),
+    omitKeys(productionCompose.services.app, ['env_file', 'networks', 'volumes']),
+  );
 });

@@ -15,7 +15,7 @@ import { supportedLanguages, type SupportedLanguage } from '@/lib/languages';
 import { getTCGCardImageCandidates, getTCGSetImageCandidates } from '@/lib/tcg-images';
 import { buildTCGDetailPath, getTCGSetCardCount, getTCGSetPreviewCards, isIndexableTCGSetCardList } from '@/lib/tcg-seo';
 import { serializeJsonLd } from '@/lib/json-ld';
-import { SITE_NAME, SITE_URL } from '@/lib/site';
+import { SITE_URL } from '@/lib/site';
 import { normalizeTCGCardLanguage, type TCGCardLanguage } from '@/lib/tcg-language';
 import { getTCGRarityLabel } from '@/lib/tcg-labels';
 import { isEditorialIndexable } from '@/lib/editorial';

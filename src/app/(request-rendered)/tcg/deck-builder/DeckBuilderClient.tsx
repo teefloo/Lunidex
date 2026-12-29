@@ -180,20 +180,24 @@ export default function DeckBuilderClient() {
                   <div
                     key={deck.id}
                     className={cn(
-                      'tcg-deck-entry flex items-center justify-between gap-2 rounded-lg border px-3 py-2 cursor-pointer transition-colors',
+                      'tcg-deck-entry flex items-center justify-between gap-2 rounded-lg border px-3 py-2 transition-colors',
                       selectedDeckId === deck.id
                         ? 'border-primary/40 bg-primary/10'
                         : 'border-border bg-card/40 hover:border-foreground/25',
                     )}
-                    onClick={() => setSelectedDeckId(deck.id)}
                   >
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDeckId(deck.id)}
+                      aria-pressed={selectedDeckId === deck.id}
+                      className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md min-h-11 py-1"
+                    >
                       <p className="truncate text-xs font-semibold text-foreground/85">{deck.name}</p>
                       <p className="text-[11px] tabular-nums text-foreground/40">
                         {deck.cards.reduce((sum, c) => sum + c.quantity, 0)}/{MAX_DECK_SIZE}
                       </p>
-                    </div>
-                    <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                    </button>
+                    <div className="shrink-0">
                       <HoldToConfirm
                         onConfirm={() => {
                           deleteDeck(deck.id);
@@ -210,7 +214,7 @@ export default function DeckBuilderClient() {
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </HoldToConfirm>
-                    </span>
+                    </div>
                   </div>
                 ))
               )}

@@ -24,7 +24,6 @@ export default async function Image({ params }: { params: Promise<{ name: string
   } catch {
     const image = await loadDefaultOgImage();
     return new ImageResponse(
-      // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
       <img src={image} alt={alt} width={size.width} height={size.height} style={{ objectFit: 'cover' }} />,
       { ...size },
     );
