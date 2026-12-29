@@ -370,6 +370,7 @@ export function useSupabaseSync(): void {
   const enabled = ctx?.enabled ?? false;
   const loading = ctx?.loading ?? false;
   const sessionStatus = ctx?.sessionStatus;
+  const retrySession = ctx?.retrySession;
   const hasHydrated = usePrimeDexStore((state) => state._hasHydrated);
   const userId = user?.id ?? null;
   const [onlineVersion, setOnlineVersion] = useState(0);
@@ -663,7 +664,7 @@ export function useSupabaseSync(): void {
             persistLocalSnapshotToIdb(pickSyncState(), true);
             pendingIdbPersistedForUserRef.current = userId;
           }
-          ctx?.retrySession?.();
+          retrySession?.();
           hasInitializedRef.current = false;
           rollbackPendingChange('unauthenticated');
           return;
@@ -869,7 +870,7 @@ export function useSupabaseSync(): void {
             status: error.status,
             error_type: 'AuthExpired',
           });
-          ctx?.retrySession?.();
+          retrySession?.();
           hasInitializedRef.current = false;
           resetSession('unauthenticated');
           return;
@@ -938,7 +939,7 @@ export function useSupabaseSync(): void {
       unregisterRetry();
       unsubscribe?.();
     };
-  }, [enabled, hasHydrated, i18n, loading, onlineVersion, sessionStatus, userId]);
+  }, [enabled, hasHydrated, i18n, loading, onlineVersion, retrySession, sessionStatus, userId]);
 }
 
 // Kept as a source-compatible alias for existing deep imports.

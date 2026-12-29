@@ -282,7 +282,6 @@ export async function renderPokemonOgImageResponse({
               }}
             />
             {artworkSrc ? (
-              // eslint-disable-next-line @next/next/no-img-element -- satori requires a raw img element.
               <img
                 src={artworkSrc}
                 alt={displayName}
