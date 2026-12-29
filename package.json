@@ -86,7 +86,7 @@
     "jsdom": "^28.1.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "next": {
