@@ -46,8 +46,9 @@ const displayFont = localFont({
   src: '../lib/fonts/Nunito[wght].ttf',
   weight: '200 1000',
   variable: '--font-nunito',
-  display: 'optional',
-  preload: false,
+  display: 'swap',
+  preload: true,
+  adjustFontFallback: 'Arial',
 });
 
 const brandPixelFont = localFont({

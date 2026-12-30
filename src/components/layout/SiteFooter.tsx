@@ -267,7 +267,6 @@ export default async function SiteFooter({ compact = false, language: requestedL
             links={guideLinks}
             localize={localizedHref}
             listClassName="site-footer__guide-links"
-            collapsible
           />
 
           <FooterLinkGroup
