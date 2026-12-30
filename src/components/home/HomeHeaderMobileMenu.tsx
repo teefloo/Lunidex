@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Menu } from 'lucide-react';
 import { HomeCollectionEntry } from './HomeCollectionEntry';
 import LunidexLogo from '@/components/ui/LunidexLogo';
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -63,7 +64,7 @@ export default function HomeHeaderMobileMenu({
           title={menuLabel}
           className="field-mobile-menu-trigger"
         >
-          <span>{menuLabel}</span>
+          <Menu className="h-4 w-4" aria-hidden="true" />
         </SheetTrigger>
         <SheetContent
           id="lunidex-home-mobile-menu"

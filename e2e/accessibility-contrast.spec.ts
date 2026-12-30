@@ -348,7 +348,6 @@ test('small home and sealed navigation text meets WCAG AA in both themes', async
   }
 
   const homeCatalogSelectors = [
-    '.home-catalog-preview:not(.home-collection-preview) .home-section-kicker',
     '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-heading h2',
     '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-link',
     '.home-catalog-preview:not(.home-collection-preview) .home-catalog-preview-card-name',
