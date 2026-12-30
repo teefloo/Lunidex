@@ -4,6 +4,7 @@
    ════════════════════════════════════════════════════════════════════ */
 
 html:has(.lunidex-home) {
+  position: relative;
   scroll-padding-top: calc(4.2rem + env(safe-area-inset-top));
 }
 

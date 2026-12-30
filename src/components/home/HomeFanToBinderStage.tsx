@@ -649,6 +649,7 @@ export function HomeFanToBinderStage({ language, heroCopy }: HomeFanToBinderStag
                             width={384}
                             height={536}
                             sizes={STAGE_IMAGE_SIZES}
+                            loading="eager"
                             unoptimized
                             className="home-binder-card-image"
                             draggable={false}
