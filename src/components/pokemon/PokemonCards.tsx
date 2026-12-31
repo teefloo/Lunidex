@@ -7,7 +7,6 @@ import { getPokemonCards } from '@/lib/api/tcg';
 import type { TCGCard } from '@/types/tcg';
 import { pokemonKeys } from '@/lib/api/keys';
 import { ExternalLink, Loader2 } from 'lucide-react';
-import { motion, Variants } from 'framer-motion';
 import { useTranslation } from '@/lib/i18n';
 import { useMounted } from '@/hooks/useMounted';
 import { usePrimeDexStore } from '@/store/primedex';
@@ -56,14 +55,14 @@ export const PokemonCards: React.FC<PokemonCardsProps> = ({ name, localizedName 
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 p-12 text-center min-h-[300px] glass-panel rounded-sm">
+      <div className="flex flex-col items-center justify-center gap-3 p-12 text-center min-h-[300px] glass-panel rounded-[var(--radius-surface)]">
         <p className="text-sm font-bold text-foreground/70">
           {t('detail.cards_error', { defaultValue: 'Card data could not be loaded. Please try again.' })}
         </p>
         <button
           type="button"
           onClick={() => void refetch()}
-          className="inline-flex min-h-11 items-center rounded-sm border border-primary/30 px-4 py-2 text-sm font-bold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-primary/30 px-4 py-2 text-sm font-bold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         >
           {t('common.retry', { defaultValue: 'Retry' })}
         </button>
@@ -73,32 +72,25 @@ export const PokemonCards: React.FC<PokemonCardsProps> = ({ name, localizedName 
 
   if (!cards || cards.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 text-center min-h-[300px] glass-panel rounded-sm">
-        <p className="text-foreground/50 font-bold uppercase tracking-widest text-sm mb-2">
+      <div className="flex flex-col items-center justify-center p-12 text-center min-h-[300px] glass-panel rounded-[var(--radius-surface)]">
+        <p className="text-foreground/80 font-bold text-sm mb-2">
           {t('detail.no_cards_found', { defaultValue: 'No cards found' })}
         </p>
-        <p className="text-xs text-foreground/40">
+        <p className="text-xs text-muted-foreground">
           {t('detail.no_cards_desc', { defaultValue: 'There might not be any cards available for this Pokémon yet.' })}
         </p>
+        <Link
+          href={`${localeHref(`/tcg?q=${encodeURIComponent(queryName)}`)}&tcgLang=${encodeURIComponent(tcgLang)}`}
+          className="mt-4 inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-primary/30 px-4 py-2 text-sm font-bold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        >
+          {t('detail.cards_open_catalog', { defaultValue: 'Open in TCG catalog' })}
+        </Link>
       </div>
     );
   }
 
-  const containerVariants: Variants = {
-    hidden: { opacity: 0 },
-    show: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1 }
-    }
-  };
-
-  const itemVariants: Variants = {
-    hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } }
-  };
-
   return (
-    <div className="glass-panel rounded-sm p-4 sm:p-5 md:p-7">
+    <div className="glass-panel rounded-[var(--radius-surface)] p-4 sm:p-5 md:p-7">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
         <h3 className="flex items-center gap-3 text-2xl font-black">
           <span className="text-foreground/90">{t('detail.cards')}</span>
@@ -108,20 +100,15 @@ export const PokemonCards: React.FC<PokemonCardsProps> = ({ name, localizedName 
         </h3>
         <Link
           href={`${localeHref(`/tcg?q=${encodeURIComponent(queryName)}`)}&tcgLang=${encodeURIComponent(tcgLang)}`}
-          className="inline-flex min-h-11 items-center rounded-sm px-2 text-sm font-bold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] px-2 text-sm font-bold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         >
           {t('detail.cards_open_catalog', { defaultValue: 'Open in TCG catalog' })}
         </Link>
       </div>
 
-      <motion.div
-        variants={containerVariants}
-        initial="hidden"
-        animate="show"
-        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-x-4 gap-y-7 md:max-lg:pe-14 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] sm:gap-x-5 sm:gap-y-8 xl:grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))]"
-      >
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-x-4 gap-y-7 md:max-lg:pe-14 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] sm:gap-x-5 sm:gap-y-8 xl:grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))]">
         {cards.map((card) => (
-          <motion.div key={card.id} variants={itemVariants} className="relative z-10 flex w-full min-w-0 flex-col items-center">
+          <div key={card.id} className="relative z-10 flex w-full min-w-0 flex-col items-center">
             <TCGHolographicCard
               card={card}
               alt={[card.name, card.set?.name, card.localId].filter(Boolean).join(', ')}
@@ -147,14 +134,14 @@ export const PokemonCards: React.FC<PokemonCardsProps> = ({ name, localizedName 
                 href={localeHref(buildTCGDetailPath('cards', card.id, tcgLang))}
                 aria-label={t('tcg.open_card_detail', { name: card.name })}
                 title={t('tcg.open_card_detail', { name: card.name })}
-                className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-foreground/45 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
               >
                 <ExternalLink className="size-4" aria-hidden="true" />
               </Link>
             </div>
-          </motion.div>
+          </div>
         ))}
-      </motion.div>
+      </div>
 
       <TCGCardDetailModal 
         card={selectedCard}

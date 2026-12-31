@@ -687,19 +687,19 @@ export function PokemonDetailClient({
             <div className="relative mb-8 -mx-4 px-4 md:mx-0 md:px-0 pb-4 overflow-visible">
               <div className="flex items-start gap-2">
                 <TabsList aria-label={t('detail.about')} className="flex min-w-0 flex-1 min-h-[3.5rem] rounded-sm bg-secondary/30 p-1 border border-border/40 gap-1 justify-start overflow-x-auto scrollbar-hide md:grid md:h-auto md:grid-cols-5 md:overflow-x-hidden">
-                <TabsTrigger value="about" className="whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:min-h-11 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <TabsTrigger value="about" className="min-h-11 whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                   {t('detail.about')}
                 </TabsTrigger>
-                <TabsTrigger value="stats" className="whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:min-h-11 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <TabsTrigger value="stats" className="min-h-11 whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                   {t('detail.stats')}
                 </TabsTrigger>
-                <TabsTrigger value="evolution" className="whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:min-h-11 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <TabsTrigger value="evolution" className="min-h-11 whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                   {t('detail.evolution')}
                 </TabsTrigger>
-                <TabsTrigger value="moves" className="whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:min-h-11 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <TabsTrigger value="moves" className="min-h-11 whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                   {t('detail.moveset')}
                 </TabsTrigger>
-                <TabsTrigger value="cards" className="whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:min-h-11 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <TabsTrigger value="cards" className="min-h-11 whitespace-nowrap flex-1 px-3 py-2.5 md:min-w-0 md:h-auto md:flex-none md:whitespace-normal md:break-words md:px-3 md:py-2 md:leading-tight rounded-sm text-[11px] md:text-xs font-black uppercase transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                   {t('detail.cards')}
                 </TabsTrigger>
               </TabsList>
@@ -1077,14 +1077,14 @@ export function PokemonDetailClient({
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={localeHref(`/tcg?q=${encodeURIComponent(pokemon.name)}`)}
-                          className="flex items-center gap-1.5 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider bg-secondary/50 text-foreground/80 border border-border/60 hover:bg-secondary/80 hover:text-foreground transition-all"
+                          className="flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-[var(--radius-control)] text-[11px] font-black uppercase tracking-wider bg-secondary/50 text-foreground/80 border border-border/60 hover:bg-secondary/80 hover:text-foreground transition-all"
                         >
                           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> {t('tcg.page_heading')}
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />
                         </Link>
                         <Link
                           href={localeHref(`/breeding?pokemon=${pokemon.name}`)}
-                          className="flex items-center gap-1.5 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-all"
+                          className="flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-[var(--radius-control)] text-[11px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-all"
                         >
                           <Egg className="h-3.5 w-3.5" aria-hidden="true" /> Breeding Calculator
                           <ExternalLink className="h-3 w-3" aria-hidden="true" />

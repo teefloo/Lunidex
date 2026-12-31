@@ -332,7 +332,7 @@ export default function EVIVCalculator() {
                 <span className="text-[11px] font-bold uppercase tracking-widest text-foreground w-16 shrink-0">
                   {statLabelKey[key]}
                 </span>
-                <span className="text-xs font-black text-red-400">
+                <span className="text-xs font-black text-red-700 dark:text-red-300">
                   {t('ev_iv.no_iv_match', { defaultValue: 'No matching IV range' })}
                 </span>
               </div>

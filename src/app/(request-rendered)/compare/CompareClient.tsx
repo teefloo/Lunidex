@@ -37,6 +37,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { cn, formatId } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { RecoverableError } from '@/components/ui/RecoverableError';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from '@/lib/i18n';
 import { useClientLanguage, useLocaleHref } from '@/hooks/useLocaleHref';
@@ -74,7 +75,13 @@ export default function CompareClient() {
   const [compareSearch, setCompareSearch] = useState('');
 
   const resolvedLang = useClientLanguage();
-  const { data: allPokemon } = useQuery({
+  const {
+    data: allPokemon,
+    isError: isSearchIndexError,
+    isFetching: isSearchIndexFetching,
+    error: searchIndexError,
+    refetch: refetchSearchIndex,
+  } = useQuery({
     queryKey: ['compare-search-index'],
     queryFn: getAllPokemonSearchIndex,
     staleTime: 24 * 60 * 60 * 1000,
@@ -320,6 +327,19 @@ export default function CompareClient() {
           </div>
 
           {compareSearch.trim().length > 0 && (
+            isSearchIndexError && !allPokemon ? (
+              <RecoverableError
+                title={t('common.load_failed')}
+                description={t('common.load_failed')}
+                error={searchIndexError}
+                onRetry={() => void refetchSearchIndex()}
+                retrying={isSearchIndexFetching}
+                retryLabel={t('common.retry')}
+                retryingLabel={t('common.loading')}
+                compact
+                className="mt-5"
+              />
+            ) : (
             <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {searchResults.length > 0 ? searchResults.map((pokemon) => {
                 const speciesNames = pokemon.pokemon_v2_pokemonspecy?.pokemon_v2_pokemonspeciesnames || [];
@@ -363,6 +383,7 @@ export default function CompareClient() {
                 </div>
               )}
               </div>
+            )
           )}
         </section>
 
@@ -672,8 +693,9 @@ export default function CompareClient() {
                     style={{ '--type-color': `${color}20` } as React.CSSProperties}
                   >
                     <button 
+                      type="button"
                       onClick={() => handleRemoveFromCompare(p.id)}
-                      className="absolute top-4 right-4 z-20 p-2 rounded-full bg-secondary/50 hover:bg-destructive/20 hover:text-destructive transition-colors"
+                      className="touch-target absolute top-4 right-4 z-20 flex min-h-11 min-w-11 items-center justify-center rounded-full bg-secondary/50 p-2 hover:bg-destructive/20 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
                       aria-label={t('card.remove_compare')}
                     >
                       <X className="w-4 h-4" />

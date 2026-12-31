@@ -420,8 +420,9 @@ export default function TeamClient() {
                       >
                         {!isSharedTeam && (
                           <button
+                            type="button"
                             onClick={() => removeFromTeam(p.id)}
-                            className="touch-target absolute top-2 right-2 z-20 rounded-full bg-secondary/50 p-2 text-foreground/55 hover:text-destructive hover:bg-destructive/10 sm:opacity-0 sm:group-hover:opacity-100 transition-[color,background-color,opacity]"
+                            className="touch-target absolute top-2 right-2 z-20 flex min-h-11 min-w-11 items-center justify-center rounded-full bg-secondary/50 p-2 text-foreground/55 hover:text-destructive hover:bg-destructive/10 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 sm:focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-[color,background-color,opacity]"
                             aria-label={t('card.remove_team')}
                           >
                             <X className="w-4 h-4" />

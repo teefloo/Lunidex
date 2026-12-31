@@ -40,6 +40,7 @@ export default function NuzlockeClient() {
   const [newRunGame, setNewRunGame] = useState('');
   const [routeName, setRouteName] = useState('');
   const [pokemonSearch, setPokemonSearch] = useState('');
+  const [isPokemonDropdownOpen, setIsPokemonDropdownOpen] = useState(false);
   const [selectedPokemon, setSelectedPokemon] = useState<{ id: number; name: string; displayName: string } | null>(null);
   const localeHref = useLocaleHref();
 
@@ -98,6 +99,7 @@ export default function NuzlockeClient() {
     });
     setRouteName('');
     setPokemonSearch('');
+    setIsPokemonDropdownOpen(false);
     setSelectedPokemon(null);
   };
 
@@ -162,14 +164,16 @@ export default function NuzlockeClient() {
                 value={newRunName}
                 onChange={(e) => setNewRunName(e.target.value)}
                 placeholder={t('nuzlocke.run_name_placeholder', { defaultValue: 'Run name...' })}
-                className="h-9 w-full rounded-sm border border-border/70 bg-muted/40 px-3 text-xs text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
+                aria-label={t('nuzlocke.run_name_placeholder', { defaultValue: 'Run name...' })}
+                className="h-11 w-full rounded-sm border border-border/70 bg-muted/40 px-3 text-xs text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               <input
                 type="text"
                 value={newRunGame}
                 onChange={(e) => setNewRunGame(e.target.value)}
                 placeholder={t('nuzlocke.game_placeholder', { defaultValue: 'Game (e.g. Emerald)...' })}
-                className="h-9 w-full rounded-sm border border-border/70 bg-muted/40 px-3 text-xs text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
+                aria-label={t('nuzlocke.game_placeholder', { defaultValue: 'Game (e.g. Emerald)...' })}
+                className="h-11 w-full rounded-sm border border-border/70 bg-muted/40 px-3 text-xs text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               <Button size="sm" className="w-full" onClick={handleCreateRun}>
                 <Plus className="h-3.5 w-3.5" />
@@ -184,27 +188,31 @@ export default function NuzlockeClient() {
                   <div
                     key={run.id}
                     className={cn(
-                      'flex items-center justify-between gap-2 rounded-sm border px-3 py-2 cursor-pointer transition-colors',
+                      'flex items-center justify-between gap-1 rounded-sm border transition-colors',
                       selectedRunId === run.id
                         ? 'border-primary/40 bg-primary/10'
                         : 'border-border/60 bg-card/40 hover:border-border/90',
                     )}
-                    onClick={() => setSelectedRunId(run.id)}
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-foreground/85">{run.name}</p>
-                      <p className="text-[11px] text-foreground/40">{run.game} · {run.encounters.length} {t('nuzlocke.encounters', { defaultValue: 'encounters' })}</p>
-                    </div>
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      onClick={() => setSelectedRunId(run.id)}
+                      aria-pressed={selectedRunId === run.id}
+                      className="min-h-11 min-w-0 flex-1 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                    >
+                      <p className="truncate text-xs font-bold text-foreground/85">{run.name}</p>
+                      <p className="text-[11px] text-foreground/40">{run.game} · {run.encounters.length} {t('nuzlocke.encounters', { defaultValue: 'encounters' })}</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
                         deleteRun(run.id);
                         if (selectedRunId === run.id) setSelectedRunId(null);
                       }}
-                      className="shrink-0 text-foreground/30 hover:text-destructive transition-colors"
+                      aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                      className="touch-target flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm text-foreground/45 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 ))
@@ -251,9 +259,20 @@ export default function NuzlockeClient() {
                       value={routeName}
                       onChange={(e) => setRouteName(e.target.value)}
                       placeholder={t('nuzlocke.route_placeholder', { defaultValue: 'Route / location name...' })}
-                      className="h-10 rounded-sm border border-border/70 bg-muted/40 px-3 text-sm text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
+                      aria-label={t('nuzlocke.route_placeholder', { defaultValue: 'Route / location name...' })}
+                      className="h-11 rounded-sm border border-border/70 bg-muted/40 px-3 text-sm text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
-                    <div className="relative">
+                    <div
+                      className="relative"
+                      onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget)) {
+                          setIsPokemonDropdownOpen(false);
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') setIsPokemonDropdownOpen(false);
+                      }}
+                    >
                       <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-3">
                         <Search className="h-4 w-4 text-foreground/30" />
                       </div>
@@ -263,11 +282,16 @@ export default function NuzlockeClient() {
                         onChange={(e) => {
                           setPokemonSearch(e.target.value);
                           setSelectedPokemon(null);
+                          setIsPokemonDropdownOpen(true);
+                        }}
+                        onFocus={() => {
+                          if (pokemonSearch.trim().length > 0) setIsPokemonDropdownOpen(true);
                         }}
                         placeholder={t('nuzlocke.pokemon_placeholder', { defaultValue: 'Search Pokémon caught...' })}
-                        className="h-10 w-full rounded-sm border border-border/70 bg-muted/40 pl-9 pr-3 text-sm text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
+                        aria-label={t('nuzlocke.pokemon_placeholder', { defaultValue: 'Search Pokémon caught...' })}
+                        className="h-11 w-full rounded-sm border border-border/70 bg-muted/40 pl-9 pr-3 text-sm text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
-                      {pokemonResults.length > 0 && !selectedPokemon && (
+                      {isPokemonDropdownOpen && pokemonResults.length > 0 && !selectedPokemon && (
                         <div className="absolute z-20 mt-1 w-full rounded-sm border border-border/70 bg-card shadow-lg">
                           {pokemonResults.map((p) => {
                             const localized = p.pokemon_v2_pokemonspecy?.pokemon_v2_pokemonspeciesnames.find((n) => n.pokemon_v2_language?.name === resolvedLang);
@@ -279,8 +303,9 @@ export default function NuzlockeClient() {
                                 onClick={() => {
                                   setSelectedPokemon({ id: p.id, name: p.name, displayName });
                                   setPokemonSearch('');
+                                  setIsPokemonDropdownOpen(false);
                                 }}
-                                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50"
+                                className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               >
                                 {displayName} <span className="text-foreground/30 text-xs">#{String(p.id).padStart(3, '0')}</span>
                               </button>
@@ -344,24 +369,27 @@ export default function NuzlockeClient() {
                                     key={status}
                                     type="button"
                                     onClick={() => updateStatus(selectedRun.id, encounter.id, status)}
+                                    aria-pressed={active}
+                                    aria-label={t(STATUS_CONFIG[status].labelKey, { defaultValue: STATUS_CONFIG[status].fallback })}
                                     title={t(STATUS_CONFIG[status].labelKey, { defaultValue: STATUS_CONFIG[status].fallback })}
                                     className={cn(
-                                      'flex h-7 w-7 items-center justify-center rounded-sm border transition-colors',
+                                      'touch-target flex h-11 w-11 items-center justify-center rounded-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                       active
                                         ? `border-current bg-current/10 ${STATUS_CONFIG[status].color}`
-                                        : 'border-border/50 text-foreground/25 hover:text-foreground/50',
+                                        : 'border-border/50 text-foreground/40 hover:text-foreground/70',
                                     )}
                                   >
-                                    <Icon className="h-3.5 w-3.5" />
+                                    <Icon className="h-4 w-4" aria-hidden="true" />
                                   </button>
                                 );
                               })}
                               <button
                                 type="button"
                                 onClick={() => removeEncounter(selectedRun.id, encounter.id)}
-                                className="ml-1 text-foreground/25 hover:text-destructive"
+                                aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                                className="touch-target ml-1 flex h-11 w-11 items-center justify-center rounded-sm text-foreground/40 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
                               </button>
                             </div>
                           </div>

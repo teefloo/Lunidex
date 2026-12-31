@@ -3,7 +3,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from '@/lib/i18n';
 import { Trophy, Target, Info } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 import { getPokemonMovesLocalized } from '@/lib/api/graphql';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -32,7 +31,7 @@ export const PokemonMoves = ({ pokemonName }: PokemonMovesProps) => {
 
   const languageId = LANGUAGE_MAP[resolvedLang] || 9;
 
-  const { data: moves, isLoading, error } = useQuery({
+  const { data: moves, isLoading, error, refetch } = useQuery({
     queryKey: ['pokemon-moves-local', pokemonName, languageId],
     queryFn: () => getPokemonMovesLocalized(pokemonName, languageId),
     staleTime: Infinity,
@@ -48,11 +47,31 @@ export const PokemonMoves = ({ pokemonName }: PokemonMovesProps) => {
     );
   }
 
-  if (error || !moves || moves.length === 0) {
+  if (error) {
     return (
       <Card className="bg-card/50 border-border/60">
-        <CardContent className="p-6 text-center text-foreground/50">
-          <Info className="w-8 h-8 mx-auto mb-2 opacity-50" />
+        <CardContent className="p-6 flex flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+          <Info className="w-8 h-8 opacity-60" aria-hidden="true" />
+          <p className="text-sm font-medium">
+            {t('pokemon.errors.movesLoadFailed', { defaultValue: 'Moves could not be loaded. Please try again.' })}
+          </p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-primary/30 px-4 py-2 text-sm font-bold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          >
+            {t('common.retry', { defaultValue: 'Retry' })}
+          </button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!moves || moves.length === 0) {
+    return (
+      <Card className="bg-card/50 border-border/60">
+        <CardContent className="p-6 text-center text-muted-foreground">
+          <Info className="w-8 h-8 mx-auto mb-2 opacity-50" aria-hidden="true" />
           <p>{t('pokemon.errors.noMoves') || 'No moves found'}</p>
         </CardContent>
       </Card>
@@ -80,12 +99,7 @@ export const PokemonMoves = ({ pokemonName }: PokemonMovesProps) => {
         const typeColor = TYPE_COLORS[typeInternal as keyof typeof TYPE_COLORS] || '#6B7280';
 
         return (
-          <motion.div
-            key={moveNameInternal}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.2 }}
-          >
+          <div key={moveNameInternal}>
             <Card className="h-full bg-muted/40 border-border/60  overflow-hidden hover:bg-muted/50 transition-colors">
               <CardHeader className="pb-2 flex flex-row items-center justify-between border-b border-border/40">
                 <div>
@@ -129,7 +143,7 @@ export const PokemonMoves = ({ pokemonName }: PokemonMovesProps) => {
                 </div>
               </CardContent>
             </Card>
-          </motion.div>
+          </div>
         );
       })}
     </div>

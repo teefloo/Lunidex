@@ -36,6 +36,7 @@ import {
   suggestBreedingChain,
 } from '@/lib/breeding-engine';
 import { Badge } from '@/components/ui/badge';
+import { RecoverableError } from '@/components/ui/RecoverableError';
 import { Slider } from '@/components/ui/slider';
 import { useTranslation } from '@/lib/i18n';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
@@ -95,7 +96,7 @@ function PokemonPicker({ label, selected, onSelect }: PokemonPickerProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
 
-  const { data: allPokemon } = useQuery({
+  const { data: allPokemon, isFetching, isError, error, refetch } = useQuery({
     queryKey: pokemonKeys.allSearchIndex(),
     queryFn: getAllPokemonSearchIndex,
     staleTime: 24 * 60 * 60 * 1000,
@@ -188,15 +189,21 @@ const results = useMemo(() => {
           <button
             type="button"
             onClick={() => { onSelect(null); setQuery(''); }}
-            className="text-[11px] font-black uppercase tracking-wider text-primary/60 hover:text-primary transition-colors px-2 py-1 rounded-sm border border-transparent hover:border-primary/20"
+            className="touch-target inline-flex min-h-11 items-center rounded-sm border border-transparent px-3 py-1 text-[11px] font-black uppercase tracking-wider text-primary/70 transition-colors hover:border-primary/20 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t('breeding.change')}
           </button>
         </div>
       ) : (
-        <div className="relative" onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-        }}>
+        <div
+          className="relative"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setOpen(false);
+          }}
+        >
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-foreground" />
             <input
@@ -209,7 +216,19 @@ const results = useMemo(() => {
               className="w-full pl-9 pr-3 h-11 rounded-sm border border-border/60 bg-background/50 text-sm font-semibold placeholder:text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
             />
           </div>
-{open && results.length > 0 && (
+{open && isError ? (
+             <RecoverableError
+               title={t('common.load_failed')}
+               description={t('common.load_failed')}
+               error={error}
+               onRetry={() => void refetch()}
+               retrying={isFetching}
+               retryLabel={t('common.retry')}
+               retryingLabel={t('common.loading')}
+               compact
+               className="mt-2"
+             />
+           ) : open && results.length > 0 && (
              <div className="absolute z-50 top-full mt-1 w-full rounded-sm border border-border/60 bg-card shadow-lg overflow-hidden">
                {results.map(p => {
                  // Get localized name for current language
@@ -476,11 +495,12 @@ export function BreedingCalculator({ initialPokemon }: BreedingCalculatorProps) 
                       type="button"
                       onClick={() => setP1Gender(g)}
                       className={cn(
-                        'flex-1 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider border transition-all',
+                        'touch-target min-h-11 flex-1 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         p1Gender === g
                           ? 'bg-primary/15 border-primary/30 text-primary'
                           : 'border-border/40 text-foreground hover:border-border/70',
                       )}
+                      aria-pressed={p1Gender === g}
                     >
                       {g === 'female' ? t('breeding.female') : t('breeding.male')}
                     </button>
@@ -498,11 +518,12 @@ export function BreedingCalculator({ initialPokemon }: BreedingCalculatorProps) 
                       type="button"
                       onClick={() => setP2Gender(g)}
                       className={cn(
-                        'flex-1 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider border transition-all',
+                        'touch-target min-h-11 flex-1 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         p2Gender === g
                           ? 'bg-primary/15 border-primary/30 text-primary'
                           : 'border-border/40 text-foreground hover:border-border/70',
                       )}
+                      aria-pressed={p2Gender === g}
                     >
                       {g === 'female' ? t('breeding.female') : t('breeding.male')}
                     </button>
@@ -826,7 +847,7 @@ export function BreedingCalculator({ initialPokemon }: BreedingCalculatorProps) 
                    </div>
                    <Link
                      href={localeHref(`/breeding?pokemon=${parent1.name}&tab=egg-moves`)}
-                     className="flex items-center gap-1.5 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-all"
+                     className="touch-target flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 transition-all"
                    >
                      {t('breeding.btn_explore')} <ExternalLink className="h-3 w-3" />
                    </Link>
@@ -839,14 +860,14 @@ export function BreedingCalculator({ initialPokemon }: BreedingCalculatorProps) 
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="flex items-center gap-2 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-[0.15em] border border-border/60 text-foreground hover:border-border/80 hover:text-foreground transition-all"
+              className="touch-target flex min-h-11 items-center gap-2 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-[0.15em] border border-border/60 text-foreground hover:border-border/80 hover:text-foreground transition-all"
             >
               <ChevronLeft className="h-3.5 w-3.5" /> {t('breeding.btn_back')}
             </button>
             <button
               type="button"
               onClick={() => { setStep(0); setParent1(null); setParent2(null); }}
-              className="flex items-center gap-2 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-[0.15em] border border-border/60 text-foreground hover:border-border/80 hover:text-foreground transition-all"
+              className="touch-target flex min-h-11 items-center gap-2 px-4 py-2 rounded-sm text-[11px] font-black uppercase tracking-[0.15em] border border-border/60 text-foreground hover:border-border/80 hover:text-foreground transition-all"
             >
               <Shuffle className="h-3.5 w-3.5" /> {t('breeding.btn_new_pair')}
             </button>

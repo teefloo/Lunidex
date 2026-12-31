@@ -28,7 +28,7 @@ export default function StatInput({
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-foreground">
+        <span className="text-[11px] font-bold text-foreground">
           {label}
         </span>
         <span className={`text-xs font-black tabular-nums ${accent}`}>{value}</span>
@@ -42,7 +42,7 @@ export default function StatInput({
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="w-full h-1.5 rounded-full accent-current cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          className="min-h-11 w-full cursor-pointer py-4 accent-current disabled:cursor-not-allowed disabled:opacity-40"
           style={{ accentColor: 'var(--primary)' }}
           aria-label={label}
           aria-valuenow={value}
@@ -62,7 +62,7 @@ export default function StatInput({
           }}
           inputMode="numeric"
           name={`stat-${label.toLowerCase().replace(/\s+/g, '-')}`}
-          className="touch-target w-full rounded-sm bg-card/50 border border-border/60 px-2.5 text-sm font-semibold text-foreground focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-[border-color,box-shadow] disabled:opacity-40"
+          className="touch-target w-full rounded-[var(--radius-control)] bg-card/50 border border-border/60 px-2.5 text-sm font-semibold text-foreground focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-[border-color,box-shadow] disabled:opacity-40"
           aria-label={label}
         />
       )}
