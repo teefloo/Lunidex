@@ -32,6 +32,23 @@ vi.mock('./TCGImageWithFallback', () => ({
 import { TCGCardDetailRoute, getQueryReturnHref } from './TCGCardDetailRoute';
 
 describe('TCGCardDetailRoute', () => {
+  it('keeps set navigation canonical for English and preserves a selected TCG data language', () => {
+    const card: TCGCard = {
+      id: 'base1-4',
+      localId: '4',
+      name: 'Charizard',
+      set: { id: 'base1', name: 'Base Set' },
+    };
+    const render = (tcgLanguage: 'en' | 'fr') => renderToStaticMarkup(createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      createElement(TCGCardDetailRoute, { card, tcgLanguage }),
+    ));
+
+    expect(render('en')).toContain('href="/tcg/sets/base1"');
+    expect(render('fr')).toContain('href="/tcg/sets/base1?tcgLang=fr"');
+  });
+
   it('keeps the first render independent of already hydrated comparison preferences', () => {
     const previous = usePrimeDexStore.getState().tcgCompareList;
     const card: TCGCard = { id: '2024sv-3', localId: '3', name: 'Miraidon' };
