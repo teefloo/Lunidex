@@ -38,7 +38,7 @@ function BadgeIcon({ iconName }: { iconName: string }) {
 
 const TIER_COLORS: Record<BadgeTier, { bg: string; border: string; text: string; glow: string }> = {
   bronze: { bg: 'bg-amber-700/15', border: 'border-amber-700/30', text: 'text-amber-600', glow: 'shadow-[0_0_8px_rgba(180,83,9,0.25)]' },
-  silver: { bg: 'bg-slate-300/15', border: 'border-slate-400/30', text: 'text-slate-400', glow: 'shadow-[0_0_8px_rgba(148,163,184,0.3)]' },
+  silver: { bg: 'bg-secondary', border: 'border-border-strong', text: 'text-secondary-foreground', glow: 'shadow-sm' },
   gold: { bg: 'bg-yellow-500/15', border: 'border-yellow-500/30', text: 'text-yellow-400', glow: 'shadow-[0_0_10px_rgba(234,179,8,0.3)]' },
 };
 

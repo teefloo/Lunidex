@@ -77,14 +77,14 @@ export default function DashboardClient() {
           </div>
         ) : (
           <>
-            <section className="dashboard-overview-card mb-6 border-border/70 shadow-none" aria-labelledby="dashboard-overview-title">
+            <section className="dashboard-overview-card mb-6 border-border shadow-none" aria-labelledby="dashboard-overview-title">
               <div className="dashboard-overview-heading">
                 <h2 id="dashboard-overview-title" className="text-sm font-bold text-foreground">
                   {t('dashboard.overview_heading')}
                 </h2>
               </div>
               <div className="dashboard-overview-grid">
-                <Link href={localeHref('/pokedex')} className="dashboard-metric-card border-border/70 shadow-none">
+                <Link href={localeHref('/pokedex')} className="dashboard-metric-card border-border shadow-none">
                   <span>{t('dashboard.pokedex.title')}</span>
                   <strong className="tabular-nums">{data.pokedex.caughtPercent}%</strong>
                   <small className="tabular-nums">
@@ -97,14 +97,14 @@ export default function DashboardClient() {
                     <span style={{ width: `${data.pokedex.caughtPercent}%` }} />
                   </span>
                 </Link>
-                <Link href={localeHref('/tcg/collection')} className="dashboard-metric-card border-border/70 shadow-none">
+                <Link href={localeHref('/tcg/collection')} className="dashboard-metric-card border-border shadow-none">
                   <span>{t('dashboard.extensible.tcg_owned')}</span>
                   <strong className="tabular-nums">{data.extensible.find((metric) => metric.id === 'tcg-owned')?.value ?? 0}</strong>
                   <small>{t('tcg.collection_title')}</small>
                 </Link>
                 <a
                   href="#dashboard-badges-title"
-                  className="dashboard-metric-card border-border/70 shadow-none"
+                  className="dashboard-metric-card border-border shadow-none"
                   onClick={() => {
                     if (progressionRef.current) progressionRef.current.open = true;
                   }}

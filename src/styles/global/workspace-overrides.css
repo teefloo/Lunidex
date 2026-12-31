@@ -361,48 +361,48 @@ html:not(.dark) .pokedex-redesign header .glass-btn:hover {
 }
 
 html.dark .pokedex-redesign {
-  --pokedex-ink: #151820;
-  --pokedex-ink-deep: #151820;
-  --pokedex-blue: #c9b8ff;
-  --pokedex-surface: #20242e;
-  --pokedex-surface-raised: #292d38;
+  --pokedex-ink: #090a0d;
+  --pokedex-ink-deep: #090a0d;
+  --pokedex-blue: #181b21;
+  --pokedex-surface: #111317;
+  --pokedex-surface-raised: #181b21;
   --pokedex-lavender: #c9b8ff;
-  --pokedex-white: #f1f0ed;
-  --pokedex-muted: #b1b2bb;
-  --pokedex-border: rgba(230, 226, 255, 0.13);
-  --pokedex-border-strong: rgba(230, 226, 255, 0.24);
-  --pokedex-shadow: rgba(0, 0, 0, 0.26);
-  --background: #151820;
-  --foreground: #f1f0ed;
-  --card: #20242e;
-  --card-foreground: #f1f0ed;
-  --popover: #20242e;
-  --popover-foreground: #f1f0ed;
+  --pokedex-white: #f5f5f2;
+  --pokedex-muted: #9a9ca6;
+  --pokedex-border: #22242a;
+  --pokedex-border-strong: #3a3d47;
+  --pokedex-shadow: rgba(0, 0, 0, 0.36);
+  --background: #090a0d;
+  --foreground: #f5f5f2;
+  --card: #111317;
+  --card-foreground: #f5f5f2;
+  --popover: #111317;
+  --popover-foreground: #f5f5f2;
   --primary: #c9b8ff;
-  --primary-foreground: #211a43;
-  --accent: #38334b;
-  --accent-foreground: #ede8ff;
-  --secondary: #292d38;
-  --secondary-foreground: #f1f0ed;
-  --muted: #292d38;
-  --muted-foreground: #b1b2bb;
-  --border: rgba(230, 226, 255, 0.13);
-  --border-strong: rgba(230, 226, 255, 0.24);
-  --input: #767b8b;
+  --primary-foreground: #141029;
+  --accent: #2a243d;
+  --accent-foreground: #f5f5f2;
+  --secondary: #181b21;
+  --secondary-foreground: #f5f5f2;
+  --muted: #181b21;
+  --muted-foreground: #9a9ca6;
+  --border: #22242a;
+  --border-strong: #3a3d47;
+  --input: #3a3d47;
   --ring: #c9b8ff;
-  --pixel-shadow: rgba(0, 0, 0, 0.28);
-  --shadow-pixel: 0 14px 36px rgba(0, 0, 0, 0.2);
+  --pixel-shadow: rgba(0, 0, 0, 0.36);
+  --shadow-pixel: 0 14px 36px rgba(0, 0, 0, 0.24);
   --shadow-pixel-sm: 0 4px 14px rgba(0, 0, 0, 0.16);
-  --surface: #20242e;
-  --surface-strong: #292d38;
-  --surface-muted: #1b1f28;
-  --surface-border: rgba(230, 226, 255, 0.13);
+  --surface: #111317;
+  --surface-strong: #181b21;
+  --surface-muted: #111317;
+  --surface-border: #22242a;
   color-scheme: dark;
-  background: #151820;
+  background: #090a0d;
 }
 
 html.dark .pokedex-redesign .pokedex-redesign-main {
-  background: #151820;
+  background: #090a0d;
 }
 
 .pokedex-redesign .pokedex-card-shell:hover .pokedex-card,

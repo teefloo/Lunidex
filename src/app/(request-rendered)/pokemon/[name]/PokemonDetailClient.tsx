@@ -608,29 +608,29 @@ export function PokemonDetailClient({
               {genus && <p className="text-sm md:text-base text-foreground/60 font-bold uppercase tracking-[0.2em]">{genus}</p>}
               <div className="flex gap-2 flex-wrap justify-center">
                 {species.habitat ? (
-                  <p className="text-xs text-foreground/40 font-semibold uppercase tracking-widest bg-secondary/40 px-3 py-1 rounded-full border border-border/40 flex items-center gap-2">
+                  <p className="text-xs text-secondary-foreground font-semibold bg-secondary px-3 py-1 rounded-full border border-border flex items-center gap-2">
                     <MapPin className="w-3 h-3" />
                     <span>{t(`habitats.${species.habitat.name}`)}</span>
                   </p>
                 ) : (
-                  <p className="text-xs text-foreground/40 font-semibold uppercase tracking-widest bg-secondary/40 px-3 py-1 rounded-full border border-border/40 flex items-center gap-2">
+                  <p className="text-xs text-secondary-foreground font-semibold bg-secondary px-3 py-1 rounded-full border border-border flex items-center gap-2">
                     <MapPin className="w-3 h-3" />
                     <span>{t('detail.unknown_habitat')}</span>
                   </p>
                 )}
                 {species.color && POKE_COLORS[species.color.name] && (
-                  <div className="flex items-center gap-2 text-xs text-foreground/40 font-semibold uppercase tracking-widest bg-secondary/40 px-3 py-1 rounded-full border border-border/40">
+                  <div className="flex items-center gap-2 text-xs text-secondary-foreground font-semibold bg-secondary px-3 py-1 rounded-full border border-border">
                     <div className="w-3 h-3 rounded-full border border-border/70 shadow-sm" style={{ backgroundColor: POKE_COLORS[species.color.name] }} />
                     <span>{t(`colors.${species.color.name}`)}</span>
                   </div>
                 )}
                 {species.is_legendary && (
-                  <p className="text-xs text-yellow-500 font-black uppercase tracking-widest bg-yellow-500/10 px-3 py-1 rounded-full border border-yellow-500/20">
+                  <p className="text-xs text-amber-600 dark:text-amber-400 font-bold bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/25">
                     {t('detail.legendary')}
                   </p>
                 )}
                 {species.is_mythical && (
-                  <p className="text-xs text-purple-500 font-black uppercase tracking-widest bg-purple-500/10 px-3 py-1 rounded-full border border-purple-500/20">
+                  <p className="text-xs text-primary font-bold bg-primary/10 px-3 py-1 rounded-full border border-primary/25">
                     {t('detail.mythical')}
                   </p>
                 )}

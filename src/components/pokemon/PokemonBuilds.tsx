@@ -162,7 +162,7 @@ export function PokemonBuilds({ pokemon }: PokemonBuildsProps) {
                         <div className={cn(
                           "w-2 h-2 rounded-sm",
                           move.damage_class.name === 'physical' ? 'bg-orange-500' : 
-                          move.damage_class.name === 'special' ? 'bg-blue-500' : 'bg-gray-500'
+                          move.damage_class.name === 'special' ? 'bg-blue-500' : 'bg-muted-foreground/50'
                         )} />
                         <span className="text-[11px] sm:text-[11px] font-black uppercase text-foreground/30">{t(`moves.damage_class.${move.damage_class.name}`)}</span>
                       </div>
