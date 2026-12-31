@@ -15,10 +15,6 @@ body:has(.pokedex-redesign)::before {
   opacity: 0;
 }
 
-.app-page:not(.pokedex-redesign):not(.lunidex-home) {
-  background: var(--background);
-}
-
 .primary-bottom-nav {
   border-color: var(--border);
   background: color-mix(in oklab, var(--background) 94%, transparent);
@@ -30,95 +26,10 @@ body:has(.pokedex-redesign)::before {
   color: var(--primary);
 }
 
-.page-header {
-  padding-top: clamp(4.5rem, 7vw, 5.75rem);
-  margin-bottom: clamp(1.75rem, 3vw, 2.5rem);
-}
-
-.page-header-surface,
-.page-header-compact .page-header-surface,
-.page-header-hero .page-header-surface {
-  min-height: 0;
-  display: block;
-  padding: 0 0 1.4rem !important;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.page-header-icon {
-  width: 2.7rem;
-  height: 2.7rem;
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: 0.7rem;
-  background: color-mix(in oklab, var(--primary) 9%, var(--background));
-  box-shadow: none;
-}
-
-.page-title {
-  font-size: clamp(1.8rem, 3.4vw, 2.8rem) !important;
-  letter-spacing: -0.035em;
-  line-height: 1.08;
-}
-
-.page-header-compact .page-title {
-  font-size: clamp(1.75rem, 3.1vw, 2.5rem) !important;
-}
-
-.page-eyebrow {
-  color: var(--muted-foreground);
-}
-
-.page-subtitle {
-  max-width: 56ch;
-  font-size: 0.95rem;
-  line-height: 1.65;
-}
-
 .page-header .team-actions-menu > summary,
 .page-header .team-builder-help > summary {
   min-height: 2.7rem;
-  border-radius: 0.65rem;
-}
-
-.app-page:not(.pokedex-redesign) .page-surface,
-.app-page:not(.pokedex-redesign) .section-frame,
-.app-page:not(.pokedex-redesign) .glass-panel,
-.app-page:not(.pokedex-redesign) .glass-surface {
-  border-color: var(--border);
-  border-radius: 0.9rem;
-  background: var(--card);
-  box-shadow: 0 4px 16px color-mix(in oklab, var(--pixel-shadow) 35%, transparent);
-}
-
-.app-page:not(.pokedex-redesign) .glass-card,
-.app-page:not(.pokedex-redesign) .glass-control,
-.app-page:not(.pokedex-redesign) .glass-toolbar,
-.app-page:not(.pokedex-redesign) .glass-btn {
-  border-color: var(--border);
-  border-radius: 0.65rem;
-  background: var(--card);
-  box-shadow: none;
-}
-
-.app-page:not(.pokedex-redesign) .glass-toolbar {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.app-page:not(.pokedex-redesign) .glass-card:hover,
-.app-page:not(.pokedex-redesign) .glass-control:hover,
-.app-page:not(.pokedex-redesign) .glass-btn:hover {
-  border-color: color-mix(in oklab, var(--primary) 42%, var(--border));
-  background: color-mix(in oklab, var(--primary) 5%, var(--card));
-  box-shadow: none;
-}
-
-.app-page:not(.pokedex-redesign) .glass-btn:active {
-  transform: scale(0.98);
+  border-radius: var(--radius-control);
 }
 
 .app-page .type-glow:hover,
