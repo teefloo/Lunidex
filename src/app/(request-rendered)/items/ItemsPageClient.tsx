@@ -175,6 +175,7 @@ export default function ItemsPageClient({
                     value={searchTerm}
                     onChange={(e) => { resetVisibleCount(); setSearchTerm(e.target.value); }}
                     placeholder={t('items_page.search_placeholder', { defaultValue: 'Search items...' })}
+                    aria-label={t('items_page.search_placeholder', { defaultValue: 'Search items...' })}
                     name="item-search"
                     autoComplete="off"
                     className="relative z-0 h-11 w-full rounded-sm border border-border/70 bg-muted/40 pl-11 pr-11 text-sm text-foreground placeholder:text-foreground/55 transition-[border-color,box-shadow] focus:border-primary/40 focus:outline-none focus:ring-1 focus:ring-primary/20"
