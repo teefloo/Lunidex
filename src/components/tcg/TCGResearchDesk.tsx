@@ -497,23 +497,23 @@ export function TCGResearchDesk({
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {activeFilterChips.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5" role="region" aria-label={t('tcg.filters')}>
-                    <span className="text-[10px] font-black uppercase tracking-[0.12em] text-foreground/45">{t('tcg.filters')}</span>
+                    <span className="text-xs font-medium text-muted-foreground">{t('tcg.filters')}</span>
                     {activeFilterChips.map((chip) => (
                       <button
                         key={chip.id}
                         type="button"
                         onClick={() => updateFilters(chip.next)}
                         aria-label={`${t('tcg.clear')}: ${chip.label}`}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-sm border border-primary/25 bg-primary/8 px-2 text-xs font-bold text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border border-primary/25 bg-primary/8 px-3 text-xs font-bold text-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <span>{chip.label}</span>
-                        <X aria-hidden="true" className="h-3 w-3" />
+                        <X aria-hidden="true" className="h-3.5 w-3.5" />
                       </button>
                     ))}
                     <button
                       type="button"
                       onClick={clearFilters}
-                      className="min-h-8 px-1.5 text-xs font-bold text-foreground/55 underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                      className="inline-flex min-h-11 items-center px-2.5 text-xs font-bold text-foreground/55 underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {t('tcg.clear')}
                     </button>
@@ -534,7 +534,7 @@ export function TCGResearchDesk({
                   href={localeHref(effectiveFilters.selectedSet
                     ? `/tcg/collection/${resolvedLang}/${encodeURIComponent(effectiveFilters.selectedSet)}?activation=1`
                     : `/tcg/start?tcgLang=${resolvedLang}`)}
-                  className="inline-flex min-h-9 shrink-0 items-center rounded-sm px-2 text-xs font-semibold text-primary underline-offset-4 transition-colors hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                  className="inline-flex min-h-11 shrink-0 items-center rounded-[var(--radius-control)] px-3 text-xs font-semibold text-primary underline-offset-4 transition-colors hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {t('tcg.demo.try_checklist')}
                 </Link>

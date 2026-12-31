@@ -418,7 +418,7 @@ export function TCGFilters({
                         }}
                         className={cn(
                           FILTER_CONTROL_FOCUS_CLASS,
-                          'flex w-full items-center justify-between rounded-sm border px-3 py-2 text-left text-xs font-bold transition-colors',
+                          'flex min-h-11 w-full items-center justify-between rounded-sm border px-3 py-2 text-left text-xs font-bold transition-colors',
                           isActive
                             ? 'border-primary/35 bg-primary/12 text-primary'
                             : 'border-border/45 bg-card/45 text-foreground/60 hover:border-border/70 hover:bg-card/65 hover:text-foreground',

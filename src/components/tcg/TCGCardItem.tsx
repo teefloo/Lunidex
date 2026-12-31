@@ -136,7 +136,7 @@ export const TCGCardItem = memo(function TCGCardItem({
       <TCGHolographicCard
         card={displayCard}
         onClick={onClick}
-        priority={index === 0}
+        priority={index < 4}
         quality="high"
         noFrame={isList}
         className={cn(

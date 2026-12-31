@@ -74,7 +74,7 @@
 }
 
 .tcg-app .tcg-local-navigation-link {
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   border: 1px solid transparent;
   border-radius: 0.5rem;
   color: color-mix(in oklab, var(--foreground) 68%, transparent);
