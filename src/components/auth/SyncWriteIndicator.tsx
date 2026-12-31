@@ -39,7 +39,7 @@ export function SyncWriteIndicator() {
       role={status.state === 'error' ? 'alert' : 'status'}
       aria-live={status.state === 'error' ? 'assertive' : 'polite'}
       aria-atomic="true"
-      className="flex max-w-[min(92vw,24rem)] items-center gap-2 rounded-sm border border-border/50 bg-card/95 px-3 py-2 text-xs font-semibold text-foreground shadow-[var(--shadow-pixel-sm)]"
+      className="flex max-w-[min(92vw,24rem)] items-center gap-2 rounded-[var(--radius-control)] border border-border bg-card/95 px-3 py-2 text-xs font-semibold text-foreground shadow-md"
     >
       <Icon
         aria-hidden="true"

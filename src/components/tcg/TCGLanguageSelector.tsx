@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useClientLanguage } from '@/hooks/useLocaleHref';
 import { useMounted } from '@/hooks/useMounted';
 import { useTranslation } from '@/lib/i18n';
@@ -37,8 +37,6 @@ export function TCGLanguageSelector({
 }: TCGLanguageSelectorProps) {
   const { t } = useTranslation();
   const mounted = useMounted();
-  const pathname = usePathname();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const appLanguage = useClientLanguage();
   const browseLanguage = usePrimeDexStore((state) => state.tcgBrowseLanguage);
@@ -76,9 +74,13 @@ export function TCGLanguageSelector({
     }
     setBrowseLanguage(next);
     if (!preserveQuery) return;
-    const params = new URLSearchParams(searchParams.toString());
-    params.set('tcgLang', next);
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    const currentUrl = new URL(window.location.href);
+    currentUrl.searchParams.set('tcgLang', next);
+    window.history.replaceState(
+      null,
+      '',
+      `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
+    );
   };
 
   return (

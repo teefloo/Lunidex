@@ -7,6 +7,7 @@ import { useTranslation } from '@/lib/i18n';
 import { useChangeLanguage } from '@/hooks/useChangeLanguage';
 import { useLanguageSelection } from '@/hooks/useLocaleHref';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
 
 export default function SettingsModal() {
   const isSettingsOpen = usePrimeDexStore(s => s.isSettingsOpen);
@@ -65,8 +66,8 @@ export default function SettingsModal() {
 
         <div className="space-y-5">
           {/* Preferences group: Sound & Animated Sprites */}
-          <div className="divide-y divide-border/60 rounded-xl border border-border bg-secondary/30">
-            <div className="flex items-center justify-between gap-4 px-4 py-3">
+          <div className="divide-y divide-border/60 rounded-[var(--radius-surface)] border border-border bg-secondary/30">
+            <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-3">
                 {soundEnabled ? (
                   <Volume2 className="h-4 w-4 shrink-0 text-foreground" aria-hidden="true" />
@@ -75,21 +76,16 @@ export default function SettingsModal() {
                 )}
                 <span className="text-sm font-medium text-foreground">{t('settings.sound')}</span>
               </div>
-              <button
-                type="button"
-                onClick={toggleSound}
-                className="touch-target flex min-h-11 w-12 shrink-0 items-center justify-center rounded-lg border-transparent bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                aria-label={soundEnabled ? t('settings.sound_disable') : t('settings.sound_enable')}
-                role="switch"
-                aria-checked={soundEnabled}
-              >
-                <span className={`relative block h-6 w-11 rounded-full transition-colors duration-200 ${soundEnabled ? 'bg-primary' : 'bg-muted'}`}>
-                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-background shadow-sm transition-transform duration-200 ${soundEnabled ? 'translate-x-5' : ''}`} />
-                </span>
-              </button>
+              <div className="flex min-h-11 min-w-11 shrink-0 items-center justify-center">
+                <Switch
+                  checked={soundEnabled}
+                  onCheckedChange={toggleSound}
+                  aria-label={soundEnabled ? t('settings.sound_disable') : t('settings.sound_enable')}
+                />
+              </div>
             </div>
 
-            <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-3">
                 <Film className={`h-4 w-4 shrink-0 ${animatedSprites ? 'text-foreground' : 'text-muted-foreground'}`} aria-hidden="true" />
                 <div className="flex min-w-0 flex-col">
@@ -97,18 +93,13 @@ export default function SettingsModal() {
                   <span className="text-xs text-muted-foreground">{t('settings.animated_sprites_desc')}</span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={toggleAnimatedSprites}
-                className="touch-target flex min-h-11 w-12 shrink-0 items-center justify-center rounded-lg border-transparent bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                aria-label={animatedSprites ? t('settings.animated_sprites_disable') : t('settings.animated_sprites_enable')}
-                role="switch"
-                aria-checked={animatedSprites}
-              >
-                <span className={`relative block h-6 w-11 rounded-full transition-colors duration-200 ${animatedSprites ? 'bg-primary' : 'bg-muted'}`}>
-                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-background shadow-sm transition-transform duration-200 ${animatedSprites ? 'translate-x-5' : ''}`} />
-                </span>
-              </button>
+              <div className="flex min-h-11 min-w-11 shrink-0 items-center justify-center">
+                <Switch
+                  checked={animatedSprites}
+                  onCheckedChange={toggleAnimatedSprites}
+                  aria-label={animatedSprites ? t('settings.animated_sprites_disable') : t('settings.animated_sprites_enable')}
+                />
+              </div>
             </div>
           </div>
 
@@ -118,16 +109,16 @@ export default function SettingsModal() {
               <Monitor className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               <span className="text-sm font-medium text-foreground">{t('settings.theme')}</span>
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-secondary/40 p-1">
+            <div className="grid grid-cols-3 gap-1.5 rounded-[var(--radius-surface)] border border-border bg-secondary/40 p-1">
               {themeOptions.map(({ value, label, icon: Icon }) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setTheme(value)}
-                  className={`touch-target flex min-h-11 flex-col items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                  className={`touch-target flex min-h-11 flex-col items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-2 py-2 text-xs font-medium transition-[color,background-color,border-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
                     theme === value
-                      ? 'bg-card text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? 'border-primary bg-accent text-accent-foreground'
+                      : 'border-border bg-card text-muted-foreground hover:text-foreground'
                   }`}
                   aria-pressed={theme === value}
                 >
@@ -147,16 +138,16 @@ export default function SettingsModal() {
                 <span className="text-xs text-muted-foreground">{t('settings.currency_desc')}</span>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-secondary/40 p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-[var(--radius-surface)] border border-border bg-secondary/40 p-1">
               {currencyOptions.map(({ value, label }) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setTCGDisplayCurrency(value)}
-                  className={`touch-target flex min-h-11 items-center justify-center rounded-lg px-2 py-2 text-xs font-medium transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                  className={`touch-target flex min-h-11 items-center justify-center rounded-[var(--radius-control)] border px-2 py-2 text-xs font-medium transition-[color,background-color,border-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
                     tcgDisplayCurrency === value
-                      ? 'bg-card text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? 'border-primary bg-accent text-accent-foreground'
+                      : 'border-border bg-card text-muted-foreground hover:text-foreground'
                   }`}
                   aria-pressed={tcgDisplayCurrency === value}
                 >
@@ -172,22 +163,22 @@ export default function SettingsModal() {
               <Globe className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
               <span className="text-sm font-medium text-foreground">{t('settings.language')}</span>
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-secondary/40 p-1">
+            <div className="grid grid-cols-3 gap-1.5 rounded-[var(--radius-surface)] border border-border bg-secondary/40 p-1">
               {languageOptions.map((lang) => (
                 <button
                   key={lang.code}
                   type="button"
                   onClick={() => handleLanguageChange(lang.code)}
-                  className={`touch-target flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                  className={`touch-target flex min-h-11 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-2 py-2 text-xs font-medium transition-[color,background-color,border-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
                     language === lang.code
-                      ? 'bg-card text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
+                      ? 'border-primary bg-accent text-accent-foreground'
+                      : 'border-border bg-card text-muted-foreground hover:text-foreground'
                   }`}
                   title={lang.name}
                   aria-label={t('settings.language_option', { language: lang.name })}
                   aria-pressed={language === lang.code}
                 >
-                  <span className="text-sm leading-none">{lang.flag}</span>
+                  <span className="text-sm leading-none" aria-hidden="true">{lang.flag}</span>
                   <span className="uppercase">{lang.code === 'auto' ? t('settings.auto') : lang.code}</span>
                 </button>
               ))}

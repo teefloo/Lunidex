@@ -64,7 +64,7 @@ export function TCGComparePanel({ isOpen, onClose }: TCGComparePanelProps) {
         aria-hidden="true"
       />
 
-      <div className="relative z-[311] flex h-full w-full flex-col border-l border-border bg-card shadow-[var(--shadow-pixel)] sm:max-w-[720px] lg:max-w-[960px] animate-in slide-in-from-right duration-200">
+      <div className="relative z-[311] flex h-full w-full flex-col border-l border-border bg-card shadow-xl sm:max-w-[720px] lg:max-w-[960px] animate-in slide-in-from-right duration-200">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[linear-gradient(180deg,color-mix(in_oklab,var(--primary)_8%,transparent),transparent)]" />
 
         <header className="relative flex items-center justify-between border-b border-border/60 px-5 py-4">
@@ -86,7 +86,7 @@ export function TCGComparePanel({ isOpen, onClose }: TCGComparePanelProps) {
               <button
                 type="button"
                 onClick={() => clearTCGCompare()}
-                className="rounded-sm border border-border/50 bg-card/60 px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.16em] text-foreground/45 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-400"
+                className="min-h-11 rounded-[var(--radius-control)] border border-border/50 bg-card/60 px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-500 dark:hover:text-red-400"
                 aria-label={t('tcg.compare_clear_all')}
               >
                 <Trash2 className="mr-1 inline h-3 w-3" />

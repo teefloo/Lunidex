@@ -38,15 +38,15 @@
 :root {
   --app-site-header-height: 3.75rem;
 
-  /* ── Lunidex white mode — derived from the validated Pokédex system ── */
-  --background: #f7f5ef;
-  --foreground: #252831;
+  /* ── Lunidex light mode — Archival Matte Paper ─────────────────── */
+  --background: #f5f3ec;
+  --foreground: #111214;
 
   --card: #ffffff;
-  --card-foreground: #252831;
+  --card-foreground: #111214;
 
   --popover: #ffffff;
-  --popover-foreground: #252831;
+  --popover-foreground: #111214;
 
   --primary: #5140ad;
   --primary-foreground: #ffffff;
@@ -54,30 +54,31 @@
   --accent: #eeebf8;
   --accent-foreground: #352b6c;
 
-  --secondary: #efede7;
-  --secondary-foreground: #34343b;
+  --secondary: #eae6dc;
+  --secondary-foreground: #111214;
 
-  --muted: #eeece6;
-  --muted-foreground: #66666f;
+  --muted: #eae6dc;
+  --muted-foreground: #575961;
 
   --destructive: #b63348;
 
-  --border: rgba(37, 40, 49, 0.12);
-  --border-strong: rgba(37, 40, 49, 0.22);
-  --input: #8a8694;
+  --border: rgba(17, 18, 20, 0.12);
+  --border-strong: rgba(17, 18, 20, 0.24);
+  --input: rgba(17, 18, 20, 0.28);
   --ring: #5140ad;
 
-  /* Soft geometry — calm rounded controls and surfaces, diffuse floating elevation. */
-  --radius: 0.75rem;
-  --radius-control: 0.75rem;
-  --radius-surface: 1rem;
+  /* Quiet archival geometry and motion. */
+  --radius: 0.625rem;
+  --radius-control: 0.625rem;
+  --radius-surface: 0.875rem;
   --radius-pill: 9999px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --border-width: 1px;
-  --pixel-shadow: rgba(37, 40, 49, 0.12);
+  --pixel-shadow: rgba(17, 18, 20, 0.08);
   --pixel-shadow-offset: 0px;
-  --shadow-floating: 0 12px 32px rgba(15, 18, 28, 0.08), 0 1px 2px rgba(15, 18, 28, 0.04);
-  --shadow-pixel: 0 12px 32px rgba(15, 18, 28, 0.08);
-  --shadow-pixel-sm: 0 2px 8px rgba(15, 18, 28, 0.05);
+  --shadow-floating: 0 12px 32px rgba(17, 18, 20, 0.08), 0 1px 2px rgba(17, 18, 20, 0.04);
+  --shadow-pixel: 0 10px 28px rgba(17, 18, 20, 0.07);
+  --shadow-pixel-sm: 0 1px 3px rgba(17, 18, 20, 0.05);
 
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
@@ -120,40 +121,40 @@
 }
 
 .dark {
-  /* ── Lunidex dark mode — cobalt, ink and lavender ──────────────── */
-  --background: #151820;
-  --foreground: #f1f0ed;
+  /* ── Lunidex dark mode — Matte Obsidian Hardware ───────────────── */
+  --background: #090a0d;
+  --foreground: #f5f5f2;
 
-  --card: #20242e;
-  --card-foreground: #f1f0ed;
+  --card: #111317;
+  --card-foreground: #f5f5f2;
 
-  --popover: #20242e;
-  --popover-foreground: #f1f0ed;
+  --popover: #111317;
+  --popover-foreground: #f5f5f2;
 
   --primary: #c9b8ff;
-  --primary-foreground: #211a43;
+  --primary-foreground: #141029;
 
-  --accent: #38334b;
+  --accent: #231f33;
   --accent-foreground: #ede8ff;
 
-  --secondary: #292d38;
-  --secondary-foreground: #f1f0ed;
+  --secondary: #181b21;
+  --secondary-foreground: #f5f5f2;
 
-  --muted: #292d38;
-  --muted-foreground: #b1b2bb;
+  --muted: #181b21;
+  --muted-foreground: #9a9ca6;
 
   --destructive: #ff8d9b;
 
-  --border: rgba(230, 226, 255, 0.13);
-  --border-strong: rgba(230, 226, 255, 0.24);
-  --input: #767b8b;
+  --border: #22242a;
+  --border-strong: #3a3d47;
+  --input: #494d5a;
   --ring: #c9b8ff;
 
   --pixel-shadow: rgba(0, 0, 0, 0.28);
   --pixel-shadow-offset: 0px;
-  --shadow-floating: 0 16px 40px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-floating: 0 16px 40px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.26);
   --shadow-pixel: 0 12px 32px rgba(0, 0, 0, 0.34);
-  --shadow-pixel-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
+  --shadow-pixel-sm: 0 1px 3px rgba(0, 0, 0, 0.24);
 
   /* Type colors — lifted for dark mode */
   --type-normal: oklch(0.72 0.028 80);

@@ -164,7 +164,7 @@ export default function FaqSection({
             <button
               type="button"
               onClick={clearSearch}
-              className="glass-btn touch-target absolute right-1.5 top-1/2 inline-flex -translate-y-1/2 items-center justify-center border-transparent bg-transparent text-foreground/55 shadow-none hover:border-primary hover:bg-card hover:text-foreground hover:shadow-[var(--shadow-pixel-sm)]"
+              className="touch-target absolute right-1.5 top-1/2 inline-flex -translate-y-1/2 items-center justify-center rounded-[var(--radius-control)] border border-transparent bg-transparent text-muted-foreground shadow-none transition-colors hover:border-primary hover:bg-card hover:text-foreground hover:shadow-sm"
               aria-label={clearSearchLabel}
             >
               <X aria-hidden="true" className="h-4 w-4" />

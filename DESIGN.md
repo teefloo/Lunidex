@@ -2,7 +2,7 @@
 name: Lunidex
 description: A localized Pokémon companion for Pokédex reference, team building, and Pokémon TCG collection tracking.
 scope: Next.js web application
-audited: 2026-12-01
+audited: 2026-12-31
 source_of_truth:
   - src/app/globals.css
   - src/styles/global/
@@ -46,23 +46,23 @@ These are the target semantic roles. Use the CSS custom properties in `src/style
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `--background` | `#F7F5EF` | Warm paper page canvas |
-| `--foreground` | `#252831` | Main text and headings |
+| `--background` | `#F5F3EC` | Archival matte paper page canvas |
+| `--foreground` | `#111214` | Main text and headings |
 | `--card` | `#FFFFFF` | Cards, panels, and menus |
-| `--card-foreground` | `#252831` | Text on card surfaces |
+| `--card-foreground` | `#111214` | Text on card surfaces |
 | `--popover` | `#FFFFFF` | Floating menus and dialogs |
-| `--popover-foreground` | `#252831` | Text on floating surfaces |
-| `--muted` | `#EEECE6` | Quiet fills and loading surfaces |
-| `--muted-foreground` | `#66666F` | Supporting copy and metadata |
-| `--secondary` | `#EFEDE7` | Quiet controls and grouped utility areas |
-| `--secondary-foreground` | `#34343B` | Text on secondary surfaces |
+| `--popover-foreground` | `#111214` | Text on floating surfaces |
+| `--muted` | `#EAE6DC` | Quiet fills and loading surfaces |
+| `--muted-foreground` | `#575961` | Supporting copy and metadata |
+| `--secondary` | `#EAE6DC` | Quiet controls and grouped utility areas |
+| `--secondary-foreground` | `#111214` | Text on secondary surfaces |
 | `--primary` | `#5140AD` | Primary actions, active state, progress, and focus |
 | `--primary-foreground` | `#FFFFFF` | Text on primary surfaces |
 | `--accent` | `#EEEBF8` | Soft selected and supporting surface |
 | `--accent-foreground` | `#352B6C` | Text on accent surfaces |
-| `--border` | `rgba(37, 40, 49, 0.12)` | Quiet boundary and separator |
-| `--border-strong` | `rgba(37, 40, 49, 0.22)` | Emphasized boundary |
-| `--input` | `#8A8694` | Visible boundary for inputs and controls |
+| `--border` | `rgba(17, 18, 20, 0.12)` | Quiet boundary and separator |
+| `--border-strong` | `rgba(17, 18, 20, 0.24)` | Emphasized boundary |
+| `--input` | `rgba(17, 18, 20, 0.28)` | Visible boundary for inputs and controls |
 | `--destructive` | `#B63348` | Errors and destructive actions |
 | `--ring` | `#5140AD` | Keyboard focus indicator |
 
@@ -70,23 +70,23 @@ These are the target semantic roles. Use the CSS custom properties in `src/style
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `--background` | `#151820` | Charcoal page canvas |
-| `--foreground` | `#F1F0ED` | Main text and headings |
-| `--card` | `#20242E` | Cards, panels, and menus |
-| `--card-foreground` | `#F1F0ED` | Text on card surfaces |
-| `--popover` | `#20242E` | Floating menus and dialogs |
-| `--popover-foreground` | `#F1F0ED` | Text on floating surfaces |
-| `--muted` | `#292D38` | Quiet fills and loading surfaces |
-| `--muted-foreground` | `#B1B2BB` | Supporting copy and metadata |
-| `--secondary` | `#292D38` | Quiet controls and grouped utility areas |
-| `--secondary-foreground` | `#F1F0ED` | Text on secondary surfaces |
+| `--background` | `#090A0D` | Matte obsidian page canvas |
+| `--foreground` | `#F5F5F2` | Main text and headings |
+| `--card` | `#111317` | Cards, panels, and menus |
+| `--card-foreground` | `#F5F5F2` | Text on card surfaces |
+| `--popover` | `#111317` | Floating menus and dialogs |
+| `--popover-foreground` | `#F5F5F2` | Text on floating surfaces |
+| `--muted` | `#181B21` | Quiet fills and loading surfaces |
+| `--muted-foreground` | `#9A9CA6` | Supporting copy and metadata |
+| `--secondary` | `#181B21` | Quiet controls and grouped utility areas |
+| `--secondary-foreground` | `#F5F5F2` | Text on secondary surfaces |
 | `--primary` | `#C9B8FF` | Primary actions, active state, progress, and focus |
-| `--primary-foreground` | `#211A43` | Text on primary surfaces |
-| `--accent` | `#38334B` | Soft selected and supporting surface |
+| `--primary-foreground` | `#141029` | Text on primary surfaces |
+| `--accent` | `#231F33` | Soft selected and supporting surface |
 | `--accent-foreground` | `#EDE8FF` | Text on accent surfaces |
-| `--border` | `rgba(230, 226, 255, 0.13)` | Quiet boundary and separator |
-| `--border-strong` | `rgba(230, 226, 255, 0.24)` | Emphasized boundary |
-| `--input` | `#767B8B` | Visible boundary for inputs and controls |
+| `--border` | `#22242A` | Quiet boundary and separator |
+| `--border-strong` | `#3A3D47` | Emphasized boundary |
+| `--input` | `#494D5A` | Visible boundary for inputs and controls |
 | `--destructive` | `#FF8D9B` | Errors and destructive actions |
 | `--ring` | `#C9B8FF` | Keyboard focus indicator |
 
@@ -113,7 +113,7 @@ Do not use uppercase for paragraphs or long translated copy. Keep the reading me
 - Use an 8px spacing rhythm, with 4px reserved for small internal offsets.
 - Center page content in the existing responsive page shell. Use about 24px gutters on wide screens and 16px at compact widths, respecting safe areas.
 - Start grids with the minimum legible number of columns and expand with available width. Make search and filter controls wrap or open an intentional compact view when a row becomes tight.
-- Use 8–12px corner radii for controls and standard panels. Reserve larger radii for artwork or a distinct feature showcase.
+- Use `10px` (`--radius-control: 0.625rem`) for controls and `14px` (`--radius-surface: 0.875rem`) for standard panels and cards. Use `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for UI transitions. Reserve larger radii for artwork or a distinct feature showcase.
 - Use one-pixel borders to group related content. Reserve shadows for a floating surface, dialog, or media that needs separation.
 - Keep card actions and input controls at least 44px tall or wide for touch.
 - Align headings, controls, counts, and artwork to the same content grid.

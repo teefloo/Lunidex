@@ -8,8 +8,8 @@ import { serializeJsonLd } from '@/lib/json-ld';
 export const viewport: Viewport = {
   colorScheme: 'light dark',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F7F5EF' },
-    { media: '(prefers-color-scheme: dark)', color: '#151820' },
+    { media: '(prefers-color-scheme: light)', color: '#F5F3EC' },
+    { media: '(prefers-color-scheme: dark)', color: '#090A0D' },
   ],
   width: 'device-width',
   initialScale: 1,

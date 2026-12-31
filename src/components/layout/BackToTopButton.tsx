@@ -69,7 +69,7 @@ export function BackToTopButton() {
       aria-label={label}
       title={label}
       onClick={handleClick}
-      className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-full border-primary/35 bg-card/90 text-primary shadow-[var(--shadow-pixel-sm)] backdrop-blur-md hover:border-primary/65 hover:bg-primary/10 hover:text-primary focus-visible:ring-ring/50"
+      className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 rounded-full border-primary/35 bg-card/90 text-primary shadow-md backdrop-blur-md hover:border-primary/65 hover:bg-primary/10 hover:text-primary focus-visible:ring-ring/50"
     >
       <ArrowUp aria-hidden="true" className="size-5" strokeWidth={2.5} />
     </Button>

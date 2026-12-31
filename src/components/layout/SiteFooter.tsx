@@ -42,6 +42,8 @@ interface FooterLinkGroupProps {
   className?: string;
   listClassName?: string;
   collapsible?: boolean;
+  secondaryLinks?: FooterLinkData[];
+  secondaryTitle?: string;
 }
 
 const footerLinkClassName = 'site-footer__link group/footer-link';
@@ -85,6 +87,8 @@ function FooterLinkGroup({
   className,
   listClassName,
   collapsible = false,
+  secondaryLinks,
+  secondaryTitle,
 }: FooterLinkGroupProps) {
   const linkList = (
     <ul className={cn('site-footer__link-list', listClassName)}>
@@ -95,6 +99,22 @@ function FooterLinkGroup({
       ))}
     </ul>
   );
+
+  const secondaryDisclosure = secondaryLinks && secondaryLinks.length > 0 ? (
+    <details className="site-footer__subdisclosure">
+      <summary className="site-footer__subdisclosure-summary">
+        <span className="site-footer__group-heading">{secondaryTitle}</span>
+        <ChevronDown aria-hidden="true" className="site-footer__disclosure-icon h-3.5 w-3.5" />
+      </summary>
+      <ul className={cn('site-footer__link-list', listClassName)}>
+        {secondaryLinks.map((link) => (
+          <li key={`${link.href}-${link.label}`}>
+            <FooterLink link={link} localize={localize} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  ) : null;
 
   return (
     <nav className={cn('site-footer__link-group', className)} aria-labelledby={id}>
@@ -108,6 +128,7 @@ function FooterLinkGroup({
             <ChevronDown aria-hidden="true" className="site-footer__disclosure-icon h-4 w-4" />
           </summary>
           {linkList}
+          {secondaryDisclosure}
         </details>
       ) : (
         <>
@@ -116,6 +137,7 @@ function FooterLinkGroup({
             <span>{title}</span>
           </h2>
           {linkList}
+          {secondaryDisclosure}
         </>
       )}
     </nav>
@@ -157,16 +179,21 @@ export default async function SiteFooter({ compact = false, language: requestedL
           { href: '/guides/organize-pokemon-card-collection', label: t('editorial.guides.organize_pokemon_card_collection.nav_label') },
           { href: '/guides/pokemon-card-collection-value', label: t('editorial.guides.pokemon_card_collection_value.nav_label') },
           { href: '/guides/progress-account-guide', label: t('editorial.guides.progress_account.nav_label') },
-          { href: '/compare/lunidex-vs-pokecardex', label: t('editorial.competitors.pokecardex.nav_label') },
-          { href: '/compare/lunidex-vs-zebradex', label: t('editorial.competitors.zebradex.nav_label') },
-          { href: '/compare/lunidex-vs-collectr', label: t('editorial.competitors.collectr.nav_label') },
-          { href: '/compare/lunidex-vs-cardmarket', label: t('editorial.competitors.cardmarket.nav_label') },
         ]
       : []),
     ...(isAnniversary30Language(language)
       ? [{ href: ANNIVERSARY_30_PATH, label: t('anniversary_30.nav_label') }]
       : []),
   ];
+
+  const comparisonLinks: FooterLinkData[] = isEditorialIndexable(language)
+    ? [
+        { href: '/compare/lunidex-vs-pokecardex', label: t('editorial.competitors.pokecardex.nav_label') },
+        { href: '/compare/lunidex-vs-zebradex', label: t('editorial.competitors.zebradex.nav_label') },
+        { href: '/compare/lunidex-vs-collectr', label: t('editorial.competitors.collectr.nav_label') },
+        { href: '/compare/lunidex-vs-cardmarket', label: t('editorial.competitors.cardmarket.nav_label') },
+      ]
+    : [];
 
   const supportLinks: FooterLinkData[] = [
     { href: '/faq', label: t('nav.faq', { defaultValue: 'FAQ' }) },
@@ -265,6 +292,8 @@ export default async function SiteFooter({ compact = false, language: requestedL
             title={t('footer.groups.guides', { defaultValue: t('footer.resources.title') })}
             icon={BookOpen}
             links={guideLinks}
+            secondaryLinks={comparisonLinks}
+            secondaryTitle={t('comparison.nav_label')}
             localize={localizedHref}
             listClassName="site-footer__guide-links"
           />

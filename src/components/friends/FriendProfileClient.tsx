@@ -71,11 +71,11 @@ export default function FriendProfileClient({ friendId }: FriendProfileClientPro
 
       <FriendHero friend={friend} />
 
-      <div className="glass-toolbar grid w-full grid-cols-2 gap-1 p-1 sm:w-fit sm:inline-grid">
-        <button type="button" onClick={() => setTab('collection')} className={cn('min-h-11 rounded-sm px-4 text-xs font-black uppercase tracking-[0.1em]', tab === 'collection' ? 'bg-primary/15 text-primary' : 'text-foreground/45 hover:bg-muted/50')}>
+      <div className="grid w-full grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-secondary/70 p-1 sm:inline-grid sm:w-fit">
+        <button type="button" onClick={() => setTab('collection')} className={cn('min-h-11 rounded-[calc(var(--radius-control)-2px)] px-4 text-xs font-black uppercase tracking-[0.1em] transition-colors', tab === 'collection' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground')}>
           {t('friends.tabs.collection', { defaultValue: 'Collection' })}
         </button>
-        <button type="button" onClick={() => setTab('decks')} className={cn('min-h-11 rounded-sm px-4 text-xs font-black uppercase tracking-[0.1em]', tab === 'decks' ? 'bg-primary/15 text-primary' : 'text-foreground/45 hover:bg-muted/50')}>
+        <button type="button" onClick={() => setTab('decks')} className={cn('min-h-11 rounded-[calc(var(--radius-control)-2px)] px-4 text-xs font-black uppercase tracking-[0.1em] transition-colors', tab === 'decks' ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground')}>
           {t('friends.tabs.decks', { defaultValue: 'Decks' })}
         </button>
       </div>
@@ -162,7 +162,7 @@ function FriendCollection({ friend, friendId }: { friend: FriendDirectoryEntry; 
 
   return (
     <div className="space-y-6">
-      <section className="rounded-sm border border-primary/20 bg-gradient-to-br from-primary/10 via-card/40 to-card/20 p-5 shadow-[var(--shadow-pixel)]">
+      <section className="rounded-[var(--radius-surface)] border border-primary/20 bg-gradient-to-br from-primary/10 via-card/60 to-card p-5 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-3">
           <Stat label={t('friends.stats.owned', { defaultValue: 'Cards owned' })} value={String(totalOwned)} />
           <Stat label={t('friends.stats.completion', { defaultValue: 'Collection completion' })} value={`${completion}%`} />
@@ -242,7 +242,7 @@ function DeckCard({ deck, cardNames }: { deck: FriendDeck; cardNames: Map<string
 
 function ReadOnlyCard({ card }: { card: TCGCard }) {
   return (
-    <article className="group relative aspect-[2.15/3] overflow-hidden rounded-sm border border-border/20 bg-card/30 shadow-[var(--shadow-pixel-sm)]">
+    <article className="group relative aspect-[2.15/3] overflow-hidden rounded-[var(--radius-control)] border border-border/50 bg-card shadow-sm">
       <TCGCardImage card={card} sizes="(min-width: 1280px) 16vw, (min-width: 768px) 25vw, 45vw" className="object-contain p-1 transition-transform group-hover:scale-105" />
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-2 pt-8">
         <p className="truncate text-[11px] font-black uppercase text-white">{card.name}</p>

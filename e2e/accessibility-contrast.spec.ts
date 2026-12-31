@@ -34,7 +34,7 @@ async function getContrastRatio(locator: Locator): Promise<number> {
     if (!context) throw new Error('Canvas 2D context is unavailable');
 
     context.fillStyle = document.documentElement.classList.contains('dark')
-      ? 'rgb(21, 24, 32)'
+      ? 'rgb(9, 10, 13)'
       : 'rgb(255, 255, 255)';
     context.fillRect(0, 0, 1, 1);
     for (const layer of layers) {
@@ -192,7 +192,7 @@ async function getContrastFailureContext(locator: Locator): Promise<string> {
       });
 
       const themeBackground = document.documentElement.classList.contains('dark')
-        ? 'rgb(21, 24, 32)'
+        ? 'rgb(9, 10, 13)'
         : 'rgb(255, 255, 255)';
       context.fillStyle = themeBackground;
       context.fillRect(0, 0, 1, 1);
