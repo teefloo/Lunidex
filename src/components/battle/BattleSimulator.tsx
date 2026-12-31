@@ -150,9 +150,9 @@ function PokemonSelector({
           onFocus={() => setOpen(true)}
           aria-label={label}
           placeholder={t('battle.search_pokemon')}
-          className="h-10 w-full rounded-sm border border-border/70 bg-background/50 px-3 font-mono text-[11px] placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          className="min-h-11 h-11 w-full rounded-sm border border-border/70 bg-background/50 px-3 font-mono text-[11px] placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
         />
-        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/50" />
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
 
         {open && suggestions.length > 0 && (
           <div className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-sm border border-border bg-card shadow-lg">
@@ -161,7 +161,7 @@ function PokemonSelector({
                 key={s.name}
                 type="button"
                 onClick={() => selectPokemon(s.name)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] font-medium capitalize hover:bg-muted/60"
+                className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-[11px] font-medium capitalize hover:bg-muted/60"
               >
 <Image
                    src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${s.id}.png`}
@@ -273,7 +273,7 @@ function MoveSelector({
           type="button"
           onClick={() => onSelect(m)}
           className={cn(
-            'rounded-sm border px-2.5 py-1 font-mono text-[11px] font-semibold capitalize transition-all',
+            'min-h-11 rounded-sm border px-2.5 py-1 font-mono text-[11px] font-semibold capitalize transition-all',
             selected?.name === m.name
               ? 'border-primary bg-primary/10 text-primary'
               : 'border-border/60 bg-muted/30 text-foreground/70 hover:border-border hover:bg-muted/60'
@@ -305,9 +305,9 @@ function DamageBar({ result }: { result: DamageResult }) {
     : t('battle.no_ko');
 
   const verdictColor =
-    result.ohkoChance > 0 ? 'text-red-500'
-    : result.twoHkoChance > 0 ? 'text-orange-500'
-    : result.maxPercent >= 50 ? 'text-yellow-500'
+    result.ohkoChance > 0 ? 'text-red-600 dark:text-red-400'
+    : result.twoHkoChance > 0 ? 'text-orange-600 dark:text-orange-400'
+    : result.maxPercent >= 50 ? 'text-yellow-700 dark:text-yellow-400'
     : 'text-muted-foreground';
 
   return (
@@ -366,9 +366,9 @@ function BattleLog({ log }: { log: BattleLogEntry[] }) {
             </span>
             <span className={cn(
               'font-mono text-[11px] font-semibold uppercase tracking-wide',
-              entry.effectiveness === 'super' ? 'text-red-400'
+              entry.effectiveness === 'super' ? 'text-red-600 dark:text-red-400'
               : entry.effectiveness === 'immune' ? 'text-muted-foreground'
-              : entry.effectiveness === 'resist' ? 'text-blue-400'
+              : entry.effectiveness === 'resist' ? 'text-blue-600 dark:text-blue-400'
               : 'text-muted-foreground'
             )}>
               {effectivenessLabel(entry.effectiveness)}
@@ -604,7 +604,7 @@ export default function BattleSimulator() {
               <button
                 type="button"
                 onClick={() => { setBattleLog(null); setBattleWinner(null); }}
-                className="flex items-center gap-1.5 rounded-sm border border-border/60 px-3 py-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground hover:border-border hover:bg-muted/40"
+                className="flex min-h-11 items-center gap-1.5 rounded-sm border border-border/60 px-3 py-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground hover:border-border hover:bg-muted/40"
               >
                 <RotateCcw className="h-3 w-3" /> {t('battle.reset')}
               </button>
@@ -613,7 +613,7 @@ export default function BattleSimulator() {
               type="button"
               onClick={handleSimulate}
               disabled={!attacker || !defender || simulating}
-              className="flex items-center gap-1.5 rounded-sm border border-primary bg-primary/10 px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-wider text-primary transition-all hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex min-h-11 items-center gap-1.5 rounded-sm border border-primary bg-primary/10 px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-wider text-primary transition-all hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {simulating ? (
                 <Droplets className="h-3 w-3 animate-spin" />

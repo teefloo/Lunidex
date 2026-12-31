@@ -76,7 +76,7 @@ const containerVariants = {
 
 const itemVariants = {
   hidden: { opacity: 0, y: 30 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] } }
+  visible: { opacity: 1, y: 0, transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] } }
 };
 
 const typeBadgeClassName = 'glass-tag type-accent px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.06em]';
@@ -90,18 +90,38 @@ export default function TypesClient() {
   const localeHref = useLocaleHref();
   const [selectedType, setSelectedType] = useState<string>('fire');
 
-  const { data: typeRels, isLoading: isTypeRelationsLoading } = useQuery({
+  const {
+    data: typeRels,
+    isLoading: isTypeRelationsLoading,
+    isError: isTypeRelationsError,
+    refetch: refetchTypeRelations,
+  } = useQuery({
     queryKey: ['typeRelations', selectedType],
     queryFn: () => getTypeRelations(selectedType),
     staleTime: 24 * 60 * 60 * 1000,
   });
 
-  const { data: allPokemon, isLoading: isPokemonLoading } = useQuery({
+  const {
+    data: allPokemon,
+    isLoading: isPokemonLoading,
+    isError: isPokemonError,
+    refetch: refetchPokemon,
+  } = useQuery({
     queryKey: ['pokemonDetailedByType', selectedType],
     queryFn: () => getPokemonDetailedByType(selectedType),
     staleTime: 30 * 60 * 1000,
   });
   const isLoadingPage = isTypeRelationsLoading || isPokemonLoading;
+  const hasError = isTypeRelationsError || isPokemonError;
+
+  const handleRetry = () => {
+    if (isTypeRelationsError) {
+      void refetchTypeRelations();
+    }
+    if (isPokemonError) {
+      void refetchPokemon();
+    }
+  };
 
   const emblematicPokemon = useMemo(() => {
     if (!allPokemon) return [];
@@ -158,7 +178,7 @@ export default function TypesClient() {
                     key={type}
                     type="button"
                     className={cn(
-                      "flex items-center gap-2 px-3 py-2 rounded-sm border transition-all duration-300",
+                      "flex min-h-11 items-center gap-2 px-3 py-2 rounded-sm border transition-all duration-300",
                       selectedType === type
                         ? "bg-card/70 border-border/70 shadow-lg"
                         : "bg-secondary/20 border-border/40 opacity-60 hover:opacity-100 hover:bg-secondary/30"
@@ -297,7 +317,7 @@ export default function TypesClient() {
                   whileTap={{ scale: 0.95 }}
                   onClick={() => setSelectedType(type)}
                   className={cn(
-                    "flex items-center gap-2 px-3 py-2 rounded-sm border transition-all duration-300",
+                    "flex min-h-11 items-center gap-2 px-3 py-2 rounded-sm border transition-all duration-300",
                     selectedType === type
                       ? "bg-card/70 border-border/70 shadow-lg"
                       : "bg-secondary/20 border-border/40 opacity-60 hover:opacity-100 hover:bg-secondary/30"
@@ -324,6 +344,35 @@ export default function TypesClient() {
           <TypeChart onTypeClick={(type) => setSelectedType(type)} />
         </motion.div>
 
+        {/* Error Panel */}
+        {hasError && (
+          <div
+            role="alert"
+            className="mb-8 flex flex-col items-start justify-between gap-4 rounded-[var(--radius-surface)] border border-destructive/40 bg-destructive/10 p-5 sm:flex-row sm:items-center"
+          >
+            <div className="flex items-start gap-3">
+              <div className="shrink-0 rounded-[var(--radius-control)] bg-destructive/15 p-2 text-destructive">
+                <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-foreground">
+                  {t('common.request_failed', { defaultValue: 'Request failed' })}
+                </h2>
+                <p className="mt-0.5 text-xs text-foreground/80">
+                  {t('common.error_unknown', { defaultValue: 'Something went wrong while loading this data.' })}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRetry}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-destructive/40 bg-background px-4 text-xs font-bold text-foreground transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('common.retry', { defaultValue: 'Retry' })}
+            </button>
+          </div>
+        )}
+
         {/* Main Analysis Section */}
         <AnimatePresence mode="wait">
           <motion.div
@@ -334,6 +383,8 @@ export default function TypesClient() {
             exit={{ opacity: 0, y: -10 }}
             className="space-y-8"
           >
+            {!isTypeRelationsError && (
+              <>
             {/* Type Header Card */}
             <motion.div variants={itemVariants} className="page-surface p-6 md:p-8 rounded-sm relative overflow-hidden group">
               <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-foreground/10 to-transparent" />
@@ -452,6 +503,9 @@ export default function TypesClient() {
             </motion.div>
 
             {/* Emblematic Pokemon */}
+              </>
+            )}
+            {!isPokemonError && (
             <motion.div variants={itemVariants} className="space-y-6">
               <h2 className="text-xl font-black px-2 flex items-center gap-3">
                 <div className="p-2 bg-primary/10 rounded-sm">
@@ -490,8 +544,10 @@ export default function TypesClient() {
                 ))}
               </div>
             </motion.div>
+            )}
 
             {/* Learning Tips */}
+            {!isTypeRelationsError && (
             <motion.div variants={itemVariants} className="page-surface p-6 md:p-8 rounded-sm relative overflow-hidden">
               <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-foreground/10 to-transparent" />
               <h2 className="text-lg font-black mb-4 flex items-center gap-2">
@@ -523,6 +579,7 @@ export default function TypesClient() {
                 </div>
               </div>
             </motion.div>
+            )}
           </motion.div>
         </AnimatePresence>
       </main>
