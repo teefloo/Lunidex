@@ -128,10 +128,10 @@ export default async function PokedexPage({
             <Link href={localeHref('/guides/pokemon-reference-guide', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
               {t('lunidex_home.guide_reference_label')} <span aria-hidden="true" className="ml-1">↗</span>
             </Link>
-            <Link href={localeHref('/types', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
+            <Link href={localeHref('/types', lang)} className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
               {t('nav.types')}
             </Link>
-            <Link href={localeHref('/team', lang)} className="inline-flex min-h-11 items-center font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
+            <Link href={localeHref('/team', lang)} className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 font-bold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary">
               {t('nav.team')}
             </Link>
           </nav>
