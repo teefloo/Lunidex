@@ -246,14 +246,9 @@ export function TCGResearchDesk({
     const query = params.toString();
     const current = searchParams.toString();
     if (query === current) return;
-    const nextUrl = query ? `${pathname}?${query}` : pathname;
-    const urlDataLanguage = parsedState.tcgLang ?? initialTcgLanguage;
-    if (urlDataLanguage === resolvedLang) {
-      window.history.replaceState(null, '', nextUrl);
-    } else {
-      router.replace(nextUrl, { scroll: false });
-    }
-  }, [hasHydrated, initialTcgLanguage, isCatalogRoute, mounted, parsedState.tcgLang, pathname, resolvedLang, router, searchParams, urlFilters, viewMode]);
+    const nextUrl = `${query ? `${pathname}?${query}` : pathname}${window.location.hash}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [hasHydrated, isCatalogRoute, mounted, pathname, resolvedLang, searchParams, urlFilters, viewMode]);
 
   const ownershipQueryKey = effectiveFilters.ownedState && effectiveFilters.ownedState !== 'all'
     ? { owned: tcgOwnedCards, wishlist: tcgWishlistCards }
@@ -363,10 +358,14 @@ export function TCGResearchDesk({
 
   const tryEnglish = useCallback(() => {
     setTCGBrowseLanguage('en');
-    const params = new URLSearchParams(searchParams.toString());
-    params.set('tcgLang', 'en');
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [pathname, router, searchParams, setTCGBrowseLanguage]);
+    const currentUrl = new URL(window.location.href);
+    currentUrl.searchParams.set('tcgLang', 'en');
+    window.history.replaceState(
+      null,
+      '',
+      `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
+    );
+  }, [setTCGBrowseLanguage]);
 
   const getCardHref = useCallback((card: TCGCard) => {
     const sourceParams = new URLSearchParams(searchParams.toString());
