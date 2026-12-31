@@ -1,6 +1,6 @@
 'use client';
 
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Monitor, Moon, Search, Sun } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { useMounted } from '@/hooks/useMounted';
 import { useTranslation } from '@/lib/i18n';
@@ -16,7 +16,7 @@ interface HeaderActionsProps {
   onRequestAuth?: () => void;
 }
 
-export function HeaderActions({ placement = 'toolbar', onInteraction, onRequestAuth }: HeaderActionsProps = {}) {
+export function HeaderActions({ placement = 'toolbar', onInteraction, onRequestAuth }: HeaderActionsProps) {
   const { user } = useAuth();
   const mounted = useMounted();
   const { t } = useTranslation();
@@ -30,6 +30,10 @@ export function HeaderActions({ placement = 'toolbar', onInteraction, onRequestA
   };
 
   const baseActionClass = isSheet ? 'site-header-sheet-action' : 'site-header-action';
+  const isMac = mounted && typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+  const searchLabel = label('command_palette.title', 'Search Lunidex');
+  const searchTitle = label('command_palette.placeholder', 'Search pages, Pokémon, and tools…');
+  const searchShortLabel = label('nav.search', 'Search');
 
   const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
   const themeStateLabel = !mounted
@@ -46,6 +50,22 @@ export function HeaderActions({ placement = 'toolbar', onInteraction, onRequestA
 
   return (
     <div className={isSheet ? 'site-header-sheet-actions-grid' : 'site-header-actions-list'}>
+      {!isSheet && (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('primedex:open-command-palette'))}
+          aria-label={searchLabel}
+          title={searchTitle}
+          className={cn(baseActionClass, 'site-header-search-action')}
+        >
+          <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span className="site-header-search-label hidden xl:inline">{searchShortLabel}…</span>
+          <kbd className="site-header-shortcut hidden xl:inline-flex" suppressHydrationWarning>
+            {mounted && !isMac ? 'Ctrl+K' : '⌘K'}
+          </kbd>
+        </button>
+      )}
+
       {showStandaloneThemeToggle && (
         <button
           type="button"

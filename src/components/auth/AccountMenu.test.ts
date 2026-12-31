@@ -110,11 +110,47 @@ describe('AccountMenu & HeaderActions', () => {
   it('renders standalone theme toggle in HeaderActions only when signed out', async () => {
     await act(async () => root.render(createElement(HeaderActions)));
     expect(container.querySelector('.site-header-theme-action')).not.toBeNull();
-    expect(container.querySelector('.site-header-search-action')).toBeNull();
 
     mocks.user = { id: 'u1', email: 'ash@example.com', user_metadata: { name: 'Ash' } };
     await act(async () => root.render(createElement(HeaderActions)));
     expect(container.querySelector('.site-header-theme-action')).toBeNull();
+  });
+
+  it('renders search trigger across all auth states in toolbar and dispatches command palette event', async () => {
+    const authStates = [
+      { label: 'disabled', enabled: false, loading: false, user: null },
+      { label: 'loading', enabled: true, loading: true, user: null },
+      { label: 'signed out', enabled: true, loading: false, user: null },
+      { label: 'signed in', enabled: true, loading: false, user: { id: 'u1', email: 'ash@example.com', user_metadata: { name: 'Ash' } } },
+    ] as const;
+
+    const listener = vi.fn();
+    window.addEventListener('primedex:open-command-palette', listener);
+
+    try {
+      for (const state of authStates) {
+        mocks.enabled = state.enabled;
+        mocks.loading = state.loading;
+        mocks.user = state.user;
+        await act(async () => root.render(createElement(HeaderActions, { placement: 'toolbar' })));
+
+        const searchButton = container.querySelector<HTMLButtonElement>('.site-header-search-action');
+        expect(searchButton, state.label).not.toBeNull();
+        expect(searchButton?.disabled, state.label).toBe(false);
+        expect(searchButton?.getAttribute('aria-label'), state.label).toBe('Search Lunidex');
+
+        await act(async () => searchButton?.click());
+      }
+
+      expect(listener).toHaveBeenCalledTimes(authStates.length);
+    } finally {
+      window.removeEventListener('primedex:open-command-palette', listener);
+    }
+  });
+
+  it('omits search trigger when HeaderActions is rendered inside the mobile sheet', async () => {
+    await act(async () => root.render(createElement(HeaderActions, { placement: 'sheet' })));
+    expect(container.querySelector('.site-header-search-action')).toBeNull();
   });
 
   it('opens Avatar dropdown with account links, settings, theme, language and sign out', async () => {
