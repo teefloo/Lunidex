@@ -42,7 +42,7 @@ interface DemoTranslations {
 export const tcgDemoTranslations = {
   en: {
     title: 'Demo checklist',
-    notice: 'Demo mode — your progress has not been saved.',
+    notice: 'Demo mode. Your progress has not been saved.',
     reset_notice: 'Temporary progress clears if you reload or change sets. Sign in to review these cards and choose which ones to add; nothing is saved before you confirm.',
     signup: 'Create an account to save my progress',
     auth_unavailable: 'Account creation is unavailable here. You can still try the demo.',
@@ -80,7 +80,7 @@ export const tcgDemoTranslations = {
   },
   fr: {
     title: 'Checklist démo',
-    notice: 'Mode démo — ta progression n’est pas encore sauvegardée.',
+    notice: 'Mode démo. Ta progression n’est pas encore sauvegardée.',
     reset_notice: 'La progression temporaire disparaît au rechargement ou au changement de set. Connecte-toi pour revoir ces cartes et choisir lesquelles ajouter ; rien n’est enregistré avant ta confirmation.',
     signup: 'Créer un compte pour sauvegarder ma progression',
     auth_unavailable: 'La création de compte est indisponible ici. Tu peux toujours tester la démo.',
@@ -88,7 +88,7 @@ export const tcgDemoTranslations = {
     mark_owned: 'Démo : marquer {{name}} comme possédée',
     mark_missing: 'Démo : marquer {{name}} comme manquante',
     start_title: 'Tester la checklist d’une extension',
-    start_description: 'Choisis un set Pokémon TCG, marque quelques cartes et vois ta progression. Aucun compte nécessaire pour tester. Connecte-toi plus tard pour vérifier et confirmer les cartes à ajouter à ta collection.',
+    start_description: 'Choisis un set JCC Pokémon, marque quelques cartes et vois ta progression. Aucun compte nécessaire pour tester. Connecte-toi plus tard pour vérifier et confirmer les cartes à ajouter à ta collection.',
     try_checklist: 'Tester la checklist d’une extension',
     exit_demo: 'Quitter la démo',
     choose_another_set: 'Choisir une autre extension',
@@ -118,7 +118,7 @@ export const tcgDemoTranslations = {
   },
   es: {
     title: 'Lista de demostración',
-    notice: 'Modo demo — tu progreso aún no está guardado.',
+    notice: 'Modo demo. Tu progreso aún no está guardado.',
     reset_notice: 'El progreso temporal se borra al recargar o cambiar de expansión. Inicia sesión para revisar estas cartas y elegir cuáles añadir; no se guarda nada antes de confirmarlo.',
     signup: 'Crear una cuenta para guardar mi progreso',
     auth_unavailable: 'No se pueden crear cuentas aquí. Puedes seguir probando la demo.',
@@ -156,7 +156,7 @@ export const tcgDemoTranslations = {
   },
   de: {
     title: 'Demo-Checkliste',
-    notice: 'Demo-Modus — dein Fortschritt ist noch nicht gespeichert.',
+    notice: 'Demo-Modus. Dein Fortschritt ist noch nicht gespeichert.',
     reset_notice: 'Vorübergehender Fortschritt wird beim Neuladen oder Setwechsel gelöscht. Melde dich an, um diese Karten zu prüfen und auszuwählen, welche übernommen werden; vor deiner Bestätigung wird nichts gespeichert.',
     signup: 'Konto erstellen, um meinen Fortschritt zu speichern',
     auth_unavailable: 'Hier können keine Konten erstellt werden. Du kannst die Demo weiterhin testen.',
@@ -194,7 +194,7 @@ export const tcgDemoTranslations = {
   },
   it: {
     title: 'Checklist demo',
-    notice: 'Modalità demo — i tuoi progressi non sono ancora salvati.',
+    notice: 'Modalità demo. I tuoi progressi non sono ancora salvati.',
     reset_notice: 'I progressi temporanei si cancellano se ricarichi la pagina o cambi espansione. Accedi per rivedere queste carte e scegliere quali aggiungere; nulla viene salvato prima della conferma.',
     signup: 'Crea un account per salvare i miei progressi',
     auth_unavailable: 'Qui non è possibile creare account. Puoi continuare a provare la demo.',
@@ -232,7 +232,7 @@ export const tcgDemoTranslations = {
   },
   ja: {
     title: 'デモチェックリスト',
-    notice: 'デモモード — 進捗はまだ保存されていません。',
+    notice: 'デモモード。進捗はまだ保存されていません。',
     reset_notice: '進捗は一時的で、再読み込みやセット変更で消去されます。ログイン後にカードを確認して追加するカードを選べます。確認するまでは保存されません。',
     signup: 'アカウントを作成して進捗を保存',
     auth_unavailable: 'ここではアカウントを作成できません。デモは引き続き試せます。',
@@ -270,7 +270,7 @@ export const tcgDemoTranslations = {
   },
   ko: {
     title: '데모 체크리스트',
-    notice: '데모 모드 — 진행 상황은 아직 저장되지 않았습니다.',
+    notice: '데모 모드. 진행 상황은 아직 저장되지 않았습니다.',
     reset_notice: '임시 진행 상황은 새로고침하거나 세트를 바꾸면 사라집니다. 로그인 후 카드를 검토하고 추가할 카드를 선택할 수 있으며, 확인하기 전에는 저장되지 않습니다.',
     signup: '계정을 만들어 진행 상황 저장하기',
     auth_unavailable: '여기서는 계정을 만들 수 없습니다. 데모는 계속 체험할 수 있습니다.',
@@ -308,7 +308,7 @@ export const tcgDemoTranslations = {
   },
   zh: {
     title: '演示清单',
-    notice: '演示模式 — 你的进度尚未保存。',
+    notice: '演示模式。你的进度尚未保存。',
     reset_notice: '临时进度会在刷新或切换系列时清除。登录后可以检查这些卡牌并选择要添加的卡牌；确认前不会保存。',
     signup: '创建账号以保存我的进度',
     auth_unavailable: '此处暂时无法创建账号，你仍可以体验演示。',

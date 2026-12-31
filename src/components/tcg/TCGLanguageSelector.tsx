@@ -84,15 +84,15 @@ export function TCGLanguageSelector({
   };
 
   return (
-    <label className={`inline-flex min-h-11 items-center gap-2 rounded-sm border border-border/45 bg-card/55 px-3 text-[11px] font-black uppercase tracking-[0.12em] text-foreground/65 ${className}`}>
+    <label className={`inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-border bg-card px-3 text-xs font-medium text-muted-foreground ${className}`}>
       <span className="sr-only">{accessibleLabel}</span>
-      <span aria-hidden="true" className="whitespace-nowrap text-foreground/45">
+      <span aria-hidden="true" className="whitespace-nowrap text-muted-foreground">
         {t('tcg.card_language_short', { defaultValue: 'Cards' })}
       </span>
       <select
         value={selectedLanguage}
         onChange={(event) => handleChange(event.target.value)}
-        className="min-h-11 max-w-[12rem] cursor-pointer bg-transparent text-xs font-bold normal-case tracking-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        className="min-h-11 max-w-[12rem] cursor-pointer bg-transparent text-xs font-bold normal-case tracking-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={accessibleLabel}
         aria-describedby={ariaDescribedBy}
       >

@@ -176,7 +176,7 @@ function PeriodBar({
   return (
     <div className="mb-6 flex flex-col gap-3 rounded-xl border border-border/60 bg-card/55 p-3 shadow-[var(--shadow-pixel-sm)] sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-primary/30 bg-primary/10 text-primary">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-primary/30 bg-primary/10 text-primary">
           <CalendarDays className="h-4 w-4" aria-hidden="true" />
         </span>
         <div>
@@ -187,7 +187,7 @@ function PeriodBar({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <label className="space-y-1 text-[10px] font-black uppercase tracking-[0.12em] text-foreground/50">
           <span className="sr-only">{t('tcg.sealed.period')}</span>
-          <select className="glass-control h-10 min-w-52 px-3 text-sm normal-case tracking-normal" value={preset} onChange={(event) => onPreset(event.target.value as PeriodPreset)}>
+          <select className="glass-control min-h-11 min-w-52 px-3 text-sm normal-case tracking-normal" value={preset} onChange={(event) => onPreset(event.target.value as PeriodPreset)}>
             <option value="all">{t('tcg.sealed.period_since_start')}</option>
             <option value="1">{t('tcg.sealed.today')}</option>
             <option value="7">{t('tcg.sealed.last_7_days')}</option>
@@ -954,7 +954,7 @@ function CashflowView({ data, language, t, group, onGroupChange }: { data: Seale
       <div className="flex justify-end">
         <label className="flex items-center gap-2 text-xs font-bold text-foreground/55">
           {t('tcg.sealed.period')}
-          <select className="glass-control h-10 px-3 text-sm" value={group} onChange={(event) => onGroupChange(event.target.value as typeof group)}>
+          <select className="glass-control min-h-11 px-3 text-sm" value={group} onChange={(event) => onGroupChange(event.target.value as typeof group)}>
             <option value="month">{t('tcg.sealed.month')}</option>
             <option value="day">{t('tcg.sealed.day')}</option>
             <option value="year">{t('tcg.sealed.year')}</option>

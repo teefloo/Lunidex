@@ -1,7 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Copy, Plus, Trash2, Heart, ListOrdered, AlertCircle } from 'lucide-react';
 import type { TCGCard, TCGSet } from '@/types/tcg';
@@ -34,16 +33,24 @@ export function TCGWishlistContent({ setsMap, tcgLanguage }: TCGWishlistContentP
   const { t } = useTranslation();
   const localeHref = useLocaleHref();
   const mounted = useMounted();
-  const store = usePrimeDexStore();
-  const tcgWishlistCards = store.tcgWishlistCards;
-  const tcgOwnedCards = store.tcgOwnedCards;
-  const tcgActiveSets = store.tcgActiveSets;
-  const tcgActiveCollections = store.tcgActiveCollections;
-  const toggleTCGWishlist = store.toggleTCGWishlist;
+  const tcgWishlistCards = usePrimeDexStore((state) => state.tcgWishlistCards);
+  const tcgOwnedCards = usePrimeDexStore((state) => state.tcgOwnedCards);
+  const tcgActiveSets = usePrimeDexStore((state) => state.tcgActiveSets);
+  const tcgActiveCollections = usePrimeDexStore((state) => state.tcgActiveCollections);
+  const toggleTCGWishlist = usePrimeDexStore((state) => state.toggleTCGWishlist);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sortBy, setSortBy] = useState<WishlistSort>('rarity');
   const [selectedCard, setSelectedCard] = useState<TCGCard | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const ownedIds = useMemo(() => new Set(tcgOwnedCards), [tcgOwnedCards]);
   const wishlistIds = useMemo(() => new Set(tcgWishlistCards), [tcgWishlistCards]);
@@ -89,7 +96,13 @@ export function TCGWishlistContent({ setsMap, tcgLanguage }: TCGWishlistContentP
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
     } catch {
       toast.error(t('common.copy_failed'));
     }
@@ -104,17 +117,14 @@ export function TCGWishlistContent({ setsMap, tcgLanguage }: TCGWishlistContentP
         <div className="tcg-wishlist-suggestions">
           <div className="mb-4 flex items-center gap-2">
             <Heart className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h2 className="text-[11px] font-black uppercase tracking-[0.1em] text-foreground/50">
+            <h2 className="text-sm font-semibold text-muted-foreground">
               {t('tcg.wishlist_suggestions_title', { count: sortedSuggestions.length })}
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {sortedSuggestions.slice(0, 30).map((card, i) => (
-              <motion.div
+            {sortedSuggestions.slice(0, 30).map((card) => (
+              <div
                 key={card.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: Math.min(i * 0.02, 0.4) }}
                 className="group relative aspect-[2.15/3] overflow-hidden rounded-lg border border-border/20 bg-card/60 text-left transition-all hover:border-primary/30"
               >
                 <button
@@ -156,7 +166,7 @@ export function TCGWishlistContent({ setsMap, tcgLanguage }: TCGWishlistContentP
                     <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                   </button>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -167,7 +177,7 @@ export function TCGWishlistContent({ setsMap, tcgLanguage }: TCGWishlistContentP
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ListOrdered className="h-4 w-4 text-foreground/40" />
-            <h2 className="text-[11px] font-black uppercase tracking-[0.1em] text-foreground/50">
+            <h2 className="text-sm font-semibold text-muted-foreground">
               {t('tcg.wishlist_manual_title', { count: sortedManual.length })}
             </h2>
           </div>
@@ -176,7 +186,7 @@ export function TCGWishlistContent({ setsMap, tcgLanguage }: TCGWishlistContentP
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as WishlistSort)}
               aria-label={t('tcg.wishlist_sort_rarity')}
-              className="h-8 rounded-full border border-border/40 bg-card/60 px-3 text-[11px] font-bold uppercase tracking-[0.06em] text-foreground focus:border-primary/40 focus:outline-none"
+              className="min-h-11 rounded-full border border-border/40 bg-card/60 px-3 text-[11px] font-bold uppercase tracking-[0.06em] text-foreground focus:border-primary/40 focus:outline-none"
             >
               <option value="rarity">{t('tcg.wishlist_sort_rarity')}</option>
               <option value="set">{t('tcg.wishlist_sort_set')}</option>
@@ -186,7 +196,7 @@ export function TCGWishlistContent({ setsMap, tcgLanguage }: TCGWishlistContentP
               type="button"
               onClick={handleCopy}
               className={cn(
-                'flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-black uppercase tracking-[0.08em] transition-colors',
+                'flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-[11px] font-black uppercase tracking-[0.08em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 copied
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500'
                   : 'border-border/40 bg-card/60 text-foreground/50 hover:border-primary/30 hover:text-primary',

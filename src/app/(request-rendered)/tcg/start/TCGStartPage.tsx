@@ -255,7 +255,7 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
                   type="button"
                   onClick={useSuggestedLanguage}
                   data-testid="tcg-card-language-suggestion"
-                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-sm border border-primary/30 bg-primary/8 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/8 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                 >
                   {t('tcg.activation.use_suggested_card_language', {
                     language: getTCGCardLanguageName(suggestedLanguage, interfaceLanguage),
@@ -272,7 +272,7 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
 
             <Link
               href={attributedCatalogHref}
-              className="mt-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-sm border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:mt-5"
+              className="mt-3 flex min-h-12 w-full items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:mt-5"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -292,31 +292,31 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
                 onChange={(event) => { const value = event.target.value; setQuery(value); if (!searchTracked.current && value.trim()) { searchTracked.current = true; const length = value.trim().length; trackProductEvent('tcg_set_search_used', length <= 3 ? 'length_1_3' : length <= 8 ? 'length_4_8' : 'length_9_plus'); } }}
                 type="search"
                 placeholder={t('tcg.activation.search_sets_placeholder')}
-                className="h-12 w-full rounded-sm border border-border/50 bg-card/60 pl-12 pr-4 text-base text-foreground placeholder:text-foreground/35 focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="h-12 w-full rounded-lg border border-border/50 bg-card/60 pl-12 pr-4 text-base text-foreground placeholder:text-foreground/35 focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
 
           <section className="mt-7" aria-labelledby="latest-sets-title">
-            <h2 id="latest-sets-title" className="text-sm font-black uppercase tracking-[0.12em] text-foreground/65">
+            <h2 id="latest-sets-title" className="text-sm font-semibold text-foreground/75">
               {normalizedQuery ? t('tcg.activation.search_results') : t('tcg.activation.latest_sets')}
             </h2>
 
             {isLoading ? (
               <div className="mt-4 space-y-3" aria-busy="true">
-                {Array.from({ length: 5 }, (_, index) => <div key={index} className="h-20 animate-pulse rounded-sm border border-border/20 bg-card/35" />)}
+                {Array.from({ length: 5 }, (_, index) => <div key={index} className="h-20 animate-pulse rounded-xl border border-border/20 bg-card/35" />)}
               </div>
             ) : isError ? (
-              <div className="mt-4 rounded-sm border border-destructive/30 bg-destructive/10 p-5" role="alert">
+              <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-5" role="alert">
                 <p className="text-sm text-foreground/75">{t('tcg.activation.sets_load_error')}</p>
-                <button type="button" onClick={() => void refetch()} className="mt-4 min-h-11 rounded-sm border border-primary/40 px-4 text-sm font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
+                <button type="button" onClick={() => void refetch()} className="mt-4 min-h-11 rounded-lg border border-primary/40 px-4 text-sm font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
                   {t('common.retry', { defaultValue: 'Retry' })}
                 </button>
               </div>
             ) : visibleSets.length === 0 ? (
-              <div className="mt-4 rounded-sm border border-dashed border-border/40 bg-card/30 p-6 text-center">
+              <div className="mt-4 rounded-xl border border-dashed border-border/40 bg-card/30 p-6 text-center">
                 <p className="text-sm text-foreground/65">{t('tcg.activation.no_sets_found')}</p>
-                <button type="button" onClick={() => setQuery('')} className="mt-4 min-h-11 rounded-sm border border-primary/40 px-4 text-sm font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
+                <button type="button" onClick={() => setQuery('')} className="mt-4 min-h-11 rounded-lg border border-primary/40 px-4 text-sm font-bold text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
                   {t('tcg.activation.show_latest_sets')}
                 </button>
               </div>
@@ -334,9 +334,9 @@ export function TCGStartPage({ initialAuthenticated = false }: TCGStartPageProps
                       onClick={() => {
                         void trackProductEvent('tcg_set_selected', normalizedQuery ? 'search' : 'latest_list', undefined, { set_id: set.id, tcg_language: resolvedLanguage, authenticated: Boolean(user) });
                       }}
-                      className="group flex min-h-20 items-center gap-4 rounded-sm border border-border/30 bg-card/40 p-3 transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                      className="group flex min-h-20 items-center gap-4 rounded-xl border border-border/30 bg-card/40 p-3 transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                     >
-                      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted/40 p-1">
+                      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/40 p-1">
                         <TCGImageWithFallback candidates={getTCGSetImageCandidates(set)} alt="" fill sizes="48px" className="object-contain" />
                       </div>
                       <div className="min-w-0 flex-1">

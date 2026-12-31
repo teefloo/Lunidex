@@ -104,9 +104,16 @@ export function TCGCustomCollectionOverview() {
           </button>
         </div>
       ) : visibleCollections.length === 0 ? (
-        <p className="rounded-xl border border-border/50 bg-card/30 p-6 text-center text-sm text-muted-foreground" role="status">
-          {t('tcg.custom_collections.no_results')}
-        </p>
+        <div className="rounded-xl border border-border/50 bg-card/30 p-6 text-center" role="status">
+          <p className="text-sm text-muted-foreground">{t('tcg.custom_collections.no_results')}</p>
+          <button
+            type="button"
+            onClick={() => setSearch('')}
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-semibold text-foreground transition hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {t('tcg.clear_search', { defaultValue: 'Clear search' })}
+          </button>
+        </div>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={t('tcg.custom_collections.title')}>
           {visibleCollections.map((collection) => {

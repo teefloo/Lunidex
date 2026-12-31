@@ -54,7 +54,7 @@ export async function BoosterExplainer({ kind }: { kind: GuideKind }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }} />
       <Header />
       <main className="page-shell page-shell--header-offset mx-auto max-w-5xl pb-24">
-        <Suspense fallback={<div className="h-12 rounded-sm border border-border/45 bg-card/55" aria-hidden="true" />}>
+        <Suspense fallback={<div className="h-12 rounded-lg border border-border/45 bg-card/55" aria-hidden="true" />}>
           <TCGPageTabs context="catalog" />
         </Suspense>
         <Breadcrumbs
@@ -70,14 +70,14 @@ export async function BoosterExplainer({ kind }: { kind: GuideKind }) {
           <Link
             href={localeHref('/tcg/pull-rates', language)}
             aria-current={kind === 'pull' ? 'page' : undefined}
-            className={`inline-flex items-center rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${kind === 'pull' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`inline-flex min-h-11 items-center rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${kind === 'pull' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
             {t('booster_guides.links.pull')}
           </Link>
           <Link
             href={localeHref('/tcg/booster-value', language)}
             aria-current={kind === 'value' ? 'page' : undefined}
-            className={`inline-flex items-center rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${kind === 'value' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`inline-flex min-h-11 items-center rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${kind === 'value' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
             {t('booster_guides.links.value')}
           </Link>
@@ -87,7 +87,7 @@ export async function BoosterExplainer({ kind }: { kind: GuideKind }) {
             <h1 className="text-4xl font-black tracking-tight text-foreground sm:text-5xl">{t(`${prefix}.title`)}</h1>
             <p className="mt-5 text-lg leading-8 text-foreground/70">{t(`${prefix}.description`)}</p>
           </header>
-          <section aria-labelledby="booster-data-status" className="rounded-sm border border-primary/35 bg-primary/5 p-6">
+          <section aria-labelledby="booster-data-status" className="rounded-xl border border-primary/35 bg-primary/5 p-6">
             <h2 id="booster-data-status" className="text-lg font-bold">{t('booster_guides.status')}</h2>
             <p className="mt-2 leading-7 text-foreground/75">{t(`${prefix}.unavailable`)}</p>
           </section>
@@ -98,7 +98,7 @@ export async function BoosterExplainer({ kind }: { kind: GuideKind }) {
             </div>
             <div className="flex flex-col gap-4 rounded-xl border border-border/65 bg-card/65 p-5 sm:flex-row sm:items-center sm:justify-between">
               <p className="max-w-3xl text-sm leading-6 text-foreground/70">{studyCopy.contributeIntro}</p>
-              <Link href={`/${language}/contact?topic=booster-sample`} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-sm border border-primary/40 px-4 text-sm font-bold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              <Link href={`/${language}/contact?topic=booster-sample`} className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-primary/40 px-4 text-sm font-bold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                 {studyCopy.contributeSample}
               </Link>
             </div>
@@ -131,7 +131,7 @@ export async function BoosterExplainer({ kind }: { kind: GuideKind }) {
                     return (study.sample.scope === 'each-set' ? studyCopy.packsMoreThanEachSet : studyCopy.packsMoreThan).replace('{{count}}', count);
                   })()}
                 </p>
-                <p className="mt-4 text-xs font-bold uppercase tracking-[0.08em] text-foreground/55">{studyCopy.metricLabel}</p>
+                <p className="mt-4 text-xs font-semibold text-muted-foreground">{studyCopy.metricLabel}</p>
                 <dl className="mt-2 divide-y divide-border/65">
                   {study.rates.map((rate) => <div key={rate.rarity} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5">
                     <dt className="text-sm font-semibold">

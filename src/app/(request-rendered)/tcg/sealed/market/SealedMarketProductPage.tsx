@@ -128,7 +128,7 @@ export default async function PublicSealedProductPage({ params }: ProductPagePro
   return <MarketFrame view="product" currentLabel={product.name}>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }} />
 
-    <Link href={`/${lang}/tcg/sealed/market`} className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-foreground/65 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-ring">
+    <Link href={`/${lang}/tcg/sealed/market`} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-foreground/65 transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-ring">
       <ChevronLeft size={16} aria-hidden="true" />
       <span>{copy('back_to_market')}</span>
     </Link>
@@ -292,7 +292,7 @@ export default async function PublicSealedProductPage({ params }: ProductPagePro
     </section>
 
     <div className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-foreground/50">
-      <Link href={publicMarketContactHref(lang, id)} className="inline-flex min-h-10 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
+      <Link href={publicMarketContactHref(lang, id)} className="inline-flex min-h-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
         <span>{copy('report_issue')}</span>
         <ExternalLink size={13} aria-hidden="true" />
       </Link>
