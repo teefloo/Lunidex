@@ -34,7 +34,7 @@ export function EncounterLocations({
   // SSR data is absent (component reused outside the detail page).
   const hasInitial = initialEncounters !== undefined;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: pokemonKeys.encounters(pokemonId),
     queryFn: () => getPokemonEncounters(pokemonId),
     enabled: !hasInitial,
@@ -61,7 +61,25 @@ export function EncounterLocations({
     );
   }
 
-  if (isError || versionGroups.length === 0) {
+  if (isError) {
+    return (
+      <div className="glass-panel rounded-[var(--radius-surface)] p-8 text-center flex flex-col items-center justify-center gap-3">
+        <MapPin className="w-8 h-8 text-muted-foreground opacity-60" aria-hidden="true" />
+        <p className="text-sm font-medium text-muted-foreground">
+          {t('detail.encounter.error', { defaultValue: 'Encounter locations could not be loaded. Please try again.' })}
+        </p>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-primary/30 px-4 py-2 text-sm font-bold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        >
+          {t('common.retry', { defaultValue: 'Retry' })}
+        </button>
+      </div>
+    );
+  }
+
+  if (versionGroups.length === 0) {
     return (
       <EmptyState
         icon={MapPin}

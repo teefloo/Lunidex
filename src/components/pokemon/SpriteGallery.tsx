@@ -57,28 +57,30 @@ export function SpriteGallery({ pokemon }: SpriteGalleryProps) {
             variant="outline"
             size="sm"
             onClick={() => setShowShiny(!showShiny)}
+            aria-pressed={showShiny}
             className={cn(
-              'rounded-sm text-[11px] font-black uppercase tracking-wider gap-1.5 transition-all',
+              'min-h-11 rounded-[var(--radius-control)] text-[11px] font-black uppercase tracking-wider gap-1.5 transition-all',
               showShiny
                 ? 'bg-yellow-500/15 border-yellow-500/30 text-yellow-400'
-                : 'bg-secondary/30 border-border/40 text-foreground/50'
+                : 'bg-secondary/30 border-border/40 text-muted-foreground'
             )}
           >
-            <Sparkles className="w-3 h-3" />
+            <Sparkles className="w-3 h-3" aria-hidden="true" />
             {t('detail.shiny')}
           </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={() => setShowAnimated(!showAnimated)}
+            aria-pressed={showAnimated}
             className={cn(
-              'rounded-sm text-[11px] font-black uppercase tracking-wider gap-1.5 transition-all',
+              'min-h-11 rounded-[var(--radius-control)] text-[11px] font-black uppercase tracking-wider gap-1.5 transition-all',
               showAnimated
                 ? 'bg-blue-500/15 border-blue-500/30 text-blue-400'
-                : 'bg-secondary/30 border-border/40 text-foreground/50'
+                : 'bg-secondary/30 border-border/40 text-muted-foreground'
             )}
           >
-            <Film className="w-3 h-3" />
+            <Film className="w-3 h-3" aria-hidden="true" />
             {t('detail.animated')}
           </Button>
         </div>
