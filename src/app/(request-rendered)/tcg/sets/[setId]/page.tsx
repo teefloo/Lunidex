@@ -84,7 +84,7 @@ function buildChecklist(
       .filter((value): value is string => Boolean(value))
       .join(' · ');
 
-    const cardHref = `${localeHref(`/tcg/cards/${encodeURIComponent(card.id)}`, language)}?tcgLang=${encodeURIComponent(tcgLanguage)}`;
+    const cardHref = localeHref(buildTCGDetailPath('cards', card.id, tcgLanguage), language);
     return (
       <li key={card.id}>
         <Link
@@ -191,7 +191,7 @@ export default async function TCGSetPage({ params, searchParams }: PageProps) {
         '@type': 'ListItem',
         position: index + 1,
         name: card.name,
-        url: `${SITE_URL}${localeHref(`/tcg/cards/${encodeURIComponent(card.id)}`, language)}?tcgLang=${encodeURIComponent(tcgLanguage)}`,
+        url: `${SITE_URL}${localeHref(buildTCGDetailPath('cards', card.id, tcgLanguage), language)}`,
       })),
     },
   };
@@ -284,7 +284,7 @@ export default async function TCGSetPage({ params, searchParams }: PageProps) {
                 {previewCards.map((card) => (
                   <Link
                     key={card.id}
-                    href={`${localeHref(`/tcg/cards/${encodeURIComponent(card.id)}`, language)}?tcgLang=${encodeURIComponent(tcgLanguage)}`}
+                    href={localeHref(buildTCGDetailPath('cards', card.id, tcgLanguage), language)}
                     prefetch={false}
                     aria-label={t('tcg.open_card_detail', { name: card.name })}
                     className="group rounded-sm border border-border/35 bg-card/45 p-2 transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
