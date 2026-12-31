@@ -161,7 +161,7 @@ export default function DeckBuilderClient() {
                 value={newDeckName}
                 onChange={(e) => setNewDeckName(e.target.value)}
                 placeholder={t('tcg.deck_builder.new_deck_placeholder', { defaultValue: 'Deck name...' })}
-                className="h-9 flex-1 min-w-0 rounded-md border border-border bg-muted/40 px-3 text-xs text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
+                className="min-h-11 flex-1 min-w-0 rounded-md border border-border bg-muted/40 px-3 text-xs text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
               />
               <Button
                 size="sm"
@@ -260,7 +260,7 @@ export default function DeckBuilderClient() {
                       value={searchTerm}
                       onChange={(e) => handleSearchChange(e.target.value)}
                       placeholder={t('tcg.deck_builder.search_placeholder', { defaultValue: 'Search cards to add...' })}
-                      className="h-10 w-full rounded-sm border border-border/70 bg-muted/40 pl-9 pr-9 text-sm text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
+                      className="min-h-11 w-full rounded-md border border-border/70 bg-muted/40 pl-9 pr-9 text-sm text-foreground placeholder:text-foreground/30 focus:border-primary/40 focus:outline-none"
                     />
                     {searchTerm && (
                       <button
@@ -300,7 +300,7 @@ export default function DeckBuilderClient() {
                               set: card.set?.name ?? card.id,
                               number: card.localId,
                             })}
-                            className="group relative rounded-sm border border-border/60 bg-card/40 p-1.5 text-left transition-all hover:border-primary/40 disabled:opacity-40"
+                            className="group relative rounded-lg border border-border/60 bg-card/40 p-1.5 text-left transition-all hover:border-primary/40 disabled:opacity-40"
                           >
                             {(card.image || card.imageUrl) && (
                               <Image
@@ -308,7 +308,7 @@ export default function DeckBuilderClient() {
                                 alt=""
                                 width={120}
                                 height={168}
-                                className="w-full rounded-sm object-contain"
+                                className="w-full rounded-md object-contain"
                                 unoptimized
                               />
                             )}
@@ -345,7 +345,7 @@ export default function DeckBuilderClient() {
                       {deckCardsWithData.map((entry) => (
                         <div
                           key={entry.cardId}
-                          className="flex items-center justify-between gap-3 rounded-sm border border-border/60 bg-background/40 px-3 py-2"
+                          className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/40 px-3 py-2"
                         >
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-bold text-foreground/85">

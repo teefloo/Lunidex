@@ -364,7 +364,7 @@ export const tcgCustomCollectionsTranslations = {
     share_revoked: 'Lien de partage révoqué.',
     share_link_ready: 'Toute personne possédant ce lien non répertorié peut consulter le classeur.',
     share_privacy_note: 'Le lien ne donne accès qu’à ce classeur. Les quantités et les prix restent masqués tant que vous ne les activez pas.',
-    showcase_title: 'Collection TCG partagée',
+    showcase_title: 'Collection JCC partagée',
     showcase_loading: 'Chargement de la collection partagée…',
     showcase_unavailable: 'Ce lien de collection est indisponible ou a été révoqué.',
     showcase_error: 'Impossible de charger cette collection. Réessayez.',
