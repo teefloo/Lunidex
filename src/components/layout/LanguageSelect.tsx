@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, type ChangeEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { useChangeLanguage } from '@/hooks/useChangeLanguage';
 import { useLanguageSelection } from '@/hooks/useLocaleHref';
 import { useTranslation } from '@/lib/i18n';
@@ -33,19 +34,22 @@ export function LanguageSelect({ className, onLanguageChange }: LanguageSelectPr
   return (
     <label className={`field-language-control ${className ?? ''}`}>
       <span className="sr-only">{t('settings.language')}</span>
-      <select
-        aria-label={t('settings.language')}
-        value={language}
-        onChange={handleChange}
-        className="field-language-select"
-      >
-        <option value="auto">{t('settings.auto')}</option>
-        {OPTIONS.map(([code, flag]) => (
-          <option key={code} value={code}>
-            {flag} {t(`languages.${code}`)}
-          </option>
-        ))}
-      </select>
+      <span className="field-language-select-wrap">
+        <select
+          aria-label={t('settings.language')}
+          value={language}
+          onChange={handleChange}
+          className="field-language-select"
+        >
+          <option value="auto">{t('settings.auto')}</option>
+          {OPTIONS.map(([code, flag]) => (
+            <option key={code} value={code}>
+              {flag} {t(`languages.${code}`)}
+            </option>
+          ))}
+        </select>
+        <ChevronDown aria-hidden="true" className="field-language-select-chevron" />
+      </span>
     </label>
   );
 }

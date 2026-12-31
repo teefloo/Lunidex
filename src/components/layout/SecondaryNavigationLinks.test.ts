@@ -77,25 +77,34 @@ describe('SecondaryNavigationLinks', () => {
     expect(mocks.events).toEqual(['navigation-accepted:/fr/quiz', 'close-menu']);
   });
 
+  it('excludes footer and personal pages and shows Team Builder only on desktop mode', async () => {
+    await act(async () => root.render(createElement(SecondaryNavigationLinks, { mode: 'desktop' })));
+
+    const hrefs = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/fr/team');
+    expect(hrefs).toContain('/fr/quiz');
+    expect(hrefs).toContain('/fr/tcg/deck-builder');
+    expect(hrefs).toContain('/fr/tcg/sealed');
+    expect(hrefs).toContain('/fr/blog');
+
+    for (const excluded of ['/fr/faq', '/fr/about', '/fr/contact', '/fr/docs', '/fr/compare/lunidex-vs-pokecardex-zebradex', '/fr/dashboard', '/fr/friends', '/fr/favorites']) {
+      expect(hrefs).not.toContain(excluded);
+    }
+
+    await act(async () => root.render(createElement(SecondaryNavigationLinks, { mode: 'mobile' })));
+    const mobileHrefs = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) => a.getAttribute('href'));
+    expect(mobileHrefs).not.toContain('/fr/team');
+    expect(mobileHrefs).toContain('/fr/quiz');
+  });
+
   it('marks nested destinations as the current location rather than the current page', async () => {
     mocks.pathname = '/fr/items/antidote';
     await act(async () => root.render(createElement(SecondaryNavigationLinks)));
     expect(container.querySelector('a[href="/fr/items"]')?.getAttribute('aria-current')).toBe('location');
 
-    mocks.pathname = '/fr/pokemon/pikachu';
-    await act(async () => root.render(createElement(SecondaryNavigationLinks)));
-    expect(container.querySelector('a[href="/fr/pokedex"]')?.getAttribute('aria-current')).toBe('location');
-
     mocks.pathname = '/fr/tcg/sealed/releases';
     await act(async () => root.render(createElement(SecondaryNavigationLinks)));
     expect(container.querySelector('a[href="/fr/tcg/sealed/market"]')?.getAttribute('aria-current')).toBe('location');
-  });
-
-  it('marks an active primary group heading as a location, including on its root page', async () => {
-    mocks.pathname = '/fr/pokedex';
-    await act(async () => root.render(createElement(SecondaryNavigationLinks)));
-
-    expect(container.querySelector('a[href="/fr/pokedex"]')?.getAttribute('aria-current')).toBe('location');
   });
 
   it('offers an explicit install action in the secondary menu on iOS browsers', async () => {

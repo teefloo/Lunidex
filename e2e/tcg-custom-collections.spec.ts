@@ -831,7 +831,7 @@ test('backup import keeps its preview after a rejected write and export starts a
   const page = await context.newPage();
   await page.goto('/en/tcg/collection?view=custom');
   await page.waitForResponse((response) => response.url().includes('/api/user-state') && response.request().method() === 'GET');
-  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'Open Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
 
   const settings = page.getByRole('dialog', { name: 'Settings' });

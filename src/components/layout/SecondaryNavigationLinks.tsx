@@ -9,27 +9,47 @@ import { useTranslation } from '@/lib/i18n';
 import { LanguageSelect } from '@/components/layout/LanguageSelect';
 import {
   NAVIGATION_DESTINATIONS,
-  NAVIGATION_GROUPS,
-  PRIMARY_NAVIGATION,
   getNavigationAriaCurrent,
   resolveNavigationDestination,
-  type NavigationGroup,
+  type NavigationDestination,
 } from '@/lib/navigation-registry';
-import { usePrimeDexStore } from '@/store/primedex';
 import {
   detectInstallPromptMode,
   isStandaloneDisplayMode,
   PWA_INSTALL_OPEN_EVENT,
 } from '@/lib/pwa-install-trigger';
 
-const SECONDARY_GROUP_ORDER: readonly NavigationGroup[] = [
-  'collection',
-  'catalog',
-  'pokedex',
-  'play',
-  'space',
-  'resources',
+interface ToolsGroupDefinition {
+  id: 'play' | 'catalog' | 'resources';
+  labelKey: string;
+  fallback: string;
+  destinationIds: readonly string[];
+}
+
+const TOOLS_GROUPS: readonly ToolsGroupDefinition[] = [
+  {
+    id: 'play',
+    labelKey: 'nav.play',
+    fallback: 'Pokémon tools',
+    destinationIds: ['play', 'compare', 'battle', 'breeding', 'ev-iv', 'quiz'],
+  },
+  {
+    id: 'catalog',
+    labelKey: 'tcg.nav_catalog',
+    fallback: 'TCG tools',
+    destinationIds: ['deck-builder', 'pull-rates', 'booster-value', 'sealed-market', 'wishlist', 'investments', 'sealed-portfolio'],
+  },
+  {
+    id: 'resources',
+    labelKey: 'nav.resources',
+    fallback: 'References & Guides',
+    destinationIds: ['types', 'moves', 'abilities', 'items', 'blog', 'guides', 'anniversary'],
+  },
 ];
+
+const DESTINATIONS_BY_ID = new Map<string, NavigationDestination>(
+  NAVIGATION_DESTINATIONS.map((destination) => [destination.id, destination]),
+);
 
 function subscribeToInstallAvailability(onChange: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined;
@@ -53,14 +73,19 @@ function canOfferIosInstall(): boolean {
 
 interface SecondaryNavigationLinksProps {
   onNavigate?: () => void;
+  mode?: 'desktop' | 'mobile';
+  showLanguage?: boolean;
 }
 
-export function SecondaryNavigationLinks({ onNavigate }: SecondaryNavigationLinksProps) {
+export function SecondaryNavigationLinks({
+  onNavigate,
+  mode = 'desktop',
+  showLanguage = true,
+}: SecondaryNavigationLinksProps) {
   const pathname = usePathname();
   const languageHeadingId = useId();
   const localeHref = useLocaleHref();
   const { t } = useTranslation();
-  const toggleSettings = usePrimeDexStore((state) => state.toggleSettings);
   const shouldShowIosInstall = useSyncExternalStore(
     subscribeToInstallAvailability,
     canOfferIosInstall,
@@ -74,75 +99,53 @@ export function SecondaryNavigationLinks({ onNavigate }: SecondaryNavigationLink
 
   return (
     <div className="secondary-navigation-groups">
-      <div className="secondary-navigation-utility">
-        <section className="secondary-navigation-language" aria-labelledby={languageHeadingId}>
-          <h2 id={languageHeadingId} className="secondary-navigation-heading">
-            {label('settings.language', 'Language')}
-          </h2>
-          <LanguageSelect
-            className="secondary-navigation-language-field"
-            onLanguageChange={onNavigate}
-          />
-        </section>
-        {shouldShowIosInstall && (
-          <button
-            type="button"
-            onClick={() => {
-              window.dispatchEvent(new Event(PWA_INSTALL_OPEN_EVENT));
-              onNavigate?.();
-            }}
-            className="secondary-navigation-link secondary-navigation-install"
-          >
-            <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
-            <span>{label('pwa.install_title', 'Install Lunidex')}</span>
-          </button>
-        )}
-      </div>
-      {SECONDARY_GROUP_ORDER.map((group) => {
-        const rootDestination = PRIMARY_NAVIGATION.find((item) => item.group === group);
-        const entries = NAVIGATION_DESTINATIONS.filter((item) => item.group === group && !item.primary && !item.paletteOnly);
-        if (!rootDestination && entries.length === 0) return null;
-        const headingId = `secondary-navigation-${group}`;
+      {(showLanguage || shouldShowIosInstall) && (
+        <div className="secondary-navigation-utility">
+          {showLanguage && (
+            <section className="secondary-navigation-language" aria-labelledby={languageHeadingId}>
+              <h2 id={languageHeadingId} className="secondary-navigation-heading">
+                {label('settings.language', 'Language')}
+              </h2>
+              <LanguageSelect
+                className="secondary-navigation-language-field"
+                onLanguageChange={onNavigate}
+              />
+            </section>
+          )}
+          {shouldShowIosInstall && (
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(new Event(PWA_INSTALL_OPEN_EVENT));
+                onNavigate?.();
+              }}
+              className="secondary-navigation-link secondary-navigation-install"
+            >
+              <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>{label('pwa.install_title', 'Install Lunidex')}</span>
+            </button>
+          )}
+        </div>
+      )}
+      {TOOLS_GROUPS.map((group) => {
+        const entries = group.destinationIds
+          .filter((id) => !(mode === 'mobile' && id === 'play'))
+          .map((id) => DESTINATIONS_BY_ID.get(id))
+          .filter((item): item is NavigationDestination => Boolean(item && item.path));
+        if (entries.length === 0) return null;
+        const headingId = `secondary-navigation-${group.id}`;
 
         return (
-          <section key={group} className="secondary-navigation-group" aria-labelledby={headingId}>
+          <section key={group.id} className="secondary-navigation-group" aria-labelledby={headingId}>
             <h2 id={headingId} className="secondary-navigation-heading">
-              {rootDestination?.path ? (
-                <Link
-                  href={localeHref(rootDestination.path)}
-                  prefetch={false}
-                  onNavigate={onNavigate}
-                  data-active={activeDestination?.primary === rootDestination.primary ? 'true' : undefined}
-                  aria-current={activeDestination?.primary === rootDestination.primary ? 'location' : undefined}
-                  className="secondary-navigation-heading-link"
-                >
-                  {label(rootDestination.labelKey, rootDestination.fallback)}
-                </Link>
-              ) : label(NAVIGATION_GROUPS[group].labelKey, NAVIGATION_GROUPS[group].fallback)}
+              {label(group.labelKey, group.fallback)}
             </h2>
             <div className="secondary-navigation-links">
               {entries.map((item) => {
+                if (!item.path) return null;
                 const Icon = item.icon;
                 const itemLabel = label(item.labelKey, item.fallback);
                 const isActive = activeDestination?.id === item.id;
-
-                if (item.action === 'settings') {
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        toggleSettings();
-                        onNavigate?.();
-                      }}
-                      className="secondary-navigation-link"
-                    >
-                      <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-                      <span>{itemLabel}</span>
-                    </button>
-                  );
-                }
-                if (!item.path) return null;
 
                 return (
                   <Link

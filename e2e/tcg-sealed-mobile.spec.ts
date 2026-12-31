@@ -229,7 +229,7 @@ for (const viewport of [
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
     await gotoWithRejectedConsent(page, '/fr/tcg');
-    await page.getByRole('button', { name: 'Plus', exact: true }).tap();
+    await page.getByRole('button', { name: 'Ouvrir le menu', exact: true }).tap();
     const menu = page.getByRole('dialog', { name: 'Navigation principale' });
     await expect(menu).toBeVisible();
     await menu.getByRole('link', { name: 'Portefeuille scellés', exact: true }).tap();
@@ -268,7 +268,7 @@ for (const width of [768, 1024, 1440]) {
     await gotoWithRejectedConsent(page, '/fr/pokedex');
 
     if (mobile) {
-      const trigger = page.getByRole('button', { name: 'Plus', exact: true });
+      const trigger = page.getByRole('button', { name: 'Ouvrir le menu', exact: true });
       await trigger.tap();
       const menu = page.getByRole('dialog', { name: 'Navigation principale' });
       await expect(menu).toBeVisible();
@@ -282,7 +282,7 @@ for (const width of [768, 1024, 1440]) {
       expect(await page.evaluate(() => document.body.style.overflow)).not.toBe('hidden');
     } else {
       const disclosure = page.locator('.site-header-more');
-      const trigger = disclosure.locator('summary');
+      const trigger = disclosure.locator('.site-header-more-trigger');
       await trigger.click();
       const menu = disclosure.locator('.site-header-more-menu');
       await expect(menu).toBeVisible();
@@ -290,7 +290,7 @@ for (const width of [768, 1024, 1440]) {
       expect(bounds?.x).toBeGreaterThanOrEqual(0);
       expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(width);
       await page.keyboard.press('Escape');
-      await expect(disclosure).not.toHaveAttribute('open', '');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
       await expect(trigger).toBeFocused();
     }
 

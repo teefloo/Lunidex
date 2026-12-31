@@ -4,7 +4,11 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ pathname: '/fr/team', pending: false }));
+const mocks = vi.hoisted(() => ({
+  pathname: '/fr/team',
+  pending: false,
+  user: null as { id: string; email: string; user_metadata: { name?: string } } | null,
+}));
 
 vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
 vi.mock('next/link', async () => {
@@ -22,11 +26,16 @@ vi.mock('next/link', async () => {
     useLinkStatus: () => ({ pending: mocks.pending }),
   };
 });
+vi.mock('@/lib/auth/AuthProvider', () => ({
+  useAuth: () => ({ user: mocks.user }),
+}));
 vi.mock('@/hooks/useLocaleHref', () => ({ useLocaleHref: () => (path: string) => `/fr${path}` }));
 vi.mock('@/lib/i18n', () => ({
   useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key }),
 }));
-vi.mock('./SecondaryNavigationLinks', () => ({ SecondaryNavigationLinks: () => null }));
+vi.mock('./SecondaryNavigationLinks', () => ({
+  SecondaryNavigationLinks: () => createElement('div', { 'data-testid': 'tools-panel' }),
+}));
 
 import { HeaderDesktopNav } from './HeaderDesktopNav';
 import { PrimaryBottomNav } from './PrimaryBottomNav';
@@ -39,6 +48,7 @@ describe('primary navigation', () => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     mocks.pathname = '/fr/team';
     mocks.pending = false;
+    mocks.user = null;
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -49,20 +59,76 @@ describe('primary navigation', () => {
     container.remove();
   });
 
-  it.each([
-    ['desktop header', HeaderDesktopNav],
-    ['mobile bottom bar', PrimaryBottomNav],
-  ])('renders the four %s destinations with route-aware prefetching', async (_label, Navigation) => {
-    await act(async () => root.render(createElement(Navigation)));
+  it('renders desktop nav with 3 links + Tools trigger and adapts Collection href for guest vs signed-in user', async () => {
+    await act(async () => root.render(createElement(HeaderDesktopNav)));
 
-    const links = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')];
+    let links = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')];
+    expect(links).toHaveLength(3);
+    expect(links.some((link) => link.getAttribute('href') === '/fr/tcg/start')).toBe(true);
+    expect(links.some((link) => link.getAttribute('href') === '/fr/tcg')).toBe(true);
+    expect(links.some((link) => link.getAttribute('href') === '/fr/pokedex')).toBe(true);
+    expect(links.find((link) => link.getAttribute('href') === '/fr/pokedex')?.dataset.prefetchDisabled).toBe('true');
+    expect(links.filter((link) => link.getAttribute('href') !== '/fr/pokedex' && link.dataset.prefetchDisabled === 'true')).toHaveLength(0);
+
+    const toolsButton = container.querySelector<HTMLButtonElement>('button[aria-controls]');
+    expect(toolsButton).not.toBeNull();
+    expect(toolsButton?.textContent?.trim()).toBe('Tools');
+    expect(toolsButton?.getAttribute('aria-expanded')).toBe('false');
+    const menuId = toolsButton?.getAttribute('aria-controls');
+    expect(menuId).toBeTruthy();
+
+    await act(async () => toolsButton?.click());
+    expect(toolsButton?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(menuId!)).not.toBeNull();
+
+    mocks.user = { id: 'u1', email: 'ash@example.com', user_metadata: { name: 'Ash' } };
+    await act(async () => root.render(createElement(HeaderDesktopNav)));
+
+    links = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')];
+    expect(links.some((link) => link.getAttribute('href') === '/fr/tcg/collection')).toBe(true);
+    expect(links.some((link) => link.getAttribute('href') === '/fr/tcg/start')).toBe(false);
+  });
+
+  it('closes desktop Tools menu on Escape and outside pointerdown', async () => {
+    await act(async () => root.render(createElement(HeaderDesktopNav)));
+
+    const toolsButton = container.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+    await act(async () => toolsButton.click());
+    expect(toolsButton.getAttribute('aria-expanded')).toBe('true');
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(toolsButton.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toolsButton);
+
+    await act(async () => toolsButton.click());
+    expect(toolsButton.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => {
+      document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(toolsButton.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('renders mobile bottom bar with 4 destinations and adapts Collection href for guest vs signed-in user', async () => {
+    await act(async () => root.render(createElement(PrimaryBottomNav)));
+
+    let links = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')];
     expect(links).toHaveLength(4);
-    expect(links.some((link) => link.href.endsWith('/fr/tcg/collection'))).toBe(true);
-    expect(links.some((link) => link.href.endsWith('/fr/tcg'))).toBe(true);
-    expect(links.some((link) => link.href.endsWith('/fr/pokedex'))).toBe(true);
-    expect(links.some((link) => link.href.endsWith('/fr/team'))).toBe(true);
-    expect(links.find((link) => link.href.endsWith('/fr/pokedex'))?.dataset.prefetchDisabled).toBe('true');
-    expect(links.filter((link) => !link.href.endsWith('/fr/pokedex') && link.dataset.prefetchDisabled === 'true')).toHaveLength(0);
+    expect(links.some((link) => link.getAttribute('href') === '/fr/tcg/start')).toBe(true);
+    expect(links.some((link) => link.getAttribute('href') === '/fr/tcg')).toBe(true);
+    expect(links.some((link) => link.getAttribute('href') === '/fr/pokedex')).toBe(true);
+    expect(links.some((link) => link.getAttribute('href') === '/fr/team')).toBe(true);
+    expect(links.find((link) => link.getAttribute('href') === '/fr/pokedex')?.dataset.prefetchDisabled).toBe('true');
+
+    mocks.user = { id: 'u1', email: 'ash@example.com', user_metadata: { name: 'Ash' } };
+    mocks.pathname = '/fr/tcg/collection';
+    await act(async () => root.render(createElement(PrimaryBottomNav)));
+
+    links = [...container.querySelectorAll<HTMLAnchorElement>('a[href]')];
+    const collectionLink = links.find((link) => link.getAttribute('href') === '/fr/tcg/collection');
+    expect(collectionLink).toBeDefined();
+    expect(collectionLink?.getAttribute('aria-current')).toBe('page');
   });
 
   it('shows pending feedback only while a navigation remains in progress', async () => {

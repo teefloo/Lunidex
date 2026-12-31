@@ -24,7 +24,6 @@
   position: relative;
   z-index: 1;
   min-height: 100dvh;
-  --app-site-header-height: 4.5rem;
 }
 
 .tcg-album-card {
@@ -43,11 +42,11 @@
 }
 
 .page-shell--header-offset {
-  padding-block-start: calc(var(--app-site-header-height, 4.5rem) + env(safe-area-inset-top, 0px) + 1.5rem);
+  padding-block-start: calc(var(--app-site-header-height, 3.75rem) + env(safe-area-inset-top, 0px) + 1.5rem);
 }
 
 .page-shell--hero-header-offset {
-  padding-block-start: calc(var(--app-site-header-height, 4.5rem) + env(safe-area-inset-top, 0px) + 2.5rem);
+  padding-block-start: calc(var(--app-site-header-height, 3.75rem) + env(safe-area-inset-top, 0px) + 2.5rem);
 }
 
 .page-shell--page-header-safe-area {
