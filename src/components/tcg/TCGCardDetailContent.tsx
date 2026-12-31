@@ -93,6 +93,10 @@ export interface TCGCardDetailContentProps {
   demoOwnership?: TCGDemoOwnership;
 }
 
+const NOOP = () => undefined;
+const RETURN_FALSE = () => false;
+const EMPTY_STRING_LIST: string[] = [];
+
 export function TCGCardDetailContent({
   presentation,
   card,
@@ -116,19 +120,22 @@ export function TCGCardDetailContent({
   const imageViewerTriggerRef = useRef<HTMLButtonElement | null>(null);
   const purchaseButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
-  const store = usePrimeDexStore();
-  const addTCGCompare = store.addTCGCompare ?? (() => undefined);
-  const removeTCGCompare = store.removeTCGCompare ?? (() => undefined);
-  const isTCGCompared = store.isTCGCompared ?? (() => false);
-  const toggleTCGOwned = store.toggleTCGOwned ?? (() => undefined);
-  const removeTCGCollectionCard = store.removeTCGCollectionCard ?? (() => undefined);
-  const setTCGCollectionVariantQuantity = store.setTCGCollectionVariantQuantity ?? (() => undefined);
-  const tcgCollections = mounted ? store.tcgCollections : [];
-  const toggleTCGWishlist = store.toggleTCGWishlist ?? (() => undefined);
-  const isTCGOwned = store.isTCGOwned ?? (() => false);
-  const isTCGWishlist = store.isTCGWishlist ?? (() => false);
-  const browseLanguage = store.tcgBrowseLanguage;
-  const displayCurrency = mounted ? store.tcgDisplayCurrency : DEFAULT_TCG_DISPLAY_CURRENCY;
+  const addTCGCompare = usePrimeDexStore((state) => state.addTCGCompare) ?? NOOP;
+  const removeTCGCompare = usePrimeDexStore((state) => state.removeTCGCompare) ?? NOOP;
+  const isTCGCompared = usePrimeDexStore((state) => state.isTCGCompared) ?? RETURN_FALSE;
+  const toggleTCGOwned = usePrimeDexStore((state) => state.toggleTCGOwned) ?? NOOP;
+  const removeTCGCollectionCard = usePrimeDexStore((state) => state.removeTCGCollectionCard) ?? NOOP;
+  const setTCGCollectionVariantQuantity = usePrimeDexStore((state) => state.setTCGCollectionVariantQuantity) ?? NOOP;
+  const storedTCGCollections = usePrimeDexStore((state) => state.tcgCollections);
+  const tcgCollections = mounted ? storedTCGCollections : EMPTY_STRING_LIST;
+  const storedTCGCompareList = usePrimeDexStore((state) => state.tcgCompareList);
+  const tcgCollectionCards = usePrimeDexStore((state) => state.tcgCollectionCards);
+  const toggleTCGWishlist = usePrimeDexStore((state) => state.toggleTCGWishlist) ?? NOOP;
+  const isTCGOwned = usePrimeDexStore((state) => state.isTCGOwned) ?? RETURN_FALSE;
+  const isTCGWishlist = usePrimeDexStore((state) => state.isTCGWishlist) ?? RETURN_FALSE;
+  const browseLanguage = usePrimeDexStore((state) => state.tcgBrowseLanguage);
+  const storedDisplayCurrency = usePrimeDexStore((state) => state.tcgDisplayCurrency);
+  const displayCurrency = mounted ? storedDisplayCurrency : DEFAULT_TCG_DISPLAY_CURRENCY;
   // Card data follows the independent TCG language, never the interface
   // locale prefix. Collection albums pass their fixed language explicitly.
   const resolvedLang = mounted ? (tcgLanguage ?? browseLanguage) : (tcgLanguage ?? 'en');
@@ -270,7 +277,7 @@ export function TCGCardDetailContent({
   const pokemonPageHref = category === 'Pokemon' && displayCard.dexId?.[0]
     ? localeHref(`/pokemon/${displayCard.dexId[0]}`)
     : null;
-  const tcgCompareList = mounted ? (store.tcgCompareList ?? []) : [];
+  const tcgCompareList = mounted ? (storedTCGCompareList ?? EMPTY_STRING_LIST) : EMPTY_STRING_LIST;
   const candidateCollectionKey = displayCard.set?.id
     ? encodeTCGCollectionKey(resolvedLang, displayCard.set.id)
     : null;
@@ -284,10 +291,10 @@ export function TCGCardDetailContent({
       : null);
   const compared = mounted && isTCGCompared(displayCard.id);
   const owned = mounted && (demoOwnership ? demoOwnership.ownedIds.has(displayCard.id) : resolvedCollectionKey
-    ? isTCGCollectionCardOwned(resolvedCollectionKey, displayCard.id, store.tcgCollectionCards)
+    ? isTCGCollectionCardOwned(resolvedCollectionKey, displayCard.id, tcgCollectionCards)
     : isTCGOwned(displayCard.id));
   const collectionOwnerships = mounted && resolvedCollectionKey
-    ? getTCGCollectionCardOwnerships(resolvedCollectionKey, store.tcgCollectionCards)
+    ? getTCGCollectionCardOwnerships(resolvedCollectionKey, tcgCollectionCards)
       .filter((ownership) => ownership.cardId === displayCard.id)
     : [];
   const totalOwnedQuantity = collectionOwnerships.reduce((sum, ownership) => sum + ownership.quantity, 0);

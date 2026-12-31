@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { X, Trash2, AlertCircle, Swords, Shield, Zap, BadgeDollarSign, ChevronDown } from 'lucide-react';
@@ -19,17 +19,30 @@ interface TCGComparePanelProps {
   onClose: () => void;
 }
 
+const NOOP = () => undefined;
+
 export function TCGComparePanel({ isOpen, onClose }: TCGComparePanelProps) {
   const { t } = useTranslation();
   const mounted = useMounted();
-  const store = usePrimeDexStore();
-  const tcgCompareList = store.tcgCompareList;
-  const browseLanguage = store.tcgBrowseLanguage;
-  const removeTCGCompare = store.removeTCGCompare ?? (() => undefined);
-  const clearTCGCompare = store.clearTCGCompare ?? (() => undefined);
+  const tcgCompareList = usePrimeDexStore((state) => state.tcgCompareList);
+  const browseLanguage = usePrimeDexStore((state) => state.tcgBrowseLanguage);
+  const removeTCGCompare = usePrimeDexStore((state) => state.removeTCGCompare) ?? NOOP;
+  const clearTCGCompare = usePrimeDexStore((state) => state.clearTCGCompare) ?? NOOP;
   const [expandedAttacks, setExpandedAttacks] = useState<Record<string, boolean>>({});
 
-  const { data, isFetching, error } = useQuery({
+  useEffect(() => {
+    if (!mounted || !isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, mounted, onClose]);
+
+  const { data, isFetching, error, refetch } = useQuery({
     queryKey: tcgKeys.compare(tcgCompareList, browseLanguage),
     queryFn: async () => {
       const ids = tcgCompareList.map(encodeURIComponent).join(',');
@@ -69,14 +82,14 @@ export function TCGComparePanel({ isOpen, onClose }: TCGComparePanelProps) {
 
         <header className="relative flex items-center justify-between border-b border-border/60 px-5 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-sm border border-primary/30 bg-primary/10">
-              <Swords className="h-4 w-4 text-primary" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] border border-primary/30 bg-primary/10">
+              <Swords className="h-4 w-4 text-primary" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-sm font-display font-black uppercase tracking-tight text-foreground">
+              <h2 className="font-display text-sm font-bold text-foreground">
                 {t('tcg.compare_title')}
               </h2>
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-foreground/35">
+              <p className="text-[11px] font-medium tabular-nums text-muted-foreground">
                 {tcgCompareList.length}/4 {t('tcg.compare_cards')}
               </p>
             </div>
@@ -86,20 +99,20 @@ export function TCGComparePanel({ isOpen, onClose }: TCGComparePanelProps) {
               <button
                 type="button"
                 onClick={() => clearTCGCompare()}
-                className="min-h-11 rounded-[var(--radius-control)] border border-border/50 bg-card/60 px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.16em] text-muted-foreground transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-500 dark:hover:text-red-400"
+                className="inline-flex min-h-11 items-center rounded-[var(--radius-control)] border border-border/50 bg-card/60 px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 dark:hover:text-red-400"
                 aria-label={t('tcg.compare_clear_all')}
               >
-                <Trash2 className="mr-1 inline h-3 w-3" />
+                <Trash2 className="mr-1.5 inline h-3.5 w-3.5" aria-hidden="true" />
                 {t('tcg.compare_clear_all')}
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border/60 bg-muted/60 p-2 text-foreground/70 transition-colors hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-control)] border border-border/60 bg-muted/60 p-2 text-foreground/70 transition-colors hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
               aria-label={t('common.close')}
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -111,8 +124,15 @@ export function TCGComparePanel({ isOpen, onClose }: TCGComparePanelProps) {
             <CompareSkeleton count={tcgCompareList.length} />
           ) : error ? (
             <div className="flex flex-col items-center justify-center gap-3 py-20 text-center">
-              <AlertCircle className="h-10 w-10 text-red-400/60" />
-              <p className="text-sm font-bold text-foreground/50">{t('tcg.compare_error')}</p>
+              <AlertCircle className="h-10 w-10 text-red-400/60" aria-hidden="true" />
+              <p className="text-sm font-semibold text-muted-foreground">{t('tcg.compare_error')}</p>
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] border border-border/60 bg-card px-4 py-2 text-xs font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+              >
+                {t('common.retry', { defaultValue: 'Retry' })}
+              </button>
             </div>
           ) : (
             <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
@@ -128,9 +148,9 @@ export function TCGComparePanel({ isOpen, onClose }: TCGComparePanelProps) {
               {Array.from({ length: Math.max(0, tcgCompareList.length - cards.length) }).map((_, i) => (
                 <div
                   key={`empty-${i}`}
-                  className="flex aspect-[2.15/3] items-center justify-center rounded-sm border border-dashed border-border/40 bg-card/25"
+                  className="flex aspect-[2.15/3] items-center justify-center rounded-[var(--radius-control)] border border-dashed border-border/40 bg-card/25"
                 >
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-foreground/25">
+                  <p className="text-[11px] font-medium text-muted-foreground">
                     {t('tcg.compare_loading')}
                   </p>
                 </div>
@@ -293,11 +313,11 @@ function EmptyCompareState() {
   return (
     <div className="flex flex-col items-center justify-center gap-4 py-20 text-center">
       <div className="flex h-16 w-16 items-center justify-center rounded-full border border-border/40 bg-card/30">
-        <Swords className="h-7 w-7 text-foreground/20" />
+        <Swords className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
       </div>
       <div className="space-y-2">
-        <p className="text-sm font-bold text-foreground/50">{t('tcg.compare_empty')}</p>
-        <p className="text-xs text-foreground/30">{t('tcg.compare_empty_hint')}</p>
+        <p className="text-sm font-semibold text-foreground">{t('tcg.compare_empty')}</p>
+        <p className="text-xs text-muted-foreground">{t('tcg.compare_empty_hint')}</p>
       </div>
     </div>
   );
@@ -308,10 +328,10 @@ function CompareSkeleton({ count }: { count: number }) {
     <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="space-y-3">
-          <div className="aspect-[2.15/3] w-full animate-pulse rounded-sm bg-card/40" />
-          <div className="h-3 w-3/4 animate-pulse rounded-sm bg-card/35" />
-          <div className="h-2 w-1/2 animate-pulse rounded-sm bg-card/30" />
-          <div className="h-8 w-full animate-pulse rounded-sm bg-card/25" />
+          <div className="aspect-[2.15/3] w-full animate-pulse rounded-[var(--radius-control)] bg-card/40" />
+          <div className="h-3 w-3/4 animate-pulse rounded-[var(--radius-control)] bg-card/35" />
+          <div className="h-2 w-1/2 animate-pulse rounded-[var(--radius-control)] bg-card/30" />
+          <div className="h-8 w-full animate-pulse rounded-[var(--radius-control)] bg-card/25" />
         </div>
       ))}
     </div>
