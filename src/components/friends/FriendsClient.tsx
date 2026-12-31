@@ -48,10 +48,10 @@ function RelationRow({ relation, userId }: { relation: FriendRelation; userId: s
   if (!otherUser) return null;
 
   return (
-    <div className="flex flex-col gap-3 rounded-sm border border-border/30 bg-card/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <Link href={localeHref(`/friends/${otherUser.userId}`)} className="min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
+    <div className="flex flex-col gap-3 rounded-[var(--radius-control)] border border-border/30 bg-card/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <Link href={localeHref(`/friends/${otherUser.userId}`)} className="min-w-0 rounded-[var(--radius-control)] outline-none focus-visible:ring-2 focus-visible:ring-primary/60">
         <p className="truncate text-sm font-black text-foreground/85 hover:text-primary">{otherUser.displayName}</p>
-        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-foreground/40">
+        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
           {otherUser.handle ? `@${otherUser.handle}` : t('friends.no_handle', { defaultValue: 'No public handle' })}
         </p>
       </Link>
@@ -75,7 +75,7 @@ function RelationRow({ relation, userId }: { relation: FriendRelation; userId: s
           </Button>
         ) : relation.status === 'accepted' ? (
           <>
-            <Link href={localeHref(`/friends/${otherUser.userId}`)} className="inline-flex h-10 items-center justify-center rounded-sm border border-border bg-card px-3.5 text-sm font-semibold text-foreground shadow-[var(--shadow-pixel-sm)] hover:-translate-x-px hover:-translate-y-px hover:border-primary">
+            <Link href={localeHref(`/friends/${otherUser.userId}`)} className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-control)] border border-border bg-card px-3.5 text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {t('friends.actions.view', { defaultValue: 'View' })}
             </Link>
             <Button size="sm" variant="destructive" onClick={() => runAction('delete')} disabled={actionMutation.isPending} aria-busy={actionMutation.isPending}>
@@ -159,14 +159,14 @@ export default function FriendsClient() {
             sendRequest();
           }}
         >
-          <div className="flex min-h-11 flex-1 items-center gap-2 rounded-sm border border-border/40 bg-card/40 px-3 focus-within:border-primary/40">
-            <Search className="h-4 w-4 shrink-0 text-foreground/35" aria-hidden="true" />
+          <div className="flex min-h-11 flex-1 items-center gap-2 rounded-[var(--radius-control)] border border-border/40 bg-card/40 px-3 focus-within:border-primary/40">
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <input
               value={handle}
               onChange={(event) => setHandle(event.target.value.toLowerCase())}
               placeholder={t('friends.add.placeholder', { defaultValue: 'Enter a handle...' })}
               aria-label={t('friends.add.placeholder', { defaultValue: 'Enter a handle...' })}
-              className="min-w-0 flex-1 bg-transparent text-sm font-bold text-foreground outline-none placeholder:text-foreground/35"
+              className="min-w-0 flex-1 bg-transparent text-sm font-bold text-foreground outline-none placeholder:text-muted-foreground"
             />
           </div>
           <Button type="submit" disabled={sendMutation.isPending || !handle.trim()}>
@@ -216,7 +216,7 @@ function RelationSection({ title, icon, empty, children }: { title: string; icon
         {icon}
         <h2 id={`friends-section-${title}`} className="text-xs font-black uppercase tracking-[0.16em] text-foreground/65">{title}</h2>
       </div>
-      {hasChildren ? children : <p className="rounded-sm border border-dashed border-border/30 bg-card/20 p-4 text-xs font-bold text-foreground/40">{empty}</p>}
+      {hasChildren ? children : <p className="rounded-[var(--radius-control)] border border-dashed border-border/50 bg-card/20 p-4 text-xs font-bold text-muted-foreground">{empty}</p>}
     </section>
   );
 }

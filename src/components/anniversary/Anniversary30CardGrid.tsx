@@ -257,7 +257,7 @@ export function Anniversary30CardGrid({
             return (
               <article
                 key={card.id}
-                className={`group flex min-w-0 flex-col overflow-hidden rounded-sm border bg-card/30 shadow-[var(--shadow-pixel-sm)] transition-colors ${owned ? 'border-emerald-500/35 bg-emerald-500/5' : 'border-border/60 hover:border-primary/35'}`}
+                className={`group flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-surface)] border bg-card/30 shadow-sm transition-colors ${owned ? 'border-emerald-500/35 bg-emerald-500/5' : 'border-border/60 hover:border-primary/35'}`}
               >
                 <div className="relative aspect-[2.15/3] overflow-hidden bg-background/55">
                   <CardImage card={card} language={language} labels={labels} />

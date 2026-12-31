@@ -28,27 +28,27 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 function TypeChartSkeleton() {
   return (
-    <div className="glass-surface rounded-sm overflow-hidden p-5 md:p-6 min-h-[44rem] animate-pulse">
+    <div className="min-h-[44rem] animate-pulse overflow-hidden rounded-[var(--radius-surface)] border border-border bg-card p-5 shadow-sm md:p-6">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Skeleton className="h-11 w-11 rounded-sm" />
+          <Skeleton className="h-11 w-11 rounded-[var(--radius-control)]" />
           <div className="space-y-2">
-            <Skeleton className="h-5 w-44 rounded-sm" />
-            <Skeleton className="h-3 w-64 rounded-sm" />
+            <Skeleton className="h-5 w-44 rounded-[var(--radius-control)]" />
+            <Skeleton className="h-3 w-64 rounded-[var(--radius-control)]" />
           </div>
         </div>
-        <Skeleton className="h-10 w-10 rounded-sm" />
+        <Skeleton className="h-10 w-10 rounded-[var(--radius-control)]" />
       </div>
 
-      <Skeleton className="mt-4 h-14 w-full rounded-sm" />
+      <Skeleton className="mt-4 h-14 w-full rounded-[var(--radius-control)]" />
 
       <div className="mt-4 flex flex-wrap gap-3">
         {Array.from({ length: 4 }).map((_, idx) => (
-          <Skeleton key={idx} className="h-4 w-24 rounded-sm" />
+          <Skeleton key={idx} className="h-4 w-24 rounded-[var(--radius-control)]" />
         ))}
       </div>
 
-      <div className="mt-5 rounded-sm border border-border/40 bg-background/40 p-3 md:p-5">
+      <div className="mt-5 rounded-[var(--radius-control)] border border-border/40 bg-background/40 p-3 md:p-5">
         <div className="min-w-[750px] space-y-2">
           {Array.from({ length: 19 }).map((_, rowIdx) => (
             <div key={rowIdx} className="grid grid-cols-[80px_repeat(18,minmax(0,1fr))] gap-[2px]">

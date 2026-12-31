@@ -106,19 +106,19 @@ export default function TypeChart({ onTypeClick }: TypeChartProps) {
     if (highlightedCell && (atkType === highlightedCell.atk || defType === highlightedCell.def)) {
       if (value === 2) return 'bg-emerald-300';
       if (value === 0.5) return 'bg-red-500/50';
-      if (value === 0) return 'bg-zinc-800';
+      if (value === 0) return 'bg-secondary border border-border-strong';
       return 'bg-card/50';
     }
     if (value === 2) return 'bg-emerald-200';
     if (value === 0.5) return 'bg-red-500/35';
-    if (value === 0) return 'bg-zinc-800';
+    if (value === 0) return 'bg-muted border border-border/60';
     return 'bg-transparent';
   };
 
   const getCellTextColor = (value: number): string => {
     if (value === 2) return 'text-emerald-950 font-black';
     if (value === 0.5) return 'text-foreground/90 font-bold';
-    if (value === 0) return 'text-zinc-100 font-bold';
+    if (value === 0) return 'text-muted-foreground font-bold';
     return 'text-foreground/15';
   };
 
@@ -134,14 +134,14 @@ export default function TypeChart({ onTypeClick }: TypeChartProps) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, delay: 0.2 }}
-      className="glass-surface rounded-sm overflow-hidden relative"
+      className="relative overflow-hidden rounded-[var(--radius-surface)] border border-border bg-card shadow-sm"
     >
       {/* Header */}
       <div className="bg-card/55 dark:bg-card/50 border-b border-border/50 dark:border-border/40 p-5 md:p-6 relative">
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-foreground/10 to-transparent" />
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-primary/10 rounded-sm">
+            <div className="rounded-[var(--radius-control)] bg-primary/10 p-2.5">
               <Grid3x3 className="w-5 h-5 md:w-6 md:h-6 text-foreground" />
             </div>
             <div>
@@ -154,7 +154,7 @@ export default function TypeChart({ onTypeClick }: TypeChartProps) {
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="touch-target rounded-sm border border-border/50 bg-card/50 p-2 hover:bg-card/70 transition-colors"
+            className="touch-target rounded-[var(--radius-control)] border border-border/50 bg-card/50 p-2 transition-colors hover:bg-card/70"
             aria-label={collapsed ? t('types_page.expand') : t('types_page.collapse')}
           >
             {collapsed ? <ChevronDown className="w-4 h-4 text-foreground/80" /> : <ChevronUp className="w-4 h-4 text-foreground/80" />}
@@ -166,7 +166,7 @@ export default function TypeChart({ onTypeClick }: TypeChartProps) {
           <motion.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mt-4 flex items-center gap-3 rounded-sm border border-primary/20 bg-primary/10 px-4 py-3 text-sm"
+            className="mt-4 flex items-center gap-3 rounded-[var(--radius-control)] border border-primary/20 bg-primary/10 px-4 py-3 text-sm"
             aria-live="polite"
           >
             <span className="font-black uppercase text-xs px-2 py-1 rounded-md" style={{ backgroundColor: TYPE_COLORS[tooltipInfo.atk] + '30', color: TYPE_COLORS[tooltipInfo.atk] }}>
@@ -179,9 +179,9 @@ export default function TypeChart({ onTypeClick }: TypeChartProps) {
             <span className="text-foreground/80 text-lg">=</span>
             <span className={cn(
               'font-black text-xl',
-              tooltipInfo.value === 2 && 'text-emerald-400',
-              tooltipInfo.value === 0.5 && 'text-red-400',
-              tooltipInfo.value === 0 && 'text-zinc-500',
+              tooltipInfo.value === 2 && 'text-emerald-700 dark:text-emerald-400',
+              tooltipInfo.value === 0.5 && 'text-red-700 dark:text-red-400',
+              tooltipInfo.value === 0 && 'text-muted-foreground',
               tooltipInfo.value === 1 && 'text-foreground/80',
             )}>
               {tooltipInfo.value}×
@@ -194,7 +194,7 @@ export default function TypeChart({ onTypeClick }: TypeChartProps) {
             </span>
           </motion.div>
         ) : (
-          <div className="mt-4 px-4 py-2.5 bg-card/35 border border-border/40 rounded-sm text-xs font-bold text-muted-foreground">
+          <div className="mt-4 rounded-[var(--radius-control)] border border-border/40 bg-card/35 px-4 py-2.5 text-xs font-bold text-muted-foreground">
             <span className="sm:hidden">{t('types_page.touch_hint', { defaultValue: 'Tap a cell to see its multiplier' })}</span>
             <span className="hidden sm:inline">{t('types_page.pointer_hint', { defaultValue: 'Hover or select a cell to see the multiplier' })}</span>
           </div>
@@ -206,7 +206,7 @@ export default function TypeChart({ onTypeClick }: TypeChartProps) {
             { label: t('types_page.super_effective'), color: 'bg-emerald-500/60', textColor: 'text-emerald-800 dark:text-emerald-300' },
             { label: t('types_page.normal_damage'), color: 'bg-card/50 border border-border/60', textColor: 'text-foreground/80' },
             { label: t('types_page.not_very_effective'), color: 'bg-red-500/40', textColor: 'text-red-800 dark:text-red-300' },
-            { label: t('types_page.no_effect'), color: 'bg-zinc-800/80', textColor: 'text-muted-foreground' },
+            { label: t('types_page.no_effect'), color: 'bg-muted border border-border', textColor: 'text-muted-foreground' },
           ].map((item) => (
             <div key={item.label} className="flex items-center gap-2">
               <div className={cn('w-3 h-3 rounded-sm', item.color)} />
@@ -226,7 +226,7 @@ export default function TypeChart({ onTypeClick }: TypeChartProps) {
             className="overflow-hidden"
           >
         <div className="p-3 md:p-5">
-          <div className="rounded-sm overflow-hidden border border-border/40">
+          <div className="overflow-hidden rounded-[var(--radius-control)] border border-border/40">
             <div className="scroll-snap-x overflow-x-auto scrollbar-hide" aria-describedby="type-chart-scroll-hint">
               <p id="type-chart-scroll-hint" className="mb-2 px-1 text-xs font-bold text-muted-foreground sm:hidden">
                 {t('types_page.scroll_hint', { defaultValue: 'Swipe horizontally to explore the full matrix' })}
