@@ -244,45 +244,45 @@ body:has(.pokedex-redesign)::before {
 }
 
 html:not(.dark) .pokedex-redesign {
-  --pokedex-ink: #f7f5ef;
-  --pokedex-ink-deep: #efede7;
+  --pokedex-ink: #f5f3ec;
+  --pokedex-ink-deep: #eae6dc;
   --pokedex-blue: #5140ad;
-  --pokedex-surface: #fffdf8;
-  --pokedex-surface-raised: #efede7;
+  --pokedex-surface: #ffffff;
+  --pokedex-surface-raised: #eae6dc;
   --pokedex-lavender: #5140ad;
-  --pokedex-white: #252831;
-  --pokedex-muted: #66666f;
-  --pokedex-border: rgba(37, 40, 49, 0.13);
-  --pokedex-border-strong: rgba(37, 40, 49, 0.22);
-  --pokedex-shadow: rgba(37, 40, 49, 0.1);
-  --background: #f7f5ef;
-  --foreground: #252831;
-  --card: #fffdf8;
-  --card-foreground: #252831;
-  --popover: #fffdf8;
-  --popover-foreground: #252831;
+  --pokedex-white: #111214;
+  --pokedex-muted: #575961;
+  --pokedex-border: rgba(17, 18, 20, 0.12);
+  --pokedex-border-strong: rgba(17, 18, 20, 0.24);
+  --pokedex-shadow: rgba(17, 18, 20, 0.08);
+  --background: #f5f3ec;
+  --foreground: #111214;
+  --card: #ffffff;
+  --card-foreground: #111214;
+  --popover: #ffffff;
+  --popover-foreground: #111214;
   --primary: #5140ad;
   --primary-foreground: #ffffff;
   --accent: #eeebf8;
   --accent-foreground: #352b6c;
-  --secondary: #efede7;
-  --secondary-foreground: #34343b;
-  --muted: #eeece6;
-  --muted-foreground: #66666f;
-  --border: rgba(37, 40, 49, 0.13);
-  --border-strong: rgba(37, 40, 49, 0.22);
-  --input: #8a8694;
+  --secondary: #eae6dc;
+  --secondary-foreground: #111214;
+  --muted: #eae6dc;
+  --muted-foreground: #575961;
+  --border: rgba(17, 18, 20, 0.12);
+  --border-strong: rgba(17, 18, 20, 0.24);
+  --input: rgba(17, 18, 20, 0.28);
   --ring: #5140ad;
-  --pixel-shadow: rgba(37, 40, 49, 0.1);
-  --shadow-pixel: 0 14px 36px rgba(37, 40, 49, 0.08);
-  --shadow-pixel-sm: 0 4px 14px rgba(37, 40, 49, 0.06);
-  --surface: #fffdf8;
-  --surface-strong: #fffdf8;
-  --surface-muted: #efede7;
-  --surface-border: rgba(37, 40, 49, 0.13);
+  --pixel-shadow: rgba(17, 18, 20, 0.08);
+  --shadow-pixel: 0 12px 32px rgba(17, 18, 20, 0.07);
+  --shadow-pixel-sm: 0 2px 10px rgba(17, 18, 20, 0.04);
+  --surface: #ffffff;
+  --surface-strong: #ffffff;
+  --surface-muted: #eae6dc;
+  --surface-border: rgba(17, 18, 20, 0.12);
   overflow: visible;
   color-scheme: light;
-  background: #f7f5ef;
+  background: #f5f3ec;
 }
 
 .pokedex-redesign::before,
