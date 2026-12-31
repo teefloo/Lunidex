@@ -25,7 +25,7 @@ export function Breadcrumbs({ items, homeLabel = 'Home', className }: Breadcrumb
           const isCurrent = index === items.length - 1 || !item.href;
           return (
             <li key={`${item.href ?? item.label}-${index}`} className="flex min-w-0 items-center">
-              {index > 0 && <ChevronRight aria-hidden="true" className="mx-2 h-3.5 w-3.5 shrink-0 text-foreground/25" />}
+              {index > 0 && <ChevronRight aria-hidden="true" className="mx-2 h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />}
               {isCurrent ? (
                 <span aria-current="page" className="max-w-[min(70vw,28rem)] truncate font-semibold text-foreground/80">
                   {index === 0 && <Home aria-hidden="true" className="mr-1.5 inline-block h-3.5 w-3.5 align-[-0.15em]" />}
@@ -35,7 +35,7 @@ export function Breadcrumbs({ items, homeLabel = 'Home', className }: Breadcrumb
                 <Link
                   href={item.href!}
                   prefetch={false}
-                  className="inline-flex min-h-9 items-center rounded-sm px-1 outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/40"
+                  className="inline-flex min-h-11 items-center rounded-sm px-1 outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/40 sm:min-h-9"
                 >
                   {index === 0 && <Home aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />}
                   {index === 0 ? homeLabel : item.label}

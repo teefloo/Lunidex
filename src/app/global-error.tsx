@@ -34,13 +34,13 @@ export default function GlobalError({
         />
         <style>{`
           :root {
-            --bg: #f7f5ef;
+            --bg: #f5f3ec;
             --fg: #252831;
             --btn-bg: #5140ad;
             --btn-fg: #ffffff;
           }
           html.dark {
-            --bg: #151820;
+            --bg: #090a0d;
             --fg: #f1f0ed;
             --btn-bg: #c9b8ff;
             --btn-fg: #211a43;

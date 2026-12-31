@@ -355,6 +355,57 @@ input:focus-visible,
   margin-top: 0.45rem;
 }
 
+.site-footer__subdisclosure {
+  margin-top: 0.65rem;
+  border-top: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  padding-top: 0.35rem;
+}
+
+.site-footer__subdisclosure-summary {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: -0.65rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.5rem;
+  color: color-mix(in oklab, var(--foreground) 72%, var(--muted-foreground));
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  cursor: pointer;
+  list-style: none;
+}
+
+.site-footer__subdisclosure-summary::-webkit-details-marker {
+  display: none;
+}
+
+.site-footer__subdisclosure-summary::marker {
+  content: '';
+}
+
+.site-footer__subdisclosure-summary:hover {
+  background: color-mix(in oklab, var(--primary) 6%, var(--background));
+  color: var(--foreground);
+}
+
+.site-footer__subdisclosure-summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.site-footer__subdisclosure[open] .site-footer__disclosure-icon {
+  transform: rotate(180deg);
+}
+
+.site-footer__subdisclosure[open] .site-footer__link-list {
+  margin-top: 0.25rem;
+}
+
 .site-footer__link-list li {
   min-width: 0;
 }

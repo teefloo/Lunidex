@@ -607,17 +607,17 @@ export default function NotFoundMiniGame() {
             }}
           />
 
-          <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-full border border-white/10 bg-slate-950/70 px-3 py-1 text-[11px] font-black uppercase tracking-[0.22em] text-white/75 backdrop-blur">
+          <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-full border border-white/10 bg-[#090a0d]/70 px-3 py-1 text-[11px] font-black uppercase tracking-[0.22em] text-white/75 backdrop-blur">
             {statusLabel}
           </div>
 
-          <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-full border border-white/10 bg-slate-950/70 px-3 py-1 text-[11px] font-black uppercase tracking-[0.22em] text-white/75 backdrop-blur">
+          <div className="pointer-events-none absolute right-3 top-3 z-10 rounded-full border border-white/10 bg-[#090a0d]/70 px-3 py-1 text-[11px] font-black uppercase tracking-[0.22em] text-white/75 backdrop-blur">
             {exitLabel}
           </div>
 
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10">
             <div
-              className="mb-2 rounded-full border border-white/10 bg-slate-950/65 px-3 py-1.5 text-center text-[11px] font-bold uppercase tracking-[0.2em] text-white/75 backdrop-blur"
+              className="mb-2 rounded-full border border-white/10 bg-[#090a0d]/65 px-3 py-1.5 text-center text-[11px] font-bold uppercase tracking-[0.2em] text-white/75 backdrop-blur"
               role="status"
               aria-live="polite"
             >
@@ -629,8 +629,8 @@ export default function NotFoundMiniGame() {
           </div>
 
           {hud.status === 'won' && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/54 px-5 text-center ">
-              <div className="max-w-sm rounded-sm border border-white/12 bg-slate-950/76 p-5 text-white shadow-2xl">
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#090a0d]/55 px-5 text-center ">
+              <div className="max-w-sm rounded-sm border border-white/12 bg-[#090a0d]/80 p-5 text-white shadow-2xl">
                 <p className="text-[11px] font-black uppercase tracking-[0.24em] text-amber-200">
                   {statusLabel}
                 </p>
