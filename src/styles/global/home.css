@@ -109,36 +109,14 @@ html.dark .lunidex-home {
   background-size: 160px 160px;
 }
 
-/* ── Flat Neutral Header + 2px Progress Hairline ─────────────────── */
-
-.lunidex-home .field-header {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 60;
-  padding-top: env(safe-area-inset-top);
-  border-bottom: 1px solid var(--home-hairline);
-  background: var(--home-header-bg);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-}
-
-.lunidex-home .field-header-inner {
-  display: flex;
-  align-items: center;
-  gap: clamp(0.75rem, 2vw, 1.5rem);
-  width: min(100%, 82rem);
-  min-height: 3.35rem;
-  margin-inline: auto;
-  padding-inline: clamp(1rem, 3.5vw, 2.5rem);
-  color: var(--home-ink);
-}
+/* ── 2px Scroll Progress Hairline ────────────────────────────────── */
 
 .home-scroll-progress {
   position: fixed;
-  top: calc(3.35rem + env(safe-area-inset-top));
+  top: calc(var(--app-site-header-height, 3.75rem) + env(safe-area-inset-top));
   left: 0;
   right: 0;
-  z-index: 61;
+  z-index: 51;
   height: 2px;
   pointer-events: none;
   background: transparent;
@@ -153,106 +131,6 @@ html.dark .lunidex-home {
   will-change: transform;
 }
 
-.lunidex-home .field-brand {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.75rem;
-  color: var(--home-ink);
-  text-decoration: none;
-}
-
-.lunidex-home .field-brand-wordmark {
-  font-family: var(--font-display);
-  font-size: 1.02rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.lunidex-home .field-brand-luni {
-  color: var(--home-ink);
-}
-
-.lunidex-home .field-header-nav {
-  display: flex;
-  align-items: center;
-  gap: clamp(0.85rem, 2vw, 1.65rem);
-  margin-inline: auto;
-  font-size: 0.84rem;
-  font-weight: 600;
-}
-
-.lunidex-home .field-header-nav a,
-.lunidex-home .field-header-nav .field-header-nav-collection {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0.35rem 0.15rem;
-  color: var(--home-muted);
-  font-size: inherit;
-  font-weight: inherit;
-  text-decoration: none;
-  text-transform: none;
-  transition: color 160ms var(--home-ease-out);
-}
-
-.lunidex-home .field-header-nav a:hover,
-.lunidex-home .field-header-nav a[data-active='true'],
-.lunidex-home .field-header-nav .field-header-nav-collection:hover {
-  color: var(--home-ink);
-}
-
-.lunidex-home .field-theme-toggle {
-  display: inline-grid;
-  flex: 0 0 auto;
-  width: 2.5rem;
-  height: 2.5rem;
-  place-items: center;
-  border: 1px solid var(--home-hairline);
-  border-radius: 9px;
-  background: transparent;
-  color: var(--home-muted);
-  cursor: pointer;
-  transition: color 160ms var(--home-ease-out), border-color 160ms var(--home-ease-out), transform 140ms var(--home-ease-out);
-}
-
-.lunidex-home .field-theme-toggle:active {
-  transform: scale(0.97);
-}
-
-.lunidex-home .site-header-search-action {
-  color: var(--home-muted);
-}
-
-.lunidex-home .field-mobile-menu {
-  display: none;
-  margin-left: auto;
-}
-
-.lunidex-home .field-mobile-menu-trigger {
-  display: inline-grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  padding: 0;
-  border: 1px solid var(--home-hairline);
-  border-radius: 9px;
-  background: transparent;
-  color: var(--home-ink);
-  cursor: pointer;
-  transition: border-color 160ms var(--home-ease-out), color 160ms var(--home-ease-out), transform 140ms var(--home-ease-out);
-}
-
-.lunidex-home .field-mobile-menu-trigger:active {
-  transform: scale(0.97);
-}
-
-.lunidex-home .field-brand:focus-visible,
-.lunidex-home .field-header-nav a:focus-visible,
-.lunidex-home .field-theme-toggle:focus-visible,
-.lunidex-home .field-mobile-menu-trigger:focus-visible,
 .lunidex-home .home-btn-mono:focus-visible,
 .lunidex-home .home-text-link:focus-visible,
 .lunidex-home .home-morph-card:focus-visible,
@@ -265,114 +143,6 @@ html.dark .lunidex-home {
 .lunidex-home .home-faq-summary:focus-visible {
   outline: 2px solid var(--home-ring);
   outline-offset: 3px;
-}
-
-/* Portaled mobile menu panel */
-.field-mobile-menu-panel {
-  --field-paper: var(--card);
-  --field-ink: var(--foreground);
-  --field-muted: var(--muted-foreground);
-  --field-coral: var(--foreground);
-  --field-coral-deep: var(--foreground);
-  --field-line: var(--border);
-  position: fixed;
-  top: calc(env(safe-area-inset-top) + 3.6rem);
-  right: max(0.75rem, env(safe-area-inset-right));
-  z-index: 70;
-  display: grid;
-  width: min(21rem, calc(100vw - 1.5rem));
-  max-height: calc(100dvh - 5rem - env(safe-area-inset-top));
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--card);
-  color: var(--foreground);
-}
-
-.field-mobile-menu-panel[data-side='right'] {
-  inset: calc(env(safe-area-inset-top) + 3.6rem) max(0.75rem, env(safe-area-inset-right)) auto auto;
-  width: min(21rem, calc(100vw - 1.5rem));
-  height: auto;
-  min-height: 0;
-  gap: 0;
-  padding: 0;
-}
-
-.field-mobile-menu-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 0.95rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.field-mobile-menu-panel-kicker {
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-
-.field-mobile-menu-close {
-  display: inline-grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: transparent;
-  color: var(--foreground);
-  cursor: pointer;
-  font-size: 1.3rem;
-  line-height: 1;
-}
-
-.field-mobile-menu-links {
-  display: grid;
-  gap: 0.15rem;
-  padding: 0.55rem;
-}
-
-.field-mobile-menu-links a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 2.75rem;
-  padding: 0.6rem 0.7rem;
-  border-radius: 6px;
-  color: var(--foreground);
-  font-size: 0.84rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.field-mobile-menu-links a:hover {
-  background: color-mix(in oklab, var(--foreground) 6%, transparent);
-}
-
-.field-mobile-menu-links .field-language-control {
-  display: block;
-  margin: 0.35rem 0;
-}
-
-.field-mobile-menu-links .field-language-select {
-  width: 100%;
-  min-width: 0;
-  min-height: 2.75rem;
-}
-
-.lunidex-home .home-header-more-menu {
-  border-color: var(--home-hairline);
-  border-radius: 9px;
-  background: var(--home-recessed);
-  box-shadow: none;
-}
-
-.lunidex-home .home-header-more-menu .secondary-navigation-link:hover,
-.lunidex-home .home-header-more-menu .secondary-navigation-link[data-active='true'] {
-  background: color-mix(in oklab, var(--home-ink) 8%, transparent);
-  color: var(--home-ink);
 }
 
 /* ── Main ────────────────────────────────────────────────────────── */
@@ -502,7 +272,7 @@ html.dark .lunidex-home {
   flex-direction: column;
   justify-content: center;
   height: 100svh;
-  padding-top: calc(3.35rem + env(safe-area-inset-top));
+  padding-top: calc(var(--app-site-header-height, 3.75rem) + env(safe-area-inset-top));
   overflow: clip;
 }
 
@@ -1009,7 +779,7 @@ html:not(.dark) .home-morph-media {
   display: flex;
   align-items: center;
   height: 100svh;
-  padding-top: calc(3.35rem + env(safe-area-inset-top));
+  padding-top: calc(var(--app-site-header-height, 3.75rem) + env(safe-area-inset-top));
   overflow: clip;
 }
 
@@ -1707,20 +1477,6 @@ body:has(.lunidex-home) .site-footer__compact-top {
 /* ── Responsive Flat Mode (< 1024px) ─────────────────────────────── */
 
 @media (max-width: 1023px) {
-  .lunidex-home .field-header-nav,
-  .lunidex-home .field-header-inner > .field-theme-toggle {
-    display: none;
-  }
-
-  .lunidex-home .field-mobile-menu {
-    display: block;
-    margin-left: 0;
-  }
-
-  .lunidex-home .field-header-inner > .site-header-actions-list {
-    margin-inline-start: auto;
-  }
-
   .home-stage-track,
   .home-specimen-track {
     height: auto;
@@ -1828,12 +1584,6 @@ body:has(.lunidex-home) .site-footer__compact-top {
   }
 }
 
-@media (max-width: 380px) {
-  .lunidex-home .field-brand-wordmark {
-    font-size: 0.94rem;
-  }
-}
-
 /* ── Reduced Motion ──────────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
@@ -1861,10 +1611,7 @@ body:has(.lunidex-home) .site-footer__compact-top {
   .home-catalog-preview-layer,
   .home-catalog-preview-image,
   .home-catalog-preview-image::after,
-  .home-faq-toggle,
-  .lunidex-home .field-header-nav a,
-  .lunidex-home .field-theme-toggle,
-  .lunidex-home .field-mobile-menu-trigger {
+  .home-faq-toggle {
     transition: none !important;
   }
 }

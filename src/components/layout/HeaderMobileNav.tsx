@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
 import { Menu, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
+import { useAuth } from '@/lib/auth/AuthProvider';
 import { useTranslation } from '@/lib/i18n';
 import { useMounted } from '@/hooks/useMounted';
 import { AuthModalBoundary } from '@/components/auth/AuthModalBoundary';
@@ -17,6 +18,7 @@ import { SecondaryNavigationLinks } from './SecondaryNavigationLinks';
 const AuthModal = dynamic(() => import('@/components/auth/AuthModal'), { ssr: false });
 
 export function HeaderMobileNav() {
+  const { user } = useAuth();
   const { t } = useTranslation();
   const mounted = useMounted();
   const pathname = usePathname();
@@ -29,7 +31,7 @@ export function HeaderMobileNav() {
     const translated = t(key, { defaultValue: fallback });
     return translated === key ? fallback : translated;
   };
-  const menuLabel = label('nav.more', 'More');
+  const menuLabel = label('header.open_menu', 'Open Menu');
   const navigationLabel = label('header.navigation', 'Primary navigation');
   const closeLabel = label('common.close', 'Close');
   const activeDestination = resolveNavigationDestination(pathname);
@@ -154,7 +156,7 @@ export function HeaderMobileNav() {
                 />
               </section>
               <nav aria-label={navigationLabel} className="header-mobile-sheet-nav">
-                <SecondaryNavigationLinks onNavigate={closeMenu} />
+                <SecondaryNavigationLinks mode="mobile" showLanguage={!user} onNavigate={closeMenu} />
               </nav>
             </div>
           </div>

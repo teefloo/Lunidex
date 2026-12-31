@@ -13,7 +13,7 @@ import { HomeCollectionEntry } from './HomeCollectionEntry';
 import HomeCatalogPreview from './HomeCatalogPreview';
 import { HomeFanToBinderStage } from './HomeFanToBinderStage';
 import { HomeFinalCta } from './HomeFinalCta';
-import HomeHeader from './HomeHeader';
+import Header from '@/components/layout/Header';
 import { HomeMotionProvider } from './HomeMotionProvider';
 import { HomePokedexShowcase } from './HomePokedexShowcase';
 import { HomeScrollProgress } from './HomeScrollProgress';
@@ -91,7 +91,7 @@ export async function HomeArchiveExperience({
   return (
     <HomeMotionProvider>
       <div className="lunidex-home">
-        <HomeHeader language={language} initialSignedIn={initialSignedIn} serviceAvailable={collectionServiceAvailable} />
+        <Header variant="landing" />
         <HomeScrollProgress />
 
         <main id="home-main" tabIndex={-1} className="home-landing-main">

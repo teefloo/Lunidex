@@ -19,44 +19,6 @@ body:has(.pokedex-redesign)::before {
   background: var(--background);
 }
 
-.site-header-bar {
-  border-color: var(--border);
-  background: color-mix(in oklab, var(--background) 94%, transparent);
-  box-shadow: none;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
-.site-header-nav-link,
-.site-header-tools-trigger {
-  border-radius: 0.55rem;
-  border-bottom-width: 1px;
-  color: var(--muted-foreground);
-  font-size: 0.82rem;
-}
-
-.site-header-nav-link[data-active='true'],
-.site-header-tools-trigger[data-active='true'] {
-  border-color: color-mix(in oklab, var(--primary) 22%, transparent);
-  background: color-mix(in oklab, var(--primary) 9%, transparent);
-  color: var(--primary);
-}
-
-.site-header-action,
-.site-header-language,
-.header-mobile-sheet-link,
-.header-mobile-sheet-tools-trigger {
-  border-radius: 0.55rem;
-}
-
-.site-header-action:hover,
-.site-header-action[data-active='true'],
-.site-header-language:hover {
-  border-color: var(--border);
-  background: color-mix(in oklab, var(--primary) 8%, var(--card));
-  color: var(--primary);
-}
-
 .primary-bottom-nav {
   border-color: var(--border);
   background: color-mix(in oklab, var(--background) 94%, transparent);
@@ -66,11 +28,6 @@ body:has(.pokedex-redesign)::before {
 .primary-bottom-nav-link[data-active='true'] {
   background: color-mix(in oklab, var(--primary) 9%, transparent);
   color: var(--primary);
-}
-
-.header-mobile-sheet {
-  border-inline-start: 1px solid var(--border);
-  background: var(--background);
 }
 
 .page-header {
@@ -464,12 +421,6 @@ html.dark .pokedex-redesign::before {
   box-shadow: none;
 }
 
-.pokedex-redesign header .site-header-bar {
-  border-color: var(--border);
-  background: color-mix(in oklab, var(--background) 94%, transparent);
-  box-shadow: none;
-}
-
 html:not(.dark) .pokedex-redesign header .glass-toolbar {
   border-color: var(--border);
   background: var(--card);
@@ -618,7 +569,6 @@ html.dark .pokedex-redesign .pokedex-redesign-main {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .site-header-bar,
   .primary-bottom-nav {
     background: var(--background);
     -webkit-backdrop-filter: none;

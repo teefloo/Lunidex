@@ -36,7 +36,7 @@
 }
 
 :root {
-  --app-site-header-height: 4.5rem;
+  --app-site-header-height: 3.75rem;
 
   /* ── Lunidex white mode — derived from the validated Pokédex system ── */
   --background: #f7f5ef;
