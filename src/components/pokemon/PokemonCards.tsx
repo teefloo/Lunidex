@@ -15,6 +15,7 @@ import { TCGCardDetailModal } from '@/components/tcg/TCGCardDetailModal';
 import { TCGHolographicCard } from '@/components/tcg/TCGHolographicCard';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import type { TCGCardLanguage } from '@/lib/tcg-language';
+import { buildTCGDetailPath } from '@/lib/tcg-seo';
 
 interface PokemonCardsProps {
   name: string;
@@ -131,7 +132,7 @@ export const PokemonCards: React.FC<PokemonCardsProps> = ({ name, localizedName 
             <div className="mt-1 flex min-h-11 w-full max-w-[250px] min-w-0 items-center gap-1.5">
               {card.set?.id ? (
                 <Link
-                  href={`${localeHref(`/tcg/sets/${encodeURIComponent(card.set.id)}`)}?tcgLang=${encodeURIComponent(tcgLang)}`}
+                  href={localeHref(buildTCGDetailPath('sets', card.set.id, tcgLang))}
                   title={card.set.name}
                   className="min-w-0 flex-1 truncate text-center text-xs font-medium leading-5 text-foreground/65 underline-offset-4 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                 >
@@ -143,7 +144,7 @@ export const PokemonCards: React.FC<PokemonCardsProps> = ({ name, localizedName 
                 </span>
               ) : null}
               <Link
-                href={`${localeHref(`/tcg/cards/${encodeURIComponent(card.id)}`)}?tcgLang=${encodeURIComponent(tcgLang)}`}
+                href={localeHref(buildTCGDetailPath('cards', card.id, tcgLang))}
                 aria-label={t('tcg.open_card_detail', { name: card.name })}
                 title={t('tcg.open_card_detail', { name: card.name })}
                 className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-foreground/45 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"

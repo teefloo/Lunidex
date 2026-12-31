@@ -9,6 +9,7 @@ import type { TCGCardLanguage } from '@/lib/tcg-language';
 import { isSupportedLanguage } from '@/lib/languages';
 import { useLocaleHref } from '@/hooks/useLocaleHref';
 import { useTranslation } from '@/lib/i18n';
+import { buildTCGDetailPath } from '@/lib/tcg-seo';
 import { TCGCardDetailContent } from './TCGCardDetailContent';
 
 function normalizeReturnPath(pathname: string): string {
@@ -85,7 +86,7 @@ export function TCGCardDetailRoute({
   const localeHref = useLocaleHref();
   const { t } = useTranslation();
   const fallbackHref = card?.set?.id
-    ? localeHref(`/tcg/sets/${encodeURIComponent(card.set.id)}?tcgLang=${encodeURIComponent(tcgLanguage)}`)
+    ? localeHref(buildTCGDetailPath('sets', card.set.id, tcgLanguage))
     : localeHref(`/tcg?tcgLang=${encodeURIComponent(tcgLanguage)}`);
   const backLabel = t('common.back');
 

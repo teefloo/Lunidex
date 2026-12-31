@@ -31,7 +31,13 @@ describe('public set routing and canonical metadata', () => {
     vi.resetAllMocks();
     mocks.locale = 'en';
     mocks.set.mockImplementation((id: string, lang: string) => Promise.resolve(
-      id === 'base1' || (id === 'PMCG1' && lang === 'ja') ? { ...set, id } : null,
+      id === 'base1' || id === 'smp' || (id === 'PMCG1' && lang === 'ja')
+        ? {
+          ...set,
+          id,
+          name: id === 'smp' ? 'SM Black Star Promos' : id === 'base1' && lang === 'fr' ? 'Set de Base' : set.name,
+        }
+        : null,
     ));
     mocks.cards.mockResolvedValue(cards);
   });
@@ -45,6 +51,49 @@ describe('public set routing and canonical metadata', () => {
     expect(clean.robots).toMatchObject({ index: true });
     expect(await SetPage(props())).toBeTruthy();
     expect(buildTcgSetSitemapEntries([set], locale as 'en')[0]?.url).toBe(`https://lunidex.app/${locale}/tcg/sets/base1`);
+  });
+
+  it('collapses the Search Console English variants to the query-free set URL', async () => {
+    mocks.locale = 'ja';
+    const cleanMetadata = await generateMetadata(props('smp'));
+    const explicitEnglishMetadata = await generateMetadata(props('smp', 'en'));
+    const invalidEnglishAliasMetadata = await generateMetadata(props('smp', 'en-2'));
+
+    expect(explicitEnglishMetadata).toEqual(cleanMetadata);
+    expect(invalidEnglishAliasMetadata).toEqual(cleanMetadata);
+    expect(cleanMetadata.alternates?.canonical).toBe('/ja/tcg/sets/smp');
+    expect(cleanMetadata.alternates?.languages).toMatchObject({
+      ja: '/ja/tcg/sets/smp',
+      en: '/en/tcg/sets/smp',
+    });
+
+    const sitemapEntry = buildTcgSetSitemapEntries([{ id: 'smp' }], 'ja')[0];
+    expect(sitemapEntry?.url).toBe('https://lunidex.app/ja/tcg/sets/smp');
+    expect(sitemapEntry?.alternates).toMatchObject({
+      ja: 'https://lunidex.app/ja/tcg/sets/smp',
+      en: 'https://lunidex.app/en/tcg/sets/smp',
+      'x-default': 'https://lunidex.app/en/tcg/sets/smp',
+    });
+
+    const cleanMarkup = renderToStaticMarkup(await SetPage(props('smp')));
+    const explicitEnglishMarkup = renderToStaticMarkup(await SetPage(props('smp', 'en')));
+    expect(explicitEnglishMarkup).toBe(cleanMarkup);
+    expect(explicitEnglishMarkup).toContain('href="/ja/tcg/cards/base1-4"');
+    expect(explicitEnglishMarkup).not.toContain('href="/ja/tcg/cards/base1-4?tcgLang=en"');
+  });
+
+  it('keeps TCG card language separate from the Japanese interface locale', async () => {
+    mocks.locale = 'ja';
+    const metadata = await generateMetadata(props('base1', 'fr'));
+    expect(metadata.alternates?.canonical).toBe('/ja/tcg/sets/base1?tcgLang=fr');
+    expect(metadata.alternates?.languages).toMatchObject({
+      ja: '/ja/tcg/sets/base1?tcgLang=fr',
+      en: '/en/tcg/sets/base1?tcgLang=fr',
+    });
+
+    const markup = renderToStaticMarkup(await SetPage(props('base1', 'fr')));
+    expect(markup).toContain('Set de Base — カード一覧とチェックリスト');
+    expect(markup).toContain('href="/ja/tcg/cards/base1-4?tcgLang=fr"');
   });
 
   it.each(['set', 'cards'] as const)('propagates a temporary %s failure instead of returning 404/noindex', async loader => {

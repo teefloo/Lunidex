@@ -19,6 +19,7 @@ import { getTCGCategoryLabel, getTCGRarityLabel } from '@/lib/tcg-labels';
 import { trackProductEvent } from '@/lib/product-measurement';
 import { getTCGCardOwnershipTogglePresentation } from '@/lib/tcg-card-ownership-actions';
 import { getTCGCardAccessibleName } from '@/lib/tcg-album-card-actions';
+import { buildTCGDetailPath } from '@/lib/tcg-seo';
 import { TCGMarketSummary } from './TCGMarketSummary';
 import { TCGRarityBadge } from './TCGRarityBadge';
 import { getTCGCardForCatalog, needsTCGCardVisualMetadata } from '@/lib/api/tcg';
@@ -151,7 +152,7 @@ export const TCGCardItem = memo(function TCGCardItem({
             <div className="min-w-0">
               <h3 className="line-clamp-2 min-h-7 overflow-hidden break-normal text-sm font-semibold leading-snug tracking-tight text-foreground">
                 <Link
-                  href={getCardHref?.(displayCard) ?? `${localeHref(`/tcg/cards/${displayCard.id}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
+                  href={getCardHref?.(displayCard) ?? localeHref(buildTCGDetailPath('cards', displayCard.id, selectedLanguage))}
                   prefetch={false}
                   onClick={(event) => event.stopPropagation()}
                   title={displayCard.name}
@@ -167,7 +168,7 @@ export const TCGCardItem = memo(function TCGCardItem({
               >
                 {displayCard.set?.id ? (
                   <Link
-                    href={`${localeHref(`/tcg/sets/${encodeURIComponent(displayCard.set.id)}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
+                    href={localeHref(buildTCGDetailPath('sets', displayCard.set.id, selectedLanguage))}
                     prefetch={false}
                     onClick={(event) => event.stopPropagation()}
                     title={displayCard.set.name}
@@ -201,7 +202,7 @@ export const TCGCardItem = memo(function TCGCardItem({
               <div className="min-w-0 flex-1">
                 <h3 className="line-clamp-2 max-w-full overflow-hidden break-words text-xs font-semibold tracking-tight text-foreground sm:text-[13px]">
                   <Link
-                    href={getCardHref?.(displayCard) ?? `${localeHref(`/tcg/cards/${displayCard.id}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
+                    href={getCardHref?.(displayCard) ?? localeHref(buildTCGDetailPath('cards', displayCard.id, selectedLanguage))}
                     prefetch={false}
                     onClick={(event) => event.stopPropagation()}
                     className="inline-block min-h-11 max-w-full py-2 align-middle transition-colors hover:text-primary"
@@ -212,7 +213,7 @@ export const TCGCardItem = memo(function TCGCardItem({
                 <p className="mt-0.5 line-clamp-2 whitespace-normal break-words text-[11px] font-medium leading-snug text-foreground/60 sm:text-xs">
                   {displayCard.set?.id ? (
                     <Link
-                      href={`${localeHref(`/tcg/sets/${encodeURIComponent(displayCard.set.id)}`)}?tcgLang=${encodeURIComponent(selectedLanguage)}`}
+                      href={localeHref(buildTCGDetailPath('sets', displayCard.set.id, selectedLanguage))}
                       prefetch={false}
                       onClick={(event) => event.stopPropagation()}
                       className="block min-h-11 max-w-full py-2 leading-snug transition-colors hover:text-primary [overflow-wrap:anywhere]"

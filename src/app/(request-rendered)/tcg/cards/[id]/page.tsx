@@ -146,7 +146,7 @@ export default async function TCGCardPage({ params, searchParams }: PageProps) {
         items={[
           { label: t('common.home', { defaultValue: 'Home' }), href: `/${currentLang}` },
           { label: t('tcg.page_heading', { defaultValue: 'TCG Catalog' }), href: `/${currentLang}/tcg?tcgLang=${encodeURIComponent(tcgLanguage)}` },
-          ...(setId ? [{ label: setName, href: `/${currentLang}/tcg/sets/${encodeURIComponent(setId)}?tcgLang=${encodeURIComponent(tcgLanguage)}` }] : []),
+          ...(setId ? [{ label: setName, href: `/${currentLang}${buildTCGDetailPath('sets', setId, tcgLanguage)}` }] : []),
           { label: card.name },
         ]}
         homeLabel={t('common.home', { defaultValue: 'Home' })}
