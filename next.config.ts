@@ -251,6 +251,7 @@ const nextConfig: NextConfig = {
       './public/tcg-showcase/swsh7-215.webp',
       './public/tcg-showcase/sv03.5-200.webp',
     ],
+    '/images/pokemon-thumbs/[[...slug]]': ['./assets/pokemon-thumbs/*.webp'],
   },
   images: {
     unoptimized: false,
@@ -457,8 +458,8 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // Cache SVG and image assets
-        source: '/(.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico))',
+        // Cache SVG and image assets (excluding Pokédex thumbs which have explicit rules below)
+        source: '/((?!images/pokemon-thumbs/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico))',
         headers: [
           {
             key: 'Cache-Control',

@@ -1,3 +1,5 @@
+import { getPokemonThumbFilename } from './pokemon-thumb-manifest';
+
 const OFFICIAL_ARTWORK_SPECIES_ID_BY_FORM_ID: Readonly<Record<number, number>> = {
   10268: 1008,
   10269: 1008,
@@ -5,8 +7,19 @@ const OFFICIAL_ARTWORK_SPECIES_ID_BY_FORM_ID: Readonly<Record<number, number>> =
   10271: 1008,
 };
 
+const STATIC_POKEMON_THUMB_PREFIX = '/images/pokemon-thumbs/';
+
 export function getOfficialArtworkSpeciesId(pokemonId: number): number {
   return OFFICIAL_ARTWORK_SPECIES_ID_BY_FORM_ID[pokemonId] ?? pokemonId;
+}
+
+export function getStaticPokemonThumbUrl(speciesId: number): string | null {
+  const filename = getPokemonThumbFilename(speciesId);
+  return filename ? `${STATIC_POKEMON_THUMB_PREFIX}${filename}` : null;
+}
+
+export function isStaticPokemonThumbUrl(source: string): boolean {
+  return source.startsWith(STATIC_POKEMON_THUMB_PREFIX);
 }
 
 export function getNextPokemonArtworkSource(
@@ -24,5 +37,6 @@ export function shouldOptimizePokemonArtwork(
   animatedSource: string,
   animatedSprites: boolean,
 ): boolean {
+  if (isStaticPokemonThumbUrl(source)) return false;
   return !(animatedSprites && source === animatedSource);
 }
