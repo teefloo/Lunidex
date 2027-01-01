@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 import {
   getNextPokemonArtworkSource,
   getOfficialArtworkSpeciesId,
+  getOfficialArtworkUrl,
+  getPokemonStaticThumbOrFallback,
   getStaticPokemonThumbUrl,
+  isPokeApiSpriteUrl,
   isStaticPokemonThumbUrl,
   shouldOptimizePokemonArtwork,
 } from './pokemon-artwork';
@@ -60,16 +63,29 @@ describe('Pokémon artwork fallback selection', () => {
     expect(isStaticPokemonThumbUrl('/official-artwork/25.png')).toBe(false);
   });
 
-  it('skips Next.js image optimization for static WebP thumbnails and falls back to PokéAPI on error', () => {
+  it('skips Next.js image optimization for static WebP thumbnails and PokéAPI sprite fallbacks', () => {
     const thumb = getStaticPokemonThumbUrl(25);
-    const official = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png';
+    const official = getOfficialArtworkUrl(25);
     const animated = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/25.gif';
 
     expect(thumb).not.toBeNull();
+    expect(isPokeApiSpriteUrl(official)).toBe(true);
+    expect(isPokeApiSpriteUrl(animated)).toBe(true);
+    expect(isPokeApiSpriteUrl(thumb!)).toBe(false);
+    expect(isPokeApiSpriteUrl('/official-artwork/25.png')).toBe(false);
     expect(shouldOptimizePokemonArtwork(thumb!, animated, false)).toBe(false);
-    expect(shouldOptimizePokemonArtwork(official, animated, false)).toBe(true);
+    expect(shouldOptimizePokemonArtwork(official, animated, false)).toBe(false);
+    expect(shouldOptimizePokemonArtwork('/official-artwork/25.png', animated, false)).toBe(true);
     expect(getNextPokemonArtworkSource([thumb, official], [thumb!])).toBe(official);
     expect(getNextPokemonArtworkSource([animated, thumb, official], [])).toBe(animated);
+  });
+
+  it('resolves static WebP thumbs or falls back directly to PokéAPI official artwork for forms', () => {
+    expect(getPokemonStaticThumbOrFallback(25)).toBe(getStaticPokemonThumbUrl(25));
+    expect(getPokemonStaticThumbOrFallback(10268)).toBe(getStaticPokemonThumbUrl(1008));
+    expect(getPokemonStaticThumbOrFallback(10271)).toBe(getStaticPokemonThumbUrl(1008));
+    expect(getPokemonStaticThumbOrFallback(10034)).toBe(getOfficialArtworkUrl(10034));
+    expect(getPokemonStaticThumbOrFallback(1026)).toBe(getOfficialArtworkUrl(1026));
   });
 
   it('maintains manifest integrity across all 1025 species assets', async () => {

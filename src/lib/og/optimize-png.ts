@@ -1,6 +1,8 @@
 import sharp from 'sharp';
+import { runOgSharpTask } from './sharp-queue';
 
 const MINIMUM_JPEG_SAVINGS_RATIO = 0.3;
+export const OG_PNG_COMPRESSION_LEVEL = 6;
 
 /** Recompress a generated OG image losslessly before serving it. */
 export async function optimizeOgPngResponse(image: Response): Promise<Response> {
@@ -8,9 +10,9 @@ export async function optimizeOgPngResponse(image: Response): Promise<Response> 
   let payload = original;
 
   try {
-    const compressed = await sharp(original)
-      .png({ compressionLevel: 9, adaptiveFiltering: true, palette: false })
-      .toBuffer();
+    const compressed = await runOgSharpTask(() => sharp(original)
+      .png({ compressionLevel: OG_PNG_COMPRESSION_LEVEL, adaptiveFiltering: true, palette: false })
+      .toBuffer());
     if (compressed.byteLength < original.byteLength) {
       payload = new Uint8Array(compressed);
     }
@@ -35,9 +37,9 @@ export async function optimizeOgImageResponse(image: Response): Promise<Response
   const original = new Uint8Array(await image.arrayBuffer());
 
   try {
-    const compressed = await sharp(original)
+    const compressed = await runOgSharpTask(() => sharp(original)
       .jpeg({ quality: 94, chromaSubsampling: '4:4:4' })
-      .toBuffer();
+      .toBuffer());
 
     if (compressed.byteLength <= original.byteLength * (1 - MINIMUM_JPEG_SAVINGS_RATIO)) {
       const headers = new Headers(image.headers);

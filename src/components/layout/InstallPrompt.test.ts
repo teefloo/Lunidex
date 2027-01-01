@@ -8,7 +8,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/image', async () => {
   const { createElement: h } = await import('react');
   return {
-    default: ({ src, alt, width, height, className }: { src: string; alt: string; width: number; height: number; className?: string }) => h('img', { src, alt, width, height, className }),
+    default: ({
+      src,
+      alt,
+      width,
+      height,
+      className,
+      unoptimized,
+    }: {
+      src: string;
+      alt: string;
+      width: number;
+      height: number;
+      className?: string;
+      unoptimized?: boolean;
+    }) => h('img', { src, alt, width, height, className, 'data-unoptimized': String(Boolean(unoptimized)) }),
   };
 });
 
@@ -120,6 +134,9 @@ describe('InstallPrompt', () => {
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => markPwaInstallEngagement());
     expect(container.textContent).toContain('Install Lunidex on your iPhone');
+    const icon = container.querySelector('img');
+    expect(icon?.getAttribute('src')).toBe('/brand/lunidex-mark-128.webp');
+    expect(icon?.getAttribute('data-unoptimized')).toBe('true');
   });
 
   it('shows the iOS instructions on a later visit', async () => {

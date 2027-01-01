@@ -168,7 +168,7 @@ export function InstallPrompt() {
       className="pwa-install-prompt fixed inset-x-3 z-50 max-w-sm rounded-lg border border-border bg-card p-4 shadow-lg sm:inset-x-auto sm:right-4"
     >
       <div className="flex items-start gap-3">
-        <Image src="/icon-192.png" alt="" width={40} height={40} className="size-10 shrink-0" />
+        <Image src="/brand/lunidex-mark-128.webp" alt="" width={40} height={40} unoptimized className="size-10 shrink-0" />
         <div className="min-w-0 flex-1 text-sm">
           <p id="pwa-install-title" className="font-semibold text-foreground">
             {isAndroid
