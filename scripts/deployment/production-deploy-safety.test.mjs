@@ -638,3 +638,22 @@ test('compose.coolify.yaml preserves the compose.production.yaml runtime contrac
     omitKeys(productionCompose.services.app, ['env_file', 'networks', 'volumes']),
   );
 });
+
+test('read-only runtime contract keeps Next.js route-cache writable and caps libvips concurrency for 1 vCPU', () => {
+  const dockerfile = read(path.join(repositoryRoot, 'Dockerfile'));
+  const productionCompose = yaml.load(read(composePath));
+  const coolifyCompose = yaml.load(read(coolifyComposePath));
+  const validator = read(isolatedValidatorPath);
+  const expectedRouteCacheTmpfs = '/app/.next/server/route-cache:rw,noexec,nosuid,size=128m,uid=1001,gid=1001';
+
+  assert.match(dockerfile, /mkdir -p \/app\/\.next\/cache \/app\/\.next\/server\/route-cache/);
+  assert.match(dockerfile, /VIPS_CONCURRENCY=1/);
+
+  assert.ok(productionCompose.services.app.tmpfs.includes(expectedRouteCacheTmpfs));
+  assert.ok(coolifyCompose.services.app.tmpfs.includes(expectedRouteCacheTmpfs));
+  assert.equal(productionCompose.services.app.environment.VIPS_CONCURRENCY, '1');
+  assert.equal(coolifyCompose.services.app.environment.VIPS_CONCURRENCY, '1');
+
+  assert.match(validator, /--tmpfs \/app\/\.next\/server\/route-cache:rw,noexec,nosuid,size=128m,uid=1001,gid=1001/);
+  assert.match(validator, /--env VIPS_CONCURRENCY=1/);
+});

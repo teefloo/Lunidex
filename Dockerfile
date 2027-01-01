@@ -60,13 +60,14 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
     PORT=3000 \
-    NODE_OPTIONS=--max-old-space-size=1024
+    NODE_OPTIONS=--max-old-space-size=1024 \
+    VIPS_CONCURRENCY=1
 
 WORKDIR /app
 
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 --ingroup nodejs nextjs \
-    && mkdir -p /app/.next/cache \
+    && mkdir -p /app/.next/cache /app/.next/server/route-cache \
     && chown -R nextjs:nodejs /app/.next
 
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./

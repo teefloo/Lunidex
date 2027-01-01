@@ -51,6 +51,7 @@ docker run --detach --name "$container_name" \
   --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=64m \
   --tmpfs /app/.next/cache:rw,noexec,nosuid,size=128m,uid=1001,gid=1001 \
+  --tmpfs /app/.next/server/route-cache:rw,noexec,nosuid,size=128m,uid=1001,gid=1001 \
   --cap-drop ALL \
   --security-opt no-new-privileges:true \
   --pids-limit 256 \
@@ -60,6 +61,7 @@ docker run --detach --name "$container_name" \
   --env HOSTNAME=0.0.0.0 \
   --env PORT=3000 \
   --env NODE_OPTIONS=--max-old-space-size=1408 \
+  --env VIPS_CONCURRENCY=1 \
   "$image_ref" >/dev/null
 
 for attempt in $(seq 1 45); do

@@ -13,6 +13,7 @@ services:
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       NODE_OPTIONS: --max-old-space-size=1408
+      VIPS_CONCURRENCY: "1"
     expose:
       - "3000"
     networks:
@@ -23,6 +24,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
+      - /app/.next/server/route-cache:rw,noexec,nosuid,size=128m,uid=1001,gid=1001
     cap_drop:
       - ALL
     security_opt:
