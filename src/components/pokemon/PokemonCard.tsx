@@ -25,6 +25,7 @@ import {
 import {
   getNextPokemonArtworkSource,
   getOfficialArtworkSpeciesId,
+  getStaticPokemonThumbUrl,
   shouldOptimizePokemonArtwork,
 } from '@/lib/pokemon-artwork';
 
@@ -170,6 +171,7 @@ export const PokemonCard = memo(function PokemonCard({ name, index = 0, initialD
     staleTime: Infinity,
   });
   const officialArtworkSpeciesId = getOfficialArtworkSpeciesId(artworkPokemonId);
+  const staticThumbUrl = getStaticPokemonThumbUrl(officialArtworkSpeciesId);
   const officialArtworkUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${officialArtworkSpeciesId}.png`;
   const staticSpriteUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${artworkPokemonId}.png`;
   const animatedSpriteUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/${artworkPokemonId}.gif`;
@@ -177,8 +179,8 @@ export const PokemonCard = memo(function PokemonCard({ name, index = 0, initialD
     || fallbackPokemon?.sprites.front_default;
   const artworkSrc = getNextPokemonArtworkSource(
     animatedSprites
-      ? [animatedSpriteUrl, officialArtworkUrl, artworkPokemonId <= 1025 ? staticSpriteUrl : null, fallbackArtworkUrl]
-      : [officialArtworkUrl, artworkPokemonId <= 1025 ? staticSpriteUrl : null, fallbackArtworkUrl],
+      ? [animatedSpriteUrl, staticThumbUrl, officialArtworkUrl, artworkPokemonId <= 1025 ? staticSpriteUrl : null, fallbackArtworkUrl]
+      : [staticThumbUrl, officialArtworkUrl, artworkPokemonId <= 1025 ? staticSpriteUrl : null, fallbackArtworkUrl],
     failedArtworkSources,
   );
   let baseLocalizedName = pokemonName;

@@ -5,8 +5,23 @@ const OFFICIAL_ARTWORK_SPECIES_ID_BY_FORM_ID: Readonly<Record<number, number>> =
   10271: 1008,
 };
 
+const STATIC_POKEMON_THUMB_PREFIX = '/images/pokemon-thumbs/';
+const STATIC_POKEMON_THUMB_SIZE = 224;
+const STATIC_POKEMON_THUMB_MAX_ID = 48;
+
 export function getOfficialArtworkSpeciesId(pokemonId: number): number {
   return OFFICIAL_ARTWORK_SPECIES_ID_BY_FORM_ID[pokemonId] ?? pokemonId;
+}
+
+export function getStaticPokemonThumbUrl(speciesId: number): string | null {
+  if (!Number.isInteger(speciesId) || speciesId < 1 || speciesId > STATIC_POKEMON_THUMB_MAX_ID) {
+    return null;
+  }
+  return `${STATIC_POKEMON_THUMB_PREFIX}${speciesId}-${STATIC_POKEMON_THUMB_SIZE}.webp`;
+}
+
+export function isStaticPokemonThumbUrl(source: string): boolean {
+  return source.startsWith(STATIC_POKEMON_THUMB_PREFIX);
 }
 
 export function getNextPokemonArtworkSource(
@@ -24,5 +39,6 @@ export function shouldOptimizePokemonArtwork(
   animatedSource: string,
   animatedSprites: boolean,
 ): boolean {
+  if (isStaticPokemonThumbUrl(source)) return false;
   return !(animatedSprites && source === animatedSource);
 }

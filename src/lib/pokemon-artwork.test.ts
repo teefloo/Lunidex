@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   getNextPokemonArtworkSource,
   getOfficialArtworkSpeciesId,
+  getStaticPokemonThumbUrl,
+  isStaticPokemonThumbUrl,
   shouldOptimizePokemonArtwork,
 } from './pokemon-artwork';
 
@@ -31,5 +33,29 @@ describe('Pokémon artwork fallback selection', () => {
     }
 
     expect(getOfficialArtworkSpeciesId(10272)).toBe(10272);
+  });
+
+  it('resolves pre-generated static WebP thumbnails only for the sampled Pokédex range', () => {
+    expect(getStaticPokemonThumbUrl(1)).toBe('/images/pokemon-thumbs/1-224.webp');
+    expect(getStaticPokemonThumbUrl(25)).toBe('/images/pokemon-thumbs/25-224.webp');
+    expect(getStaticPokemonThumbUrl(48)).toBe('/images/pokemon-thumbs/48-224.webp');
+    expect(getStaticPokemonThumbUrl(0)).toBeNull();
+    expect(getStaticPokemonThumbUrl(49)).toBeNull();
+    expect(getStaticPokemonThumbUrl(150)).toBeNull();
+    expect(getStaticPokemonThumbUrl(10034)).toBeNull();
+    expect(isStaticPokemonThumbUrl('/images/pokemon-thumbs/25-224.webp')).toBe(true);
+    expect(isStaticPokemonThumbUrl('/official-artwork/25.png')).toBe(false);
+  });
+
+  it('skips Next.js image optimization for static WebP thumbnails and falls back to PokéAPI on error', () => {
+    const thumb = getStaticPokemonThumbUrl(25);
+    const official = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png';
+    const animated = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/25.gif';
+
+    expect(thumb).not.toBeNull();
+    expect(shouldOptimizePokemonArtwork(thumb!, animated, false)).toBe(false);
+    expect(shouldOptimizePokemonArtwork(official, animated, false)).toBe(true);
+    expect(getNextPokemonArtworkSource([thumb, official], [thumb!])).toBe(official);
+    expect(getNextPokemonArtworkSource([animated, thumb, official], [])).toBe(animated);
   });
 });

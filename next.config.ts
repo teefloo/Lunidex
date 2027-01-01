@@ -477,6 +477,16 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Cache pre-generated Pokédex WebP thumbnails identically to showcase assets
+        source: '/images/pokemon-thumbs/(.*)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=2592000, stale-while-revalidate=604800',
+          },
+        ],
+      },
+      {
         // The legacy OG alias has no image extension, so it needs the same
         // cache policy as the static JPEG rewrite destination.
         source: '/opengraph-image',
