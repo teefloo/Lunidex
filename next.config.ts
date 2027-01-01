@@ -251,6 +251,7 @@ const nextConfig: NextConfig = {
       './public/tcg-showcase/swsh7-215.webp',
       './public/tcg-showcase/sv03.5-200.webp',
     ],
+    '/images/pokemon-thumbs/[[...slug]]': ['./assets/pokemon-thumbs/*.webp'],
   },
   images: {
     unoptimized: false,
@@ -473,27 +474,6 @@ const nextConfig: NextConfig = {
           {
             key: 'Cache-Control',
             value: 'public, max-age=2592000, stale-while-revalidate=604800',
-          },
-        ],
-      },
-      {
-        // Cache unversioned Pokédex WebP thumbnails conservatively (only sampled 1..48 exist)
-        source: '/images/pokemon-thumbs/:id([1-9]|[1-3][0-9]|4[0-8])-224.webp',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=86400, stale-while-revalidate=604800',
-          },
-        ],
-      },
-      {
-        // Cache versioned Pokédex WebP thumbnails immutably (only sampled 1..48 exist)
-        source: '/images/pokemon-thumbs/:id([1-9]|[1-3][0-9]|4[0-8])-224.webp',
-        has: [{ type: 'query', key: 'v' }],
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
           },
         ],
       },

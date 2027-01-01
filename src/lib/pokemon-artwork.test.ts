@@ -1,12 +1,20 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  STATIC_POKEMON_THUMB_VERSION,
   getNextPokemonArtworkSource,
   getOfficialArtworkSpeciesId,
   getStaticPokemonThumbUrl,
   isStaticPokemonThumbUrl,
   shouldOptimizePokemonArtwork,
 } from './pokemon-artwork';
+import {
+  POKEMON_THUMB_FILENAMES,
+  POKEMON_THUMB_HASH_BY_ID,
+  POKEMON_THUMB_SIZE,
+  getPokemonThumbFilename,
+} from './pokemon-thumb-manifest';
 
 describe('Pokémon artwork fallback selection', () => {
   it('skips failed and absent sources and selects the next available artwork', () => {
@@ -36,15 +44,18 @@ describe('Pokémon artwork fallback selection', () => {
     expect(getOfficialArtworkSpeciesId(10272)).toBe(10272);
   });
 
-  it('resolves pre-generated static WebP thumbnails only for the sampled Pokédex range', () => {
-    expect(getStaticPokemonThumbUrl(1)).toBe(`/images/pokemon-thumbs/1-224.webp?v=${STATIC_POKEMON_THUMB_VERSION}`);
-    expect(getStaticPokemonThumbUrl(25)).toBe(`/images/pokemon-thumbs/25-224.webp?v=${STATIC_POKEMON_THUMB_VERSION}`);
-    expect(getStaticPokemonThumbUrl(48)).toBe(`/images/pokemon-thumbs/48-224.webp?v=${STATIC_POKEMON_THUMB_VERSION}`);
+  it('resolves content-hashed static WebP thumbnails for species 1..1025 only', () => {
+    for (const id of [1, 25, 48, 49, 150, 1025]) {
+      const hash = POKEMON_THUMB_HASH_BY_ID[id];
+      expect(hash).toMatch(/^[0-9a-f]{8}$/);
+      const expected = `/images/pokemon-thumbs/${id}-${POKEMON_THUMB_SIZE}.${hash}.webp`;
+      expect(getStaticPokemonThumbUrl(id)).toBe(expected);
+      expect(isStaticPokemonThumbUrl(expected)).toBe(true);
+    }
+
     expect(getStaticPokemonThumbUrl(0)).toBeNull();
-    expect(getStaticPokemonThumbUrl(49)).toBeNull();
-    expect(getStaticPokemonThumbUrl(150)).toBeNull();
+    expect(getStaticPokemonThumbUrl(1026)).toBeNull();
     expect(getStaticPokemonThumbUrl(10034)).toBeNull();
-    expect(isStaticPokemonThumbUrl(`/images/pokemon-thumbs/25-224.webp?v=${STATIC_POKEMON_THUMB_VERSION}`)).toBe(true);
     expect(isStaticPokemonThumbUrl('/images/pokemon-thumbs/25-224.webp')).toBe(true);
     expect(isStaticPokemonThumbUrl('/official-artwork/25.png')).toBe(false);
   });
@@ -59,5 +70,23 @@ describe('Pokémon artwork fallback selection', () => {
     expect(shouldOptimizePokemonArtwork(official, animated, false)).toBe(true);
     expect(getNextPokemonArtworkSource([thumb, official], [thumb!])).toBe(official);
     expect(getNextPokemonArtworkSource([animated, thumb, official], [])).toBe(animated);
+  });
+
+  it('maintains manifest integrity across all 1025 species assets', async () => {
+    const keys = Object.keys(POKEMON_THUMB_HASH_BY_ID).map(Number).sort((a, b) => a - b);
+    expect(keys).toHaveLength(1025);
+    expect(keys[0]).toBe(1);
+    expect(keys[keys.length - 1]).toBe(1025);
+    expect(POKEMON_THUMB_FILENAMES.size).toBe(1025);
+
+    const thumbsDir = path.join(process.cwd(), 'assets', 'pokemon-thumbs');
+    for (let id = 1; id <= 1025; id += 1) {
+      const filename = getPokemonThumbFilename(id);
+      expect(filename).not.toBeNull();
+      const expectedHash = POKEMON_THUMB_HASH_BY_ID[id];
+      const bytes = await readFile(path.join(thumbsDir, filename!));
+      const actualHash = createHash('sha256').update(bytes).digest('hex').slice(0, 8);
+      expect(actualHash).toBe(expectedHash);
+    }
   });
 });
