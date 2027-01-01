@@ -62,15 +62,20 @@ export async function GET(request: Request, context: RouteContext): Promise<Next
   const resolved = resolveFilename(slug);
   if (!resolved) return notFound();
 
+  const filePath = path.join(THUMBS_DIR, resolved.filename);
   const commonHeaders = buildCommonHeaders(resolved.etag);
   if (isIfNoneMatchFresh(request, resolved.etag)) {
-    return new NextResponse(null, {
-      status: 304,
-      headers: commonHeaders,
-    });
+    try {
+      await stat(filePath);
+      return new NextResponse(null, {
+        status: 304,
+        headers: commonHeaders,
+      });
+    } catch {
+      return notFound();
+    }
   }
 
-  const filePath = path.join(THUMBS_DIR, resolved.filename);
   try {
     const buffer = await readFile(filePath);
     return new NextResponse(buffer, {
@@ -96,6 +101,17 @@ export async function HEAD(request: Request, context: RouteContext): Promise<Nex
     });
   }
 
+  const filePath = path.join(THUMBS_DIR, resolved.filename);
+  let info;
+  try {
+    info = await stat(filePath);
+  } catch {
+    return new NextResponse(null, {
+      status: 404,
+      headers: NOT_FOUND_HEADERS,
+    });
+  }
+
   const commonHeaders = buildCommonHeaders(resolved.etag);
   if (isIfNoneMatchFresh(request, resolved.etag)) {
     return new NextResponse(null, {
@@ -104,21 +120,12 @@ export async function HEAD(request: Request, context: RouteContext): Promise<Nex
     });
   }
 
-  const filePath = path.join(THUMBS_DIR, resolved.filename);
-  try {
-    const info = await stat(filePath);
-    return new NextResponse(null, {
-      status: 200,
-      headers: {
-        ...commonHeaders,
-        'Content-Type': 'image/webp',
-        'Content-Length': String(info.size),
-      },
-    });
-  } catch {
-    return new NextResponse(null, {
-      status: 404,
-      headers: NOT_FOUND_HEADERS,
-    });
-  }
+  return new NextResponse(null, {
+    status: 200,
+    headers: {
+      ...commonHeaders,
+      'Content-Type': 'image/webp',
+      'Content-Length': String(info.size),
+    },
+  });
 }

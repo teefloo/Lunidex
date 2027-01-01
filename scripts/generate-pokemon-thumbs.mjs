@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 
 const MIN_ID = 1;
@@ -16,8 +17,6 @@ const ENCODE_OPTIONS = { quality: 78, effort: 6 };
 const ROOT_DIR = process.cwd();
 const OUTPUT_DIR = path.join(ROOT_DIR, 'assets', 'pokemon-thumbs');
 const MANIFEST_PATH = path.join(ROOT_DIR, 'src', 'lib', 'pokemon-thumb-manifest.ts');
-const STATS_PATH =
-  '/Users/estebandeloge/.gemini/antigravity/brain/73c9966e-5eae-4119-abd9-721967774827/scratch/generation-1025-stats.json';
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -58,8 +57,8 @@ async function fetchArtworkBuffer(id, counters) {
   throw lastError ?? new Error(`Failed to fetch artwork for ID ${id}`);
 }
 
-async function generateOne(id, counters) {
-  const pngBuffer = await fetchArtworkBuffer(id, counters);
+async function generateOne(id, counters, targetDir, fetchArtwork) {
+  const pngBuffer = await fetchArtwork(id, counters);
   const webpBuffer = await sharp(pngBuffer)
     .resize(THUMB_SIZE, THUMB_SIZE, {
       fit: 'contain',
@@ -70,15 +69,15 @@ async function generateOne(id, counters) {
 
   const hash = sha256Prefix(webpBuffer);
   const filename = `${id}-${THUMB_SIZE}.${hash}.webp`;
-  const filePath = path.join(OUTPUT_DIR, filename);
+  const filePath = path.join(targetDir, filename);
 
   await writeFile(filePath, webpBuffer);
   return { id, hash, filename, bytes: webpBuffer.length };
 }
 
-function renderManifest(hashById) {
+function renderManifest(hashById, ids) {
   const entries = [];
-  for (let id = MIN_ID; id <= MAX_ID; id += 1) {
+  for (const id of ids) {
     const hash = hashById.get(id);
     if (!hash) {
       throw new Error(`Missing hash for species ID ${id} when generating manifest`);
@@ -108,156 +107,258 @@ export function getPokemonThumbFilename(speciesId: number): string | null {
 `;
 }
 
-async function main() {
+async function pathExists(targetPath) {
+  try {
+    await stat(targetPath);
+    return true;
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+async function writeStatsFile(statsPath, stats) {
+  if (!statsPath) return;
+  await mkdir(path.dirname(statsPath), { recursive: true });
+  await writeFile(statsPath, `${JSON.stringify(stats, null, 2)}\n`, 'utf8');
+}
+
+export async function runGeneration(options = {}) {
+  const ids =
+    options.ids ?? Array.from({ length: TOTAL_REQUESTED }, (_, idx) => MIN_ID + idx);
+  const outputDir = options.outputDir ?? OUTPUT_DIR;
+  const manifestPath = options.manifestPath ?? MANIFEST_PATH;
+  const statsPath = options.statsPath;
+  const concurrency = options.concurrency ?? CONCURRENCY;
+  const fetchArtwork = options.fetchArtwork ?? fetchArtworkBuffer;
+  const totalRequested = ids.length;
+
   const startedAt = Date.now();
   const counters = { retries: 0 };
   const failures = [];
   const results = new Map();
 
-  await rm(OUTPUT_DIR, { recursive: true, force: true });
-  await mkdir(OUTPUT_DIR, { recursive: true });
+  const outputParent = path.dirname(outputDir);
+  await mkdir(outputParent, { recursive: true });
+  const stagingDir = await mkdtemp(path.join(outputParent, '.pokemon-thumbs-staging-'));
+  const backupDir = path.join(outputParent, `.pokemon-thumbs-backup-${process.pid}`);
+  const tmpManifest = `${manifestPath}.tmp-${process.pid}`;
 
-  const ids = Array.from({ length: TOTAL_REQUESTED }, (_, idx) => MIN_ID + idx);
-  let nextIndex = 0;
+  let movedExisting = false;
+  let swappedOutput = false;
+  let swappedManifest = false;
 
-  async function worker() {
-    while (true) {
-      const idx = nextIndex;
-      nextIndex += 1;
-      if (idx >= ids.length) return;
-      const id = ids[idx];
-      try {
-        const result = await generateOne(id, counters);
-        results.set(id, result);
-      } catch (error) {
-        failures.push({
-          id,
-          error: error instanceof Error ? error.message : String(error),
-        });
+  try {
+    let nextIndex = 0;
+
+    async function worker() {
+      while (true) {
+        const idx = nextIndex;
+        nextIndex += 1;
+        if (idx >= ids.length) return;
+        const id = ids[idx];
+        try {
+          const result = await generateOne(id, counters, stagingDir, fetchArtwork);
+          results.set(id, result);
+        } catch (error) {
+          failures.push({
+            id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        const processed = results.size + failures.length;
+        if (processed % 100 === 0 || processed === totalRequested) {
+          console.log(
+            `Progress: ${processed}/${totalRequested} (ok=${results.size}, fail=${failures.length}, retries=${counters.retries})`,
+          );
+        }
       }
-      const processed = results.size + failures.length;
-      if (processed % 100 === 0 || processed === TOTAL_REQUESTED) {
-        console.log(
-          `Progress: ${processed}/${TOTAL_REQUESTED} (ok=${results.size}, fail=${failures.length}, retries=${counters.retries})`,
-        );
-      }
     }
-  }
 
-  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+    await Promise.all(
+      Array.from({ length: Math.min(concurrency, Math.max(totalRequested, 1)) }, () => worker()),
+    );
 
-  if (failures.length > 0) {
-    const elapsedMs = Date.now() - startedAt;
-    const stats = {
-      totalRequested: TOTAL_REQUESTED,
-      generatedCount: results.size,
-      verifiedCount: 0,
-      orphanCount: 0,
-      retries: counters.retries,
-      failures,
-      elapsedMs,
-      totalRawBytes: 0,
-      totalRawMiB: 0,
-      totalBlock4kBytes: 0,
-      totalBlock4kMiB: 0,
-      avgBytes: 0,
-      minBytes: 0,
-      maxBytes: 0,
-      concurrency: CONCURRENCY,
-      encodeOptions: ENCODE_OPTIONS,
-    };
-    await mkdir(path.dirname(STATS_PATH), { recursive: true });
-    await writeFile(STATS_PATH, `${JSON.stringify(stats, null, 2)}\n`, 'utf8');
-    console.error('Generation failed for IDs:', failures);
-    process.exitCode = 1;
-    return;
-  }
-
-  // Completeness and integrity verification
-  const diskEntries = await readdir(OUTPUT_DIR);
-  const expectedFilenames = new Set(Array.from(results.values(), (r) => r.filename));
-  let orphanCount = 0;
-  for (const name of diskEntries) {
-    if (!expectedFilenames.has(name)) {
-      orphanCount += 1;
-    }
-  }
-  if (orphanCount > 0) {
-    throw new Error(`Found ${orphanCount} orphan file(s) in ${OUTPUT_DIR}`);
-  }
-  if (diskEntries.length !== TOTAL_REQUESTED) {
-    throw new Error(`Expected ${TOTAL_REQUESTED} files in ${OUTPUT_DIR}, found ${diskEntries.length}`);
-  }
-
-  let verifiedCount = 0;
-  let totalRawBytes = 0;
-  let totalBlock4kBytes = 0;
-  let minBytes = Number.POSITIVE_INFINITY;
-  let maxBytes = 0;
-  const hashById = new Map();
-  const filenamePattern = /^(\d+)-224\.([0-9a-f]{8})\.webp$/;
-
-  for (let id = MIN_ID; id <= MAX_ID; id += 1) {
-    const entry = results.get(id);
-    if (!entry) {
-      throw new Error(`Missing generated result for species ID ${id}`);
-    }
-    const match = entry.filename.match(filenamePattern);
-    if (!match || Number(match[1]) !== id) {
-      throw new Error(`Invalid filename format for ID ${id}: ${entry.filename}`);
-    }
-    const filePath = path.join(OUTPUT_DIR, entry.filename);
-    const bytes = await readFile(filePath);
-    const actualHash = sha256Prefix(bytes);
-    if (actualHash !== match[2]) {
-      throw new Error(`SHA-256 mismatch for ${entry.filename}: expected ${match[2]}, got ${actualHash}`);
-    }
-    const metadata = await sharp(bytes).metadata();
-    if (metadata.width !== THUMB_SIZE || metadata.height !== THUMB_SIZE || metadata.format !== 'webp') {
+    if (failures.length > 0) {
+      const elapsedMs = Date.now() - startedAt;
+      const stats = {
+        totalRequested,
+        generatedCount: results.size,
+        verifiedCount: 0,
+        orphanCount: 0,
+        retries: counters.retries,
+        failures,
+        elapsedMs,
+        totalRawBytes: 0,
+        totalRawMiB: 0,
+        totalBlock4kBytes: 0,
+        totalBlock4kMiB: 0,
+        avgBytes: 0,
+        minBytes: 0,
+        maxBytes: 0,
+        concurrency,
+        encodeOptions: ENCODE_OPTIONS,
+      };
+      await writeStatsFile(statsPath, stats);
       throw new Error(
-        `Unexpected metadata for ${entry.filename}: ${metadata.width}x${metadata.height} (${metadata.format})`,
+        `Generation failed for ${failures.length} ID(s): ${failures
+          .map((f) => `${f.id} (${f.error})`)
+          .join(', ')}`,
       );
     }
 
-    verifiedCount += 1;
-    totalRawBytes += bytes.length;
-    totalBlock4kBytes += Math.ceil(bytes.length / 4096) * 4096;
-    if (bytes.length < minBytes) minBytes = bytes.length;
-    if (bytes.length > maxBytes) maxBytes = bytes.length;
-    hashById.set(id, actualHash);
+    // Completeness and integrity verification against stagingDir
+    const diskEntries = await readdir(stagingDir);
+    const expectedFilenames = new Set(Array.from(results.values(), (r) => r.filename));
+    let orphanCount = 0;
+    for (const name of diskEntries) {
+      if (!expectedFilenames.has(name)) {
+        orphanCount += 1;
+      }
+    }
+    if (orphanCount > 0) {
+      throw new Error(`Found ${orphanCount} orphan file(s) in ${stagingDir}`);
+    }
+    if (diskEntries.length !== totalRequested) {
+      throw new Error(
+        `Expected ${totalRequested} files in ${stagingDir}, found ${diskEntries.length}`,
+      );
+    }
+
+    let verifiedCount = 0;
+    let totalRawBytes = 0;
+    let totalBlock4kBytes = 0;
+    let minBytes = Number.POSITIVE_INFINITY;
+    let maxBytes = 0;
+    const hashById = new Map();
+    const filenamePattern = /^(\d+)-224\.([0-9a-f]{8})\.webp$/;
+
+    for (const id of ids) {
+      const entry = results.get(id);
+      if (!entry) {
+        throw new Error(`Missing generated result for species ID ${id}`);
+      }
+      const match = entry.filename.match(filenamePattern);
+      if (!match || Number(match[1]) !== id) {
+        throw new Error(`Invalid filename format for ID ${id}: ${entry.filename}`);
+      }
+      const filePath = path.join(stagingDir, entry.filename);
+      const bytes = await readFile(filePath);
+      const actualHash = sha256Prefix(bytes);
+      if (actualHash !== match[2]) {
+        throw new Error(
+          `SHA-256 mismatch for ${entry.filename}: expected ${match[2]}, got ${actualHash}`,
+        );
+      }
+      const metadata = await sharp(bytes).metadata();
+      if (
+        metadata.width !== THUMB_SIZE ||
+        metadata.height !== THUMB_SIZE ||
+        metadata.format !== 'webp'
+      ) {
+        throw new Error(
+          `Unexpected metadata for ${entry.filename}: ${metadata.width}x${metadata.height} (${metadata.format})`,
+        );
+      }
+
+      verifiedCount += 1;
+      totalRawBytes += bytes.length;
+      totalBlock4kBytes += Math.ceil(bytes.length / 4096) * 4096;
+      if (bytes.length < minBytes) minBytes = bytes.length;
+      if (bytes.length > maxBytes) maxBytes = bytes.length;
+      hashById.set(id, actualHash);
+    }
+
+    const manifestContent = renderManifest(hashById, ids);
+    await mkdir(path.dirname(manifestPath), { recursive: true });
+    await writeFile(tmpManifest, manifestContent, 'utf8');
+
+    const hadExistingOutput = await pathExists(outputDir);
+    if (hadExistingOutput) {
+      await rm(backupDir, { recursive: true, force: true });
+      await rename(outputDir, backupDir);
+      movedExisting = true;
+    }
+
+    try {
+      await rename(stagingDir, outputDir);
+      swappedOutput = true;
+      await rename(tmpManifest, manifestPath);
+      swappedManifest = true;
+    } catch (swapError) {
+      if (swappedOutput) {
+        await rm(outputDir, { recursive: true, force: true });
+      }
+      if (movedExisting && (await pathExists(backupDir))) {
+        await rename(backupDir, outputDir);
+        movedExisting = false;
+      }
+      throw swapError;
+    }
+
+    if (movedExisting) {
+      await rm(backupDir, { recursive: true, force: true });
+      movedExisting = false;
+    }
+
+    const elapsedMs = Date.now() - startedAt;
+    const stats = {
+      totalRequested,
+      generatedCount: results.size,
+      verifiedCount,
+      orphanCount,
+      retries: counters.retries,
+      failures,
+      elapsedMs,
+      totalRawBytes,
+      totalRawMiB: Number((totalRawBytes / (1024 * 1024)).toFixed(4)),
+      totalBlock4kBytes,
+      totalBlock4kMiB: Number((totalBlock4kBytes / (1024 * 1024)).toFixed(4)),
+      avgBytes: verifiedCount > 0 ? Math.round(totalRawBytes / verifiedCount) : 0,
+      minBytes: Number.isFinite(minBytes) ? minBytes : 0,
+      maxBytes,
+      concurrency,
+      encodeOptions: ENCODE_OPTIONS,
+    };
+
+    await writeStatsFile(statsPath, stats);
+    return stats;
+  } finally {
+    if (!swappedOutput) {
+      await rm(stagingDir, { recursive: true, force: true });
+    }
+    if (!swappedManifest) {
+      await rm(tmpManifest, { force: true });
+    }
+    if (movedExisting) {
+      await rm(backupDir, { recursive: true, force: true });
+    }
   }
+}
 
-  const manifestContent = renderManifest(hashById);
-  await mkdir(path.dirname(MANIFEST_PATH), { recursive: true });
-  await writeFile(MANIFEST_PATH, manifestContent, 'utf8');
+function parseStatsOut(argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--stats-out' && argv[i + 1]) {
+      return argv[i + 1];
+    }
+    if (arg.startsWith('--stats-out=')) {
+      return arg.slice('--stats-out='.length) || undefined;
+    }
+  }
+  return process.env.POKEMON_THUMBS_STATS_OUT || undefined;
+}
 
-  const elapsedMs = Date.now() - startedAt;
-  const stats = {
-    totalRequested: TOTAL_REQUESTED,
-    generatedCount: results.size,
-    verifiedCount,
-    orphanCount,
-    retries: counters.retries,
-    failures,
-    elapsedMs,
-    totalRawBytes,
-    totalRawMiB: Number((totalRawBytes / (1024 * 1024)).toFixed(4)),
-    totalBlock4kBytes,
-    totalBlock4kMiB: Number((totalBlock4kBytes / (1024 * 1024)).toFixed(4)),
-    avgBytes: Math.round(totalRawBytes / verifiedCount),
-    minBytes,
-    maxBytes,
-    concurrency: CONCURRENCY,
-    encodeOptions: ENCODE_OPTIONS,
-  };
-
-  await mkdir(path.dirname(STATS_PATH), { recursive: true });
-  await writeFile(STATS_PATH, `${JSON.stringify(stats, null, 2)}\n`, 'utf8');
-
+async function main() {
+  const statsPath = parseStatsOut(process.argv.slice(2));
+  const stats = await runGeneration({ statsPath });
   console.log('Done:', JSON.stringify(stats));
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

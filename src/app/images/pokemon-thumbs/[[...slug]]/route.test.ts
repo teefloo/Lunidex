@@ -1,6 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as fsp from 'node:fs/promises';
 import { GET, HEAD } from './route';
 import { POKEMON_THUMB_HASH_BY_ID, getPokemonThumbFilename } from '@/lib/pokemon-thumb-manifest';
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    stat: vi.fn(actual.stat),
+    readFile: vi.fn(actual.readFile),
+  };
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 function makeRequest(pathname: string, headers?: HeadersInit): Request {
   return new Request(`http://localhost:3000/images/pokemon-thumbs/${pathname}`, {
@@ -88,5 +102,29 @@ describe('GET/HEAD /images/pokemon-thumbs/[[...slug]]', () => {
       expect(headRes.status).toBe(404);
       expect(headRes.headers.get('cache-control')).toBe('no-store');
     }
+  });
+
+  it('returns 404 with Cache-Control: no-store instead of 304 when file is missing on disk', async () => {
+    const filename = getPokemonThumbFilename(25)!;
+    const etag = `"${POKEMON_THUMB_HASH_BY_ID[25]}"`;
+    const enoent = Object.assign(new Error('ENOENT: no such file or directory'), {
+      code: 'ENOENT',
+    });
+
+    vi.mocked(fsp.stat).mockRejectedValueOnce(enoent);
+    const getRes = await GET(
+      makeRequest(filename, { 'If-None-Match': etag }),
+      makeContext([filename]),
+    );
+    expect(getRes.status).toBe(404);
+    expect(getRes.headers.get('cache-control')).toBe('no-store');
+
+    vi.mocked(fsp.stat).mockRejectedValueOnce(enoent);
+    const headRes = await HEAD(
+      makeRequest(filename, { 'If-None-Match': etag }),
+      makeContext([filename]),
+    );
+    expect(headRes.status).toBe(404);
+    expect(headRes.headers.get('cache-control')).toBe('no-store');
   });
 });
