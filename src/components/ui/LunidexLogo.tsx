@@ -21,10 +21,11 @@ export default function LunidexLogo({
     <Image
       // Keep the in-app mark on its own URL so an older cached PWA icon cannot
       // reintroduce the former opaque white background in the interface.
-      src="/brand/lunidex-mark-square.png"
+      src="/brand/lunidex-mark-128.webp"
       alt={alt}
-      width={512}
-      height={512}
+      width={128}
+      height={128}
+      unoptimized
       priority={priority}
       sizes={sizes}
       className={className}

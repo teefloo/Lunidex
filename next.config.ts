@@ -457,8 +457,8 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // Cache SVG and image assets
-        source: '/(.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico))',
+        // Cache SVG and image assets (excluding Pokédex thumbs which have explicit rules below)
+        source: '/((?!images/pokemon-thumbs/).*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico))',
         headers: [
           {
             key: 'Cache-Control',
@@ -477,12 +477,23 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // Cache pre-generated Pokédex WebP thumbnails identically to showcase assets
-        source: '/images/pokemon-thumbs/(.*)',
+        // Cache unversioned Pokédex WebP thumbnails conservatively (only sampled 1..48 exist)
+        source: '/images/pokemon-thumbs/:id([1-9]|[1-3][0-9]|4[0-8])-224.webp',
         headers: [
           {
             key: 'Cache-Control',
-            value: 'public, max-age=2592000, stale-while-revalidate=604800',
+            value: 'public, max-age=86400, stale-while-revalidate=604800',
+          },
+        ],
+      },
+      {
+        // Cache versioned Pokédex WebP thumbnails immutably (only sampled 1..48 exist)
+        source: '/images/pokemon-thumbs/:id([1-9]|[1-3][0-9]|4[0-8])-224.webp',
+        has: [{ type: 'query', key: 'v' }],
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
           },
         ],
       },

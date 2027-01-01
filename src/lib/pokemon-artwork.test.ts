@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  STATIC_POKEMON_THUMB_VERSION,
   getNextPokemonArtworkSource,
   getOfficialArtworkSpeciesId,
   getStaticPokemonThumbUrl,
@@ -36,13 +37,14 @@ describe('Pokémon artwork fallback selection', () => {
   });
 
   it('resolves pre-generated static WebP thumbnails only for the sampled Pokédex range', () => {
-    expect(getStaticPokemonThumbUrl(1)).toBe('/images/pokemon-thumbs/1-224.webp');
-    expect(getStaticPokemonThumbUrl(25)).toBe('/images/pokemon-thumbs/25-224.webp');
-    expect(getStaticPokemonThumbUrl(48)).toBe('/images/pokemon-thumbs/48-224.webp');
+    expect(getStaticPokemonThumbUrl(1)).toBe(`/images/pokemon-thumbs/1-224.webp?v=${STATIC_POKEMON_THUMB_VERSION}`);
+    expect(getStaticPokemonThumbUrl(25)).toBe(`/images/pokemon-thumbs/25-224.webp?v=${STATIC_POKEMON_THUMB_VERSION}`);
+    expect(getStaticPokemonThumbUrl(48)).toBe(`/images/pokemon-thumbs/48-224.webp?v=${STATIC_POKEMON_THUMB_VERSION}`);
     expect(getStaticPokemonThumbUrl(0)).toBeNull();
     expect(getStaticPokemonThumbUrl(49)).toBeNull();
     expect(getStaticPokemonThumbUrl(150)).toBeNull();
     expect(getStaticPokemonThumbUrl(10034)).toBeNull();
+    expect(isStaticPokemonThumbUrl(`/images/pokemon-thumbs/25-224.webp?v=${STATIC_POKEMON_THUMB_VERSION}`)).toBe(true);
     expect(isStaticPokemonThumbUrl('/images/pokemon-thumbs/25-224.webp')).toBe(true);
     expect(isStaticPokemonThumbUrl('/official-artwork/25.png')).toBe(false);
   });
