@@ -1,5 +1,12 @@
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { createSerialQueue } from './sharp-queue';
+import {
+  OG_SHARP_CONCURRENCY,
+  configureOgSharpConcurrency,
+  createSerialQueue,
+  getEffectiveOgSharpConcurrency,
+  runOgSharpTask,
+} from './sharp-queue';
 
 describe('createSerialQueue', () => {
   it('runs tasks strictly one at a time in FIFO order', async () => {
@@ -48,5 +55,21 @@ describe('createSerialQueue', () => {
     await expect(first).rejects.toThrow('boom');
     await expect(second).resolves.toBe('ok');
     expect(queue.getPendingCount()).toBe(0);
+  });
+});
+
+describe('OG sharp concurrency', () => {
+  it('enforces sharp.concurrency(1) at import and before each queued task', async () => {
+    expect(OG_SHARP_CONCURRENCY).toBe(1);
+    expect(getEffectiveOgSharpConcurrency()).toBe(1);
+    expect(sharp.concurrency()).toBe(1);
+
+    sharp.concurrency(4);
+    expect(sharp.concurrency()).toBe(4);
+
+    const effectiveInsideTask = await runOgSharpTask(async () => sharp.concurrency());
+    expect(effectiveInsideTask).toBe(1);
+    expect(getEffectiveOgSharpConcurrency()).toBe(1);
+    expect(configureOgSharpConcurrency()).toBe(1);
   });
 });

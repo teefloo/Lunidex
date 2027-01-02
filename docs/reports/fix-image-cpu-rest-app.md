@@ -1,6 +1,6 @@
 # Rapport — Suppression de `/_next/image` sur les chemins chauds et sérialisation Sharp OG
 
-Branche : `fix/image-cpu-rest-app` (worktree `.worktrees/fix-image-cpu-rest-app`, basée sur `origin/master` `7f8404b7` post-#191)  
+Branche : `fix/image-cpu-rest-app` (worktree `.worktrees/fix-image-cpu-rest-app`, basée sur `origin/master` `7f8404b7` post-#191)
 Portée : locale uniquement (0 €, aucun push, aucune PR, aucun déploiement, #188 non touché, checkout principal intact).
 
 ## 1. Contexte
@@ -62,3 +62,11 @@ Image temporaire `lunidex-fix-image-cpu:local` construite depuis le worktree, la
 - **Threads `libvips worker` sous charge OG concurrente** : bien que `runOgSharpTask` sérialise strictement les appels `sharp()` côté JS (unitaire vérifié), la rafale de 4 requêtes `/api/og/page` a tout de même fait passer le nombre de threads `libvips worker` de `5` à `13` dans le conteneur 1 CPU. Aucun timeout `healthz` n'a eu lieu (`0,434 s`), mais une limitation additionnelle de la génération Satori/OG (hors `sharp`) reste à évaluer si des pics de bots OG persistent en production.
 - `/_next/image` reste actif globalement (`images.unoptimized: false`) pour préserver l'optimisation des éventuelles URLs directes/bots hors chemins chauds.
 - Aucun push, aucune PR, aucun déploiement effectué.
+
+## 7. Revalidation avec `sharp.concurrency(1)`
+
+- Typecheck et 24 tests ciblés au vert. La configuration explicite est présente dans le bundle Docker testé.
+- `/en` et `/fr` ne contiennent aucune référence à `/_next/image`.
+- Sur un cœur, quatre requêtes d’images de partage en parallèle ont toutes renvoyé un JPEG HTTP 200 en 3,59 à 3,91 s. La sonde de santé lancée pendant la rafale a répondu en 6,7 ms.
+- Six relevés des threads libvips ont observé jusqu’à quatre threads en état R et onze en état S. Pendant la mesure, `nr_throttled` a augmenté de 39 et `throttled_usec` de 8 345 511. La saturation CPU sous charge soutenue reste à surveiller.
+- L’image principale du détail Pokémon est servie directement. Sur l’échantillon Pikachu antérieur, elle pesait environ 360 Ko contre 21 Ko pour la variante optimisée.
