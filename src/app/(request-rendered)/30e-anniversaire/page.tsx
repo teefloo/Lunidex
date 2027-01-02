@@ -320,6 +320,7 @@ export default async function Anniversary30Page() {
                     alt={t('anniversary_30.hero_image_alt')}
                     fill
                     priority
+                    unoptimized
                     sizes="(min-width: 1024px) 55vw, 100vw"
                     className="object-cover"
                   />
@@ -583,6 +584,7 @@ export default async function Anniversary30Page() {
                               src={product.imageUrl[language]}
                               alt={t(product.nameKey)}
                               fill
+                              unoptimized
                               sizes="(min-width: 768px) 44vw, 100vw"
                               className="object-cover"
                             />

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import sharp from 'sharp';
+import { runOgSharpTask } from './sharp-queue';
 import { getTrustedOgImageUrl, isTrustedOgFontUrl } from './trusted-hosts';
 
 export { getTrustedOgImageUrl, isTrustedOgFontUrl };
@@ -87,7 +88,7 @@ async function toSatoriDataUrl(
 
   if (mimeType === 'image/webp' || mimeType === 'image/avif') {
     try {
-      const pngBuffer = await sharp(data).png().toBuffer();
+      const pngBuffer = await runOgSharpTask(() => sharp(data).png().toBuffer());
       if (pngBuffer.length === 0 || pngBuffer.length > MAX_OG_IMAGE_BYTES) return '';
       return `data:image/png;base64,${pngBuffer.toString('base64')}`;
     } catch {

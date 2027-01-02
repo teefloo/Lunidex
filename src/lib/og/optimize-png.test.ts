@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import { optimizeOgImageResponse, optimizeOgPngResponse } from './optimize-png';
+import { OG_PNG_COMPRESSION_LEVEL, optimizeOgImageResponse, optimizeOgPngResponse } from './optimize-png';
 
 describe('optimizeOgPngResponse', () => {
   it('shrinks a public OG PNG without changing its pixels or cache headers', async () => {
@@ -111,5 +111,48 @@ describe('optimizeOgImageResponse', () => {
     expect(optimized.headers.get('Content-Type')).toBe('image/png');
     expect(optimized.headers.get('CDN-Cache-Control')).toBe('public, s-maxage=86400');
     expect(result).toEqual(source);
+  });
+
+  it('uses PNG compressionLevel 6 and handles concurrent OG optimizations safely', async () => {
+    expect(OG_PNG_COMPRESSION_LEVEL).toBe(6);
+
+    const width = 160;
+    const height = 90;
+    const pixels = new Uint8Array(width * height * 4);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const offset = (y * width + x) * 4;
+        pixels[offset] = x % 256;
+        pixels[offset + 1] = y % 256;
+        pixels[offset + 2] = 120;
+        pixels[offset + 3] = 255;
+      }
+    }
+
+    const source = await sharp(pixels, { raw: { width, height, channels: 4 } })
+      .png({ compressionLevel: 1, palette: false })
+      .toBuffer();
+
+    const makeResponse = () => new Response(new Uint8Array(source), {
+      headers: { 'Content-Type': 'image/png' },
+    });
+
+    const results = await Promise.all([
+      optimizeOgPngResponse(makeResponse()),
+      optimizeOgImageResponse(makeResponse()),
+      optimizeOgPngResponse(makeResponse()),
+      optimizeOgImageResponse(makeResponse()),
+    ]);
+
+    expect(results[0].headers.get('Content-Type')).toBe('image/png');
+    expect(results[1].headers.get('Content-Type')).toBe('image/jpeg');
+    expect(results[2].headers.get('Content-Type')).toBe('image/png');
+    expect(results[3].headers.get('Content-Type')).toBe('image/jpeg');
+
+    for (const res of results) {
+      const meta = await sharp(new Uint8Array(await res.arrayBuffer())).metadata();
+      expect(meta.width).toBe(width);
+      expect(meta.height).toBe(height);
+    }
   });
 });

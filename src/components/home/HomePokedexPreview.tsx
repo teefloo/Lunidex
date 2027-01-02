@@ -3,8 +3,9 @@ import Link from 'next/link';
 import { localeHref } from '@/lib/seo';
 import { getServerTForLanguage } from '@/lib/server-i18n';
 import type { SupportedLanguage } from '@/lib/languages';
+import { getPokemonStaticThumbOrFallback } from '@/lib/pokemon-artwork';
 
-const PIKACHU_ARTWORK = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png';
+const PIKACHU_ARTWORK = getPokemonStaticThumbOrFallback(25);
 
 const stats = [
   { key: 'hp', value: 35 },
@@ -33,6 +34,7 @@ export default async function HomePokedexPreview({ language }: { language: Suppo
             alt={t('pokemon.artwork', { name: 'Pikachu' })}
             width={420}
             height={420}
+            unoptimized
             sizes="(max-width: 767px) 60vw, 24rem"
             className="relative z-10 h-auto w-full object-contain drop-shadow-[0_1.2rem_1.5rem_rgba(0,0,0,0.34)]"
           />

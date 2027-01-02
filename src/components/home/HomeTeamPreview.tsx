@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { localeHref } from '@/lib/seo';
 import { getServerTForLanguage } from '@/lib/server-i18n';
 import type { SupportedLanguage } from '@/lib/languages';
+import { getPokemonStaticThumbOrFallback } from '@/lib/pokemon-artwork';
 
 const TEAM_PREVIEW = [
   { id: 6, name: 'Charizard', types: ['fire', 'flying'] as const },
@@ -12,10 +13,6 @@ const TEAM_PREVIEW = [
   { id: 700, name: 'Sylveon', types: ['fairy'] as const },
   { id: 25, name: 'Pikachu', types: ['electric'] as const },
 ];
-
-function artworkUrl(id: number): string {
-  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
-}
 
 export default async function HomeTeamPreview({ language }: { language: SupportedLanguage }) {
   const t = getServerTForLanguage(language);
@@ -34,10 +31,11 @@ export default async function HomeTeamPreview({ language }: { language: Supporte
           <li key={pokemon.id} className="home-team-slot">
             <div className="home-team-artwork">
               <Image
-                src={artworkUrl(pokemon.id)}
+                src={getPokemonStaticThumbOrFallback(pokemon.id)}
                 alt={t('pokemon.artwork', { name: pokemon.name })}
                 width={180}
                 height={180}
+                unoptimized
                 sizes="(max-width: 767px) 24vw, 9rem"
               />
             </div>
